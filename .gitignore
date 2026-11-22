@@ -15,3 +15,6 @@ __pycache__/
 .ipynb_checkpoints/
 
 .DS_Store
+
+# Hand labels are SEC filing text only (no WRDS text), so they belong in the repo.
+!labeling/*.csv
