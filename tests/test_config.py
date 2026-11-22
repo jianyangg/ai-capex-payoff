@@ -34,6 +34,7 @@ def nested_keys(node: object, prefix: str = "") -> set[str]:
 def test_config_file_loads(config_file: Path) -> None:
     cfg = load_config(config_file)
     assert cfg.sec.max_rps > 0
+    assert cfg.sec.first_year <= cfg.sec.last_year
     assert len(cfg.big_tech_tickers) > 0
 
 

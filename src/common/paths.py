@@ -47,10 +47,16 @@ def list_files(pattern: str) -> list[str]:
     return sorted(fs.unstrip_protocol(match) for match in fs.glob(fs_pattern))
 
 
-def read_parquet(path: str) -> pd.DataFrame:
-    """Read one Parquet file into a pandas DataFrame."""
+def read_parquet(path: str, columns: list[str] | None = None) -> pd.DataFrame:
+    """Read one Parquet file into a pandas DataFrame.
+
+    `columns` names the columns to load; None loads them all. Parquet stores
+    each column separately, so asking for two small columns skips the rest of
+    the file. That matters for the SEC files, where one column holds whole
+    filings.
+    """
     with open_file(path, "rb") as f:
-        return pd.read_parquet(f)
+        return pd.read_parquet(f, columns=columns)
 
 
 def write_parquet(df: pd.DataFrame, path: str) -> None:
@@ -61,3 +67,14 @@ def write_parquet(df: pd.DataFrame, path: str) -> None:
     """
     with open_file(path, "wb") as f:
         df.to_parquet(f, index=False)
+
+
+def move_file(source: str, destination: str) -> None:
+    """Rename a file. Both paths must be in the same place (local disk or one bucket).
+
+    On a local disk a rename is atomic: other programs see either the old
+    name or the new one, never a half-moved file. A bucket has no rename, so
+    there fsspec copies the object and then deletes the original.
+    """
+    fs, source_path = fsspec.core.url_to_fs(source)
+    fs.mv(source_path, fs._strip_protocol(destination))

@@ -60,6 +60,9 @@ class SecConfig:
     user_agent: str
     max_rps: int
     download_threads: int
+    # Filings filed from 1 January of first_year to 31 December of last_year.
+    first_year: int
+    last_year: int
 
 
 @dataclass(frozen=True)

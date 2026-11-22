@@ -9,7 +9,7 @@ The same code runs a small trial on a laptop (6 Big Tech firms plus 100 random f
 | Folder | Holds |
 |---|---|
 | `config/` | `trial.yaml` (laptop) and `cloud.yaml` (Google Cloud). Same keys, different values. |
-| `src/common/` | Shared helpers: `config.py` loads the settings, `paths.py` reads and writes files locally or on `gs://`. |
+| `src/common/` | Shared helpers: `config.py` loads the settings, `paths.py` reads and writes files locally or on `gs://`. `sec.py` holds the SEC's User-Agent and rate-limit rules. |
 | `src/ingest/` | Scripts that download SEC filings and pull WRDS tables. |
 | `src/spark/` | Spark job that extracts AI-related passages from filings. |
 | `src/llm/` | Prompt, labeling client and keyword baseline. |
