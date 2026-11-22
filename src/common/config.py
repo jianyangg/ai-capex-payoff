@@ -33,9 +33,12 @@ PGPASS_PATH = Path.home() / ".pgpass"
 
 @dataclass(frozen=True)
 class SampleConfig:
-    n_random_firms: int
+    # None means "no random draw: the run covers every study firm" (cloud run).
+    n_random_firms: int | None
     random_seed: int
     min_market_cap_usd_millions: float
+    # ISO date (YYYY-MM-DD) of the trading day on which market cap is measured.
+    market_cap_date: str
 
 
 @dataclass(frozen=True)

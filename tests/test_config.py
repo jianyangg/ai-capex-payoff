@@ -37,6 +37,16 @@ def test_config_file_loads(config_file: Path) -> None:
     assert len(cfg.big_tech_tickers) > 0
 
 
+def test_trial_draws_a_sample_and_cloud_covers_every_firm() -> None:
+    trial, cloud = (load_config(path) for path in CONFIG_FILES)
+    assert trial.sample.n_random_firms == 100
+    # null in the YAML means "no random draw": the cloud run uses every study firm.
+    assert cloud.sample.n_random_firms is None
+    # Both runs must pick study firms on the same day, or the two would disagree
+    # about which firms exist.
+    assert trial.sample.market_cap_date == cloud.sample.market_cap_date == "2022-12-30"
+
+
 def test_config_files_have_identical_keys() -> None:
     trial_keys, cloud_keys = (
         nested_keys(yaml.safe_load(path.read_text())) for path in CONFIG_FILES

@@ -8,7 +8,10 @@ data_root: data/trial
 sample:
   n_random_firms: 100               # comparison firms drawn at random
   random_seed: 6893                 # fixed so the draw is the same on every run
-  min_market_cap_usd_millions: 300  # firms smaller than this are not eligible for the draw
+  min_market_cap_usd_millions: 300  # firms worth less than this on market_cap_date are not study firms
+  # Last trading day of 2022, one month after ChatGPT's release. Quoted so
+  # YAML keeps it as text instead of turning it into a date object.
+  market_cap_date: "2022-12-30"
 
 # The firms whose AI spending the project studies, by stock ticker.
 big_tech_tickers: [MSFT, GOOGL, AMZN, META, NVDA, ORCL]
