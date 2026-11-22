@@ -7,7 +7,7 @@ Question 3 asks whether lenders see more risk than shareholders when a big AI
 spender (a "builder", listed in labeling/builders.csv) reports more or less
 capital spending than analysts expected. Two prices show what lenders think:
 the cost of insuring the firm's debt against default (a CDS spread) and the
-prices its bonds trade at. Six steps, each saved under <data_root>/wrds/:
+prices its bonds trade at. Seven steps, each saved under <data_root>/wrds/:
 
 - builders           builders.parquet: the builder list with each firm's gvkey
                      (Compustat's permanent company id);
@@ -15,12 +15,14 @@ prices its bonds trade at. Six steps, each saved under <data_root>/wrds/:
                      builders that have none yet, for a person to confirm;
 - prices_builders    prices_builders.parquet: daily share prices, for the
                      stock's reaction to each event;
+- fundq_builders     fundq_builders.parquet: quarterly balance sheets, to tell
+                     heavy borrowers from light ones;
 - capex_surprises    capex_surprises.parquet: the events. One row per firm and
                      fiscal quarter: reported capex against the analysts' forecast;
 - cds_daily          cds_daily.parquet: one 5-year CDS spread per firm per day;
 - bond_daily         bond_daily.parquet: one volume-weighted price per bond per day.
 
-Why this is its own file and not six more lines in wrds_pull.py: a pull there
+Why this is its own file and not seven more lines in wrds_pull.py: a pull there
 is "one query for the sample firms in, one Parquet file out". These steps
 start from a different firm list (the builders, not sample_firms.parquet),
 most of them run several queries (one per year for CDS, one per firm for bond
@@ -51,7 +53,14 @@ from tqdm import tqdm
 from src.common.config import PROJECT_ROOT, Config, load_config
 from src.common.paths import data_path, open_file, read_parquet, write_parquet
 from src.common.wrds import query, wrds_connection
-from src.ingest.wrds_pull import IBES_LINK_SQL, PRICES_SQL, gvkey_list, pull_path
+from src.ingest.wrds_pull import (
+    FUNDQ_SQL,
+    IBES_LINK_SQL,
+    PRICES_SQL,
+    fundamentals_params,
+    gvkey_list,
+    pull_path,
+)
 from src.ingest.wrds_sample import PRICE_CURRENCY
 
 BUILDER_LIST_PATH = PROJECT_ROOT / "labeling" / "builders.csv"
@@ -85,6 +94,8 @@ ISSUER_CUSIP_LENGTH = 6
 
 # FISD's codes for the plain bonds we keep. A plain bond's price moves with
 # the firm's credit risk; the excluded kinds also move for other reasons.
+# The codes were checked on 22 Nov 2026: coupon_type holds F, V, Z or nothing,
+# and convertible and foreign_currency each hold N, Y or nothing.
 FIXED_COUPON = "F"  # pays the same interest rate for life (not floating, not zero-coupon)
 NOT_CONVERTIBLE = "N"  # cannot be swapped for shares, so it is not priced like a share
 NOT_FOREIGN_CURRENCY = "N"  # issued in US dollars
@@ -102,29 +113,42 @@ MIN_YEARS_TO_MATURITY = 1
 # code apply the same rules) removes both halves of every such pair, so that
 # a trade that never happened, or happened at another price, is not counted.
 #
-# Since FINRA's format change of 6 February 2012, the status column trc_st
-# says what each report is. We pull 2023 onward, so only the new codes occur:
-#   T  an ordinary trade report                      -> kept
-#   R  the corrected version of an earlier report    -> kept
-#   X  cancels an earlier report                     -> dropped, with the report it cancels
-#   C  withdraws an earlier report so that an R row  -> dropped, with the report it withdraws
-#      can replace it
-#   Y  a "reversal": cancels a report too old to     -> dropped, with the report it reverses
-#      cancel the ordinary way (over 20 days)
-LIVE_TRADE_STATUSES = ("T", "R")
-UNDOING_STATUSES = ("X", "C", "Y")
+# The status column trc_st says what each report is. In trace_standard.trace
+# it holds three codes: M, N and O. Their meaning below is INFERRED FROM THE
+# DATA, not taken from documentation (the WRDS data dictionary for this table
+# could not be opened). The evidence, from counts taken on 22 Nov 2026:
+# - On four sample days (15 Jun 2023, 14 Jun 2024, 16 Jun 2025, 15 Jun 2026)
+#   M made up about 99% of the rows: 113,590 / 93,858 / 118,448 / 113,866,
+#   against 443 / 376 / 524 / 340 N rows and 378 / 268 / 869 / 332 O rows.
+# - On 15 Jun 2026 each N and O row was joined to the row it points at (same
+#   bond, same execution day, msg_seq_nb equal to its orig_msg_seq_nb).
+#   All 340 N rows found that row, and all 340 repeated its price and size,
+#   with their own orig_* value columns empty: a cancellation that repeats
+#   the cancelled trade. 331 of the 332 O rows found their row; all 332 had
+#   orig_rptd_pr filled in and only 126 repeated the earlier price and size:
+#   a correction, with the old values in the orig_* columns and the
+#   corrected ones in the main columns.
+# So:
+#   M  an ordinary trade report                -> kept
+#   O  the corrected version of an earlier one -> kept; the report it points at is dropped
+#   N  cancels an earlier report               -> dropped, with the report it points at
+TRADE_REPORT = "M"
+CANCELLATION = "N"
+CORRECTION = "O"
+TRADE_STATUSES = (TRADE_REPORT, CORRECTION)
+POINTING_STATUSES = (CANCELLATION, CORRECTION)
 # A report is identified by its bond, the day the trade was executed and its
-# message number (msg_seq_nb). An undoing report carries the number of the
-# report it undoes in orig_msg_seq_nb.
+# message number (msg_seq_nb). A cancellation or correction carries the
+# number of the report it replaces in orig_msg_seq_nb. The report pointed at
+# is dropped whatever its own status: of the 340 N rows above, 299 pointed
+# at an M row and the rest at an O row, that is, they cancelled a correction.
 #
-# Kept simple on purpose, with two known gaps. (1) Message numbers restart
-# every reporting day, so a trade reported days late could share a number
-# with another trade of the same bond executed on the same day; one of the
-# two would then be dropped by mistake. (2) The full filter also matches
-# reversals on price and size when the number finds nothing; here an
-# unmatched reversal removes only itself. Both are rare, and the step prints
-# how many reports were removed so the share can be checked (the literature
-# finds a few per cent).
+# Kept simple on purpose, with one known gap: message numbers restart every
+# reporting day, so a trade reported days late could share a number with
+# another trade of the same bond executed on the same day, and one of the
+# two would then be dropped by mistake. That is rare, and the step prints
+# how many reports were removed so the share can be checked (about 1% on the
+# sample days above).
 TRADE_REPORT_KEY = ["cusip_id", "trd_exctn_dt", "msg_seq_nb"]
 BOND_DAY = ["cusip_id", "trd_exctn_dt"]
 
@@ -380,6 +404,28 @@ def run_prices_builders(conn: Connection, cfg: Config) -> list[str]:
     ]
 
 
+# -------------------------------------------------------- builder fundamentals
+
+
+def run_fundq_builders(conn: Connection, cfg: Config) -> list[str]:
+    """Quarterly results of the builders: the query, columns and filters of wrds_pull's fundq.
+
+    Step 26 splits the events into heavy and light borrowers by debt over
+    assets, (dlttq + dlcq) / atq. fundq.parquet cannot supply that: it covers
+    the sample firms only, and some builders are not among them (the trial
+    sample is a random draw, and study firms exclude financial industry
+    codes, which is where the data-centre landlords are filed).
+    """
+    builders = read_builders(cfg)
+    fundq = query(conn, FUNDQ_SQL, fundamentals_params(cfg, builders))
+    write_parquet(fundq, pull_path(cfg, "fundq_builders"))
+    return [
+        f"fundq_builders: {len(fundq):,} rows, {fundq['gvkey'].nunique()} of "
+        f"{len(builders)} builders, datadate from {fundq['datadate'].min()} "
+        f"to {fundq['datadate'].max()}"
+    ]
+
+
 # -------------------------------------------------------------- capex surprises
 
 FISCAL_QUARTER = ["ticker", "fpedats"]
@@ -544,17 +590,17 @@ def parse_volume(volume_text: pd.Series) -> pd.Series:
 
 
 def drop_undone_trades(trades: pd.DataFrame) -> pd.DataFrame:
-    """Apply the trade filter: drop cancels, corrections, reversals and what they undo.
+    """Apply the trade filter: drop cancellations and every report a later one replaces.
 
-    See the comment above LIVE_TRADE_STATUSES for the codes and the reasons.
+    See the comment above TRADE_REPORT for the codes and the evidence.
     """
-    undoing = trades[trades["trc_st"].isin(UNDOING_STATUSES)]
-    # Re-label each undoing report with the number of the report it points
-    # at, so that a merge on the report key finds its target.
+    pointing = trades[trades["trc_st"].isin(POINTING_STATUSES)]
+    # Re-label each cancellation or correction with the number of the report
+    # it points at, so that a merge on the report key finds its target.
     undone_keys = (
-        undoing[[*BOND_DAY, "orig_msg_seq_nb"]]
+        pointing[[*BOND_DAY, "orig_msg_seq_nb"]]
         .rename(columns={"orig_msg_seq_nb": "msg_seq_nb"})
-        # An undoing report with no number points at nothing. Left in, its
+        # A pointing report with no number points at nothing. Left in, its
         # empty key would match every trade whose own number is empty.
         .dropna()
         .drop_duplicates()
@@ -562,8 +608,8 @@ def drop_undone_trades(trades: pd.DataFrame) -> pd.DataFrame:
     # A left merge keeps every trade, and `indicator` adds a column saying
     # whether the trade's key was found among the undone ones ("both").
     marked = trades.merge(undone_keys, on=TRADE_REPORT_KEY, how="left", indicator="undone")
-    is_live = marked["trc_st"].isin(LIVE_TRADE_STATUSES)
-    return marked[is_live & (marked["undone"] != "both")].drop(columns="undone")
+    is_trade = marked["trc_st"].isin(TRADE_STATUSES)
+    return marked[is_trade & (marked["undone"] != "both")].drop(columns="undone")
 
 
 def volume_weighted_prices(trades: pd.DataFrame) -> pd.DataFrame:
@@ -653,8 +699,8 @@ def run_bond_daily(conn: Connection, cfg: Config) -> list[str]:
         f"bond_daily: {bond_daily['cusip_id'].nunique():,} bonds with trades (of "
         f"{len(bonds):,} found in FISD), {len(bond_daily):,} bond-days, "
         f"{bond_daily['gvkey'].nunique()} of {len(builders)} builders",
-        f"  trade reports pulled: {n_reports:,}; left after removing cancelled, "
-        f"corrected and reversed ones: {n_trades:,}",
+        f"  trade reports pulled: {n_reports:,}; left after removing cancelled "
+        f"and corrected ones: {n_trades:,}",
         *coverage_lines(builders, bond_daily, "bond-days"),
     ]
 
@@ -672,6 +718,7 @@ STEPS: dict[str, Step] = {
     "builders": run_builders,
     "markit_candidates": run_markit_candidates,
     "prices_builders": run_prices_builders,
+    "fundq_builders": run_fundq_builders,
     "capex_surprises": run_capex_surprises,
     "cds_daily": run_cds_daily,
     "bond_daily": run_bond_daily,

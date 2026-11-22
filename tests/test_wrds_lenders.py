@@ -36,7 +36,7 @@ from src.ingest.wrds_lenders import (
     volume_weighted_prices,
     with_gvkeys,
 )
-from src.ingest.wrds_pull import IBES_LINK_SQL, PRICES_SQL, pull_path
+from src.ingest.wrds_pull import FUNDQ_SQL, IBES_LINK_SQL, PRICES_SQL, pull_path
 
 # A named parameter in the SQL, e.g. %(gvkeys)s.
 SQL_PARAMETER = re.compile(r"%\((\w+)\)s")
@@ -76,18 +76,18 @@ ESTIMATES = pd.DataFrame(
 )
 
 # Made-up trade reports of one bond on one day, and one trade the day after:
-#   1  an ordinary trade, untouched                          -> kept
-#   2  a trade that report 3 cancels                         -> both dropped
-#   4  a trade that report 5 withdraws and report 6 replaces -> 6 kept
-#   7  a trade that reversal 8 undoes                        -> both dropped
-#   1  (next day) reuses number 1; nothing points at it      -> kept
+#   1  an ordinary trade, untouched                        -> kept
+#   2  a trade that cancellation 3 points at               -> both dropped
+#   4  a trade that correction 5 replaces                  -> 4 dropped, 5 kept
+#   6  a trade that correction 7 replaces, and then
+#      cancellation 8 cancels that correction              -> all three dropped
+#   1  (next day) reuses number 1; nothing points at it    -> kept
 TRADES = pd.DataFrame(
     {
         "cusip_id": ["111111AA1"] * 9,
         "trd_exctn_dt": [date(2024, 5, 1)] * 8 + [date(2024, 5, 2)],
-        "rptd_pr": [100.0, 50.0, 50.0, 60.0, 60.0, 98.0, 70.0, 70.0, 101.0],
+        "rptd_pr": [100.0, 50.0, 50.0, 60.0, 98.0, 70.0, 71.0, 71.0, 101.0],
         "ascii_rptd_vol_tx": [
-            "1000",
             "1000",
             "1000",
             "1000",
@@ -95,12 +95,13 @@ TRADES = pd.DataFrame(
             "3000",
             "1000",
             "1000",
+            "1000",
             "5MM+",
         ],
-        "trc_st": ["T", "T", "X", "T", "C", "R", "T", "Y", "T"],
+        "trc_st": ["M", "M", "N", "M", "O", "M", "O", "N", "M"],
         "asof_cd": [None] * 9,
         "msg_seq_nb": ["1", "2", "3", "4", "5", "6", "7", "8", "1"],
-        "orig_msg_seq_nb": [None, None, "2", None, "4", "4", None, "7", None],
+        "orig_msg_seq_nb": [None, None, "2", None, "4", None, "6", "7", None],
     }
 )
 BONDS = pd.DataFrame(
@@ -122,6 +123,7 @@ ENTITIES = pd.DataFrame(
     {"markit_ticker": ["BETAW"], "shortname": ["Beta Wks Inc"], "referenceentity": ["Beta Works"]}
 )
 PRICES = pd.DataFrame({"gvkey": ["001"], "iid": ["01"], "datadate": [date(2024, 5, 1)]})
+FUNDQ = pd.DataFrame({"gvkey": ["001", "002"], "datadate": [date(2024, 3, 31)] * 2})
 
 
 def query_result(sql: str) -> pd.DataFrame:
@@ -133,6 +135,7 @@ def query_result(sql: str) -> pd.DataFrame:
         BUILDERS_SQL: BUILDERS[["ticker", "gvkey"]],
         MARKIT_ENTITIES_SQL: ENTITIES,
         PRICES_SQL: PRICES,
+        FUNDQ_SQL: FUNDQ,
         IBES_LINK_SQL: LINK,
         CAPEX_ESTIMATES_SQL: ESTIMATES,
         ISSUER_CUSIPS_SQL: ISSUERS,
@@ -262,19 +265,19 @@ def test_unreadable_volume_text_raises() -> None:
         parse_volume(pd.Series(["a lot"]))
 
 
-def test_trade_filter_drops_undoing_reports_and_the_reports_they_undo() -> None:
+def test_trade_filter_drops_cancellations_and_every_report_pointed_at() -> None:
     kept = drop_undone_trades(TRADES)
     assert list(kept.columns) == list(TRADES.columns)
     assert list(zip(kept["trd_exctn_dt"], kept["msg_seq_nb"])) == [
         (date(2024, 5, 1), "1"),
-        (date(2024, 5, 1), "6"),
+        (date(2024, 5, 1), "5"),
         (date(2024, 5, 2), "1"),
     ]
 
 
-def test_an_undoing_report_without_a_number_removes_only_itself() -> None:
+def test_a_cancellation_without_a_number_removes_only_itself() -> None:
     trades = TRADES.iloc[[0, 2]].assign(msg_seq_nb=[None, "3"], orig_msg_seq_nb=[None, None])
-    assert drop_undone_trades(trades)["trc_st"].tolist() == ["T"]
+    assert drop_undone_trades(trades)["trc_st"].tolist() == ["M"]
 
 
 def test_daily_price_is_weighted_by_trade_size() -> None:
@@ -362,6 +365,19 @@ def test_prices_are_pulled_for_the_builders(cfg: Config, recorded: list[tuple[st
     assert len(read_parquet(pull_path(cfg, "prices_builders"))) == len(PRICES)
 
 
+def test_quarterly_results_are_pulled_for_the_builders_with_the_fundq_query(
+    cfg: Config, recorded: list[tuple[str, dict]]
+) -> None:
+    lines = STEPS["fundq_builders"](None, cfg)
+    [(sql, params)] = recorded
+    assert sql == FUNDQ_SQL
+    assert params["gvkeys"] == ["001", "002"]
+    assert len(read_parquet(pull_path(cfg, "fundq_builders"))) == len(FUNDQ)
+    assert lines == [
+        "fundq_builders: 2 rows, 2 of 2 builders, datadate from 2024-03-31 to 2024-03-31"
+    ]
+
+
 def test_capex_step_reports_events_per_year_and_the_zero_consensus_drop(
     cfg: Config, recorded: list[tuple[str, dict]]
 ) -> None:
@@ -412,11 +428,11 @@ def test_bond_step_filters_by_cusip_and_reports_counts(
         "volume",
         "n_trades",
     ]
-    # 1 May: reports 1 and 6 survive, (100 * 1000 + 98 * 3000) / 4000.
+    # 1 May: reports 1 and 5 survive, (100 * 1000 + 98 * 3000) / 4000.
     assert bond_daily["vwap"].tolist() == pytest.approx([98.5, 101.0])
     assert lines == [
         "bond_daily: 1 bonds with trades (of 1 found in FISD), 2 bond-days, 1 of 2 builders",
-        "  trade reports pulled: 9; left after removing cancelled, corrected and reversed ones: 3",
+        "  trade reports pulled: 9; left after removing cancelled and corrected ones: 3",
         "  AAA (Alpha Works): yes, 2 bond-days",
         "  BBB (Beta Works): no, 0 bond-days",
     ]
