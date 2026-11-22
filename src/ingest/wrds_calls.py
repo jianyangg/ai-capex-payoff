@@ -77,10 +77,12 @@ EARNINGS_CALL_EVENT = "Earnings Calls"
 AI_CASED_PG = r"\m(?:AI|GenAI|LLMs?|GPT[-\w]*)\M|\mA\.I\."
 # Longer terms in any capitalisation, matched with `~*`, the case-insensitive
 # operator. The leading \m keeps "generative" from matching inside
-# "regenerative" and "degenerative".
+# "regenerative" and "degenerative". Spaces inside a term are \s+ because
+# the Spark job collapses whitespace before matching but the server does not,
+# so "artificial\nintelligence" split across a line break must still match.
 AI_ANYCASE_PG = (
-    r"\m(?:artificial intelligence|machine learning|generative|large language model|"
-    r"deep learning|neural network|chatbot|copilot)"
+    r"\m(?:artificial\s+intelligence|machine\s+learning|generative|large\s+language\s+model|"
+    r"deep\s+learning|neural\s+network|chatbot|copilot)"
 )
 
 # ------------------------------------------------------------------------- SQL
