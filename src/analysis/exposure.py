@@ -21,6 +21,9 @@ How the score is built:
 4. A firm gets the score of the industry its NAICS code falls in. (NAICS is
    the US government's industry code. It reads left to right from broad to
    narrow: 51 = Information, 513 = Publishing, 5132 = Software Publishers.)
+   NAICS is revised every five years. BLS May 2022 uses the 2022 codes, so a
+   firm still filed under a 2017 code that no longer exists is first moved
+   to its 2022 code with the Census Bureau's official concordance.
 5. Firms are ranked by score and cut into thirds: low_ai, mid and high_ai.
 
 It writes two Parquet files under <data_root>/derived/:
@@ -29,7 +32,8 @@ It writes two Parquet files under <data_root>/derived/:
 - exposure.parquet              one row per study firm. A firm that could not
                                 be matched keeps empty scores and an empty
                                 group. It is never given another industry's
-                                score, so it drops out of question 2.
+                                score, so it drops out of question 2. naics4
+                                is empty for a firm with a 2- or 3-digit code.
 
 Licence rule: the firm list is WRDS data. This script prints firm counts
 only. The industry lists it prints come from the public BLS file.
@@ -42,7 +46,12 @@ import pandas as pd
 
 from src.common.config import Config, load_config
 from src.common.paths import data_path, open_file, read_parquet, write_parquet
-from src.ingest.public_download import ELOUNDOU_FILE, FELTEN_FILE, public_path
+from src.ingest.public_download import (
+    CONCORDANCE_FILE,
+    ELOUNDOU_FILE,
+    FELTEN_FILE,
+    public_path,
+)
 
 # --- BLS Occupational Employment and Wage Statistics, May 2022 ---------------
 BLS_ZIP_FILE = "oesm22in4.zip"
@@ -88,11 +97,36 @@ SCORE_COLUMNS = list(JOB_SCORE_COLUMNS.values())
 BROAD_JOB_LAST_DIGIT = "0"
 
 # --- Second, independent score (Felten, Raj and Seamans) ---------------------
-# This sheet already has one score per industry, under the same 6-character
-# industry codes that BLS uses.
+# This sheet already has one score per industry. Its industry codes are
+# written the way BLS writes them (see above) but follow the 2017 NAICS.
 FELTEN_SHEET = "LM AIIE"
-FELTEN_COLUMNS = {"NAICS": "bls_naics", "Language Modeling AIIE": "score_felten"}
+FELTEN_COLUMNS = {
+    "NAICS": "felten_naics",
+    "NAICS Description": "industry_title",
+    "Language Modeling AIIE": "score_felten",
+}
 ALL_SCORE_COLUMNS = [*SCORE_COLUMNS, "score_felten"]
+
+# --- Census concordance, 2017 NAICS to 2022 NAICS ----------------------------
+# One row per (2017 industry, 2022 industry) pair that share some businesses,
+# both as 6-digit codes. Two title lines sit above the row of column names.
+CONCORDANCE_HEADER_ROW = 2
+CONCORDANCE_COLUMNS = {"2017 NAICS Code": "naics_2017", "2022 NAICS Code": "naics_2022"}
+NAICS_FULL_LENGTH = 6
+
+# --- How a firm was matched, or why not --------------------------------------
+MATCH_DIRECT = "matched on its own code"
+MATCH_VIA_CONCORDANCE = "matched after moving a 2017 code to 2022"
+UNMATCHED_TOO_SHORT = "unmatched, NAICS code shorter than 3 digits"
+UNMATCHED_SPLIT = "unmatched, 2017 code splits across several BLS industries"
+UNMATCHED_NOT_IN_BLS = "unmatched, BLS has no row for the industry"
+MATCH_STATUSES = [
+    MATCH_DIRECT,
+    MATCH_VIA_CONCORDANCE,
+    UNMATCHED_TOO_SHORT,
+    UNMATCHED_SPLIT,
+    UNMATCHED_NOT_IN_BLS,
+]
 
 # --- Firm groups -------------------------------------------------------------
 # From lowest score to highest, because pd.qcut names its bins in that order.
@@ -127,10 +161,17 @@ def read_eloundou(cfg: Config) -> pd.DataFrame:
 
 
 def read_felten(cfg: Config) -> pd.DataFrame:
-    """Return Felten et al.'s industry score: columns bls_naics and score_felten."""
+    """Return Felten et al.'s scores: felten_naics, industry_title, score_felten."""
     with open_file(public_path(cfg, FELTEN_FILE)) as f:
         felten = pd.read_excel(f, sheet_name=FELTEN_SHEET, dtype={"NAICS": str})
     return felten.rename(columns=FELTEN_COLUMNS)[list(FELTEN_COLUMNS.values())]
+
+
+def read_concordance(cfg: Config) -> pd.DataFrame:
+    """Return the Census concordance: columns naics_2017 and naics_2022, as text."""
+    with open_file(public_path(cfg, CONCORDANCE_FILE)) as f:
+        concordance = pd.read_excel(f, header=CONCORDANCE_HEADER_ROW, dtype=str)
+    return concordance.rename(columns=CONCORDANCE_COLUMNS)[list(CONCORDANCE_COLUMNS.values())]
 
 
 # --- Jobs: from job scores to industry scores --------------------------------
@@ -237,19 +278,20 @@ def covered_naics_prefixes(bls_naics: str, industry_title: str) -> list[str]:
     return [bls_naics[:NAICS4_LENGTH]]
 
 
-def naics_prefix_to_industry(industries: pd.DataFrame) -> pd.Series:
-    """Return a lookup from a 3- or 4-digit NAICS code to its BLS industry code."""
+def naics_prefix_to_industry(codes: pd.Series, titles: pd.Series) -> pd.Series:
+    """Return a lookup from a 3- or 4-digit NAICS code to the industry row covering it.
+
+    `codes` and `titles` are the industry codes and titles of one table
+    written in the BLS format: the BLS file itself, or Felten et al.'s sheet.
+    """
     prefixes = pd.Series(
-        [
-            covered_naics_prefixes(code, title)
-            for code, title in zip(industries["bls_naics"], industries["industry_title"])
-        ],
-        index=industries["bls_naics"],
-    ).explode()  # explode: one row per (BLS industry, covered code)
+        [covered_naics_prefixes(code, title) for code, title in zip(codes, titles)],
+        index=codes,
+    ).explode()  # explode: one row per (industry row, covered code)
     lookup = pd.Series(prefixes.index, index=prefixes.values)
-    # If two BLS rows claimed the same code, a firm's industry would be
+    # If two rows claimed the same code, a firm's industry would be
     # ambiguous. Stop instead of silently picking one.
-    assert lookup.index.is_unique, "two BLS industries cover the same NAICS code"
+    assert lookup.index.is_unique, "two industry rows cover the same NAICS code"
     return lookup
 
 
@@ -257,23 +299,130 @@ def naics4(naics: pd.Series) -> pd.Series:
     """Return the first 4 digits of each NAICS code, or missing if it has fewer.
 
     Compustat stores codes of 2 to 6 digits. A shorter code names a broader
-    group of industries (51 = all of Information), which has no single
-    4-digit industry, so such a firm cannot be matched.
+    group of industries (51 = all of Information) and has no 4-digit form.
     """
     return naics.str[:NAICS4_LENGTH].where(naics.str.len() >= NAICS4_LENGTH)
 
 
-def match_firms_to_industries(firm_naics4: pd.Series, lookup: pd.Series) -> pd.Series:
-    """Return each firm's BLS industry code, or missing if BLS has no such industry.
+def match_naics_to_industries(naics: pd.Series, lookup: pd.Series) -> pd.Series:
+    """Return the industry row covering each NAICS code, or missing if none does.
 
-    The 4-digit code is looked up first. Where BLS reports only the whole
-    3-digit industry (trucking, telecommunications, ...), that row is the BLS
-    record for the firm's own industry, so the first 3 digits are looked up
-    next. A firm matching neither stays unmatched.
+    The first 4 digits are looked up first. Where the table reports only the
+    whole 3-digit industry (trucking, telecommunications, ...), that row is
+    its record for the code's own industry, so the first 3 digits are looked
+    up next. A code matching neither stays unmatched.
+
+    The codes may be 2 to 6 digits long. Slicing a short code returns it
+    unchanged ("517"[:4] is "517"), so a 3-digit code is matched exactly when
+    the table has a row for that 3-digit industry, and a 2-digit code never.
     """
-    by_four_digits = firm_naics4.map(lookup)
-    by_three_digits = firm_naics4.str[:NAICS3_LENGTH].map(lookup)
+    by_four_digits = naics.str[:NAICS4_LENGTH].map(lookup)
+    by_three_digits = naics.str[:NAICS3_LENGTH].map(lookup)
     return by_four_digits.fillna(by_three_digits)
+
+
+# --- Moving 2017 codes to 2022 -----------------------------------------------
+
+
+def felten_scores_by_bls_industry(
+    felten: pd.DataFrame, concordance: pd.DataFrame, bls_lookup: pd.Series
+) -> pd.DataFrame:
+    """Return Felten et al.'s score moved onto the BLS (2022) industries.
+
+    Most industries kept their code in the 2022 revision. Where Felten et
+    al. have a row under the very code BLS uses, that score is taken as it is.
+
+    The other BLS industries are new in 2022 (software publishers moved from
+    5112 to 5132; most of retail was renumbered). For them the concordance
+    is used. Each of its rows says "businesses of this 2017 industry are now
+    in this 2022 industry". Looking up the Felten row of its 2017 code and
+    the BLS row of its 2022 code turns it into a link between the two
+    tables. A BLS industry then gets the mean score of the Felten industries
+    linked to it:
+
+    - one 2017 industry became one 2022 industry: one link, so the score
+      carries over unchanged;
+    - several 2017 industries merged into one: the mean of their scores;
+    - one 2017 industry split into several: each gets the parent's score.
+
+    Why a plain mean for mergers: the right weights would be how many
+    workers each old industry brought into the new one, and the concordance
+    does not say. It lists which industries are linked, not how big each
+    link is. Each Felten industry counts once, however many 6-digit codes
+    link it (drop_duplicates), so an industry with many small sub-industries
+    does not outweigh one with a few large ones.
+    """
+    same_code = felten.rename(columns={"felten_naics": "bls_naics"})
+    same_code = same_code.loc[same_code["bls_naics"].isin(bls_lookup), ["bls_naics", "score_felten"]]
+
+    felten_lookup = naics_prefix_to_industry(felten["felten_naics"], felten["industry_title"])
+    links = pd.DataFrame(
+        {
+            "bls_naics": match_naics_to_industries(concordance["naics_2022"], bls_lookup),
+            "felten_naics": match_naics_to_industries(concordance["naics_2017"], felten_lookup),
+        }
+    )
+    links = links.dropna().drop_duplicates()
+    links = links[~links["bls_naics"].isin(same_code["bls_naics"])]
+    linked_scores = links.merge(felten[["felten_naics", "score_felten"]], on="felten_naics")
+    moved = linked_scores.groupby("bls_naics")["score_felten"].mean().reset_index()
+    return pd.concat([same_code, moved], ignore_index=True)
+
+
+def is_2022_code(naics: pd.Series, concordance: pd.DataFrame) -> pd.Series:
+    """Return True where a code, of any length, exists in the 2022 NAICS.
+
+    A short code exists if some 6-digit 2022 code starts with it, so every
+    leading part of every 2022 code is collected first.
+    """
+    codes_2022 = {
+        code[:length]
+        for code in concordance["naics_2022"]
+        for length in range(1, NAICS_FULL_LENGTH + 1)
+    }
+    return naics.isin(codes_2022)
+
+
+def successor_industries(
+    naics_2017: str, concordance: pd.DataFrame, bls_lookup: pd.Series
+) -> list[str]:
+    """Return the BLS industries that now hold the businesses of one 2017 code.
+
+    The code may be shorter than 6 digits, in which case it stands for every
+    6-digit 2017 code that starts with it.
+    """
+    is_successor = concordance["naics_2017"].str.startswith(naics_2017)
+    successors = concordance.loc[is_successor, "naics_2022"]
+    return list(match_naics_to_industries(successors, bls_lookup).dropna().unique())
+
+
+def match_firms(naics: pd.Series, concordance: pd.DataFrame, bls_lookup: pd.Series) -> pd.DataFrame:
+    """Return each firm's BLS industry (bls_naics) and how it was found (match).
+
+    A firm is matched on its own code where possible. A firm that is not,
+    and whose code does not exist in the 2022 NAICS, is filed under a 2017
+    code that has since been retired. Its full code is followed through the
+    concordance. If all its successors sit in one BLS industry the firm
+    joins it. If they sit in several, nothing says which one this firm
+    belongs to, so it stays unmatched instead of being given a guess.
+    """
+    direct = match_naics_to_industries(naics, bls_lookup)
+    is_retired = direct.isna() & ~is_2022_code(naics, concordance)
+    successors = naics[is_retired].map(
+        lambda code: successor_industries(code, concordance, bls_lookup)
+    )
+    has_one_successor = successors.str.len() == 1
+    via_concordance = successors[has_one_successor].str[0]
+
+    # Each line overwrites the one before it for the firms it applies to, so
+    # the order runs from the most general reason to the most specific.
+    match = pd.Series(UNMATCHED_NOT_IN_BLS, index=naics.index)
+    match[naics.str.len() < NAICS3_LENGTH] = UNMATCHED_TOO_SHORT
+    match[successors.index[successors.str.len() > 1]] = UNMATCHED_SPLIT
+    match[via_concordance.index] = MATCH_VIA_CONCORDANCE
+    match[direct.notna()] = MATCH_DIRECT
+    # combine_first: the direct match where there is one, else the mapped one.
+    return pd.DataFrame({"bls_naics": direct.combine_first(via_concordance), "match": match})
 
 
 def assign_groups(scores: pd.Series) -> pd.Series:
@@ -288,12 +437,13 @@ def assign_groups(scores: pd.Series) -> pd.Series:
     return pd.qcut(scores, q=len(GROUP_LABELS), labels=GROUP_LABELS).astype(object)
 
 
-def score_firms(study_firms: pd.DataFrame, industries: pd.DataFrame) -> pd.DataFrame:
+def score_firms(
+    study_firms: pd.DataFrame, industries: pd.DataFrame, concordance: pd.DataFrame
+) -> pd.DataFrame:
     """Return one row per study firm with its industry's scores and its group."""
+    bls_lookup = naics_prefix_to_industry(industries["bls_naics"], industries["industry_title"])
     firms = pd.DataFrame({"gvkey": study_firms["gvkey"], "naics4": naics4(study_firms["naics"])})
-    firms["bls_naics"] = match_firms_to_industries(
-        firms["naics4"], naics_prefix_to_industry(industries)
-    )
+    firms = firms.join(match_firms(study_firms["naics"], concordance, bls_lookup))
     # A left join keeps every firm. A firm with no BLS industry finds no
     # partner row, so its scores stay empty.
     firms = firms.merge(industries, on="bls_naics", how="left", validate="many_to_one")
@@ -321,12 +471,10 @@ def print_job_match(jobs: pd.DataFrame, detailed: pd.DataFrame, scores: pd.DataF
 
 def print_firm_counts(firms: pd.DataFrame) -> None:
     """Print firm counts only. No firm, name or value may reach the terminal."""
-    too_short = firms["naics4"].isna()
-    not_in_bls = firms["naics4"].notna() & firms["bls_naics"].isna()
     print(f"Study firms: {len(firms)}")
     print(f"  matched to a BLS industry: {firms['score'].notna().sum()}")
-    print(f"  unmatched, NAICS code shorter than {NAICS4_LENGTH} digits: {too_short.sum()}")
-    print(f"  unmatched, industry missing from BLS: {not_in_bls.sum()}")
+    for status in MATCH_STATUSES:
+        print(f"    {status}: {(firms['match'] == status).sum()}")
     print(f"  matched firms that also have a Felten score: {firms['score_felten'].notna().sum()}")
     print("Firms per group:")
     for group in GROUP_LABELS:
@@ -359,15 +507,21 @@ def main() -> None:
     jobs = detailed_jobs(read_bls_jobs(cfg))
     detailed_scores = job_scores(read_eloundou(cfg))
     scores = pd.concat([detailed_scores, broad_job_scores(detailed_scores)], ignore_index=True)
+    concordance = read_concordance(cfg)
+    industries = industry_scores(jobs, scores)
+    bls_lookup = naics_prefix_to_industry(industries["bls_naics"], industries["industry_title"])
     # Left join: an industry without a Felten score keeps an empty one.
-    industries = industry_scores(jobs, scores).merge(
-        read_felten(cfg), on="bls_naics", how="left", validate="one_to_one"
+    industries = industries.merge(
+        felten_scores_by_bls_industry(read_felten(cfg), concordance, bls_lookup),
+        on="bls_naics",
+        how="left",
+        validate="one_to_one",
     )
 
     study_firms = read_parquet(
         data_path(cfg, "wrds", "study_firms.parquet"), columns=["gvkey", "naics"]
     )
-    firms = score_firms(study_firms, industries)
+    firms = score_firms(study_firms, industries, concordance)
 
     write_parquet(industries, data_path(cfg, "derived", "exposure_by_industry.parquet"))
     write_parquet(firms[EXPOSURE_COLUMNS], data_path(cfg, "derived", "exposure.parquet"))

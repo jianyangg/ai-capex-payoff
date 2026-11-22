@@ -1,9 +1,9 @@
-"""Download the two public AI-exposure files that Step 9 needs.
+"""Download the public files that Step 9 (the AI exposure score) needs.
 
 Run with:  python -m src.ingest.public_download
 
-Both files are saved under <data_root>/raw/public/ with their original names.
-The third Step 9 input, the BLS employment file `oesm22in4.zip`, is not
+The files are saved under <data_root>/raw/public/ with their original names.
+One more Step 9 input, the BLS employment file `oesm22in4.zip`, is not
 downloaded here: the BLS site answers 403 (forbidden) to scripts, so a person
 downloads it in a browser and puts it in the same folder.
 
@@ -11,9 +11,11 @@ Why this is a separate script: `src/analysis/exposure.py` then only reads
 files under data_root, so it behaves the same on a laptop and on a bucket,
 and a rerun of the analysis never depends on GitHub being reachable.
 
-Why each URL names a commit instead of a branch: a branch such as `main`
-moves when the authors push a change. The long hexadecimal id names one
-exact version of the repository, so every run downloads the same bytes.
+Why each GitHub URL names a commit instead of a branch: a branch such as
+`main` moves when the authors push a change. The long hexadecimal id names
+one exact version of the repository, so every run downloads the same bytes.
+The Census Bureau has no such versions; its file is the official, final
+table for the 2022 revision and is not expected to change.
 """
 
 import requests
@@ -39,7 +41,17 @@ FELTEN_URL = (
     "Language%20Modeling%20AIOE%20and%20AIIE.xlsx"
 )
 
-PUBLIC_FILES = {ELOUNDOU_FILE: ELOUNDOU_URL, FELTEN_FILE: FELTEN_URL}
+# US Census Bureau: which 2022 NAICS industry each 2017 NAICS industry became.
+# NAICS is revised every five years. Felten et al. and some Compustat firms
+# use 2017 codes, while the BLS May 2022 file uses 2022 codes.
+CONCORDANCE_FILE = "2017_to_2022_NAICS.xlsx"
+CONCORDANCE_URL = "https://www.census.gov/naics/concordances/2017_to_2022_NAICS.xlsx"
+
+PUBLIC_FILES = {
+    ELOUNDOU_FILE: ELOUNDOU_URL,
+    FELTEN_FILE: FELTEN_URL,
+    CONCORDANCE_FILE: CONCORDANCE_URL,
+}
 
 # Give up if the server sends nothing for this long, so a stuck connection
 # cannot hang the script for ever.
