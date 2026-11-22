@@ -64,6 +64,20 @@ def calendar_quarter(dates: pd.Series) -> pd.Series:
     return pd.to_datetime(dates).dt.to_period("Q")
 
 
+def one_row_per_fiscal_quarter(fundq: pd.DataFrame) -> pd.DataFrame:
+    """Keep one row per (gvkey, fyearq, fqtr): the one with the latest datadate.
+
+    When a firm moves its fiscal year end, Compustat can label two different
+    quarters with the same fiscal year and quarter number, e.g. both the old
+    and the new "2023 Q2", with different end dates (measured in the trial:
+    6 such pairs across 3 of 106 firms). The later one belongs to the new
+    fiscal calendar that all following quarters use, so it is the one whose
+    cumulative capxy lines up with the next quarter's.
+    """
+    newest_last = fundq.sort_values("datadate")
+    return newest_last.drop_duplicates(["gvkey", "fyearq", "fqtr"], keep="last")
+
+
 def with_quarterly_capex(fundq: pd.DataFrame) -> pd.DataFrame:
     """Add capex_q, the capital spending of each quarter on its own.
 
@@ -215,7 +229,7 @@ def build_panel(
     """
     # Capex first, on the untouched table: a quarter that is dropped below
     # is still needed as "the previous quarter" of the one after it.
-    quarters = with_quarterly_capex(fundq)
+    quarters = with_quarterly_capex(one_row_per_fiscal_quarter(fundq))
     quarters["quarter"] = calendar_quarter(quarters["datadate"])
     quarters = one_row_per_firm_quarter(drop_non_positive_sales(quarters))
     quarters = quarters[quarters["quarter"] >= PANEL_FIRST_QUARTER]

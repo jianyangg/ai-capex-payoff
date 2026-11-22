@@ -244,3 +244,19 @@ def test_printed_averages_never_describe_fewer_firms_than_the_minimum() -> None:
     assert means.loc[("high_ai", 2023), OUTCOMES].tolist() == [1.0] * len(OUTCOMES)
     assert means.loc[("low_ai", 2023), OUTCOMES].isna().all()
     assert means["n_firms"].tolist() == [n_big, n_small]
+
+
+def test_fiscal_year_change_keeps_the_later_quarter():
+    """Two rows labelled 2023 Q2 (old and new fiscal calendar): keep the later one."""
+    import datetime as dt
+    from src.analysis.panel import one_row_per_fiscal_quarter
+    fundq = pd.DataFrame({
+        "gvkey": ["001", "001"],
+        "fyearq": [2023, 2023],
+        "fqtr": [2, 2],
+        "datadate": [dt.date(2023, 6, 30), dt.date(2023, 9, 30)],
+        "capxy": [10.0, 12.0],
+    })
+    kept = one_row_per_fiscal_quarter(fundq)
+    assert len(kept) == 1
+    assert kept["datadate"].iloc[0] == dt.date(2023, 9, 30)
