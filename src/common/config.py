@@ -78,6 +78,10 @@ class WrdsConfig:
     dbname: str
     # ISO date (YYYY-MM-DD). No WRDS pull asks for data dated before this day.
     start_date: str
+    # Months as YYYY-MM. Earnings calls held from the first to the last of
+    # these months are pulled, both included (src/ingest/wrds_calls.py).
+    calls_first_month: str
+    calls_last_month: str
 
 
 @dataclass(frozen=True)

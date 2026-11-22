@@ -52,3 +52,9 @@ wrds:
   # analysis steps have a year of history to look back on. Quoted so YAML
   # keeps it as text.
   start_date: "2018-01-01"
+  # Earnings calls held in these months are pulled, both ends included. The
+  # first matches the SEC filings (sec.first_year). The last is the latest
+  # month that is over: a month still under way would be saved half-full and
+  # then skipped by the restart check for ever. Quoted so YAML keeps them as text.
+  calls_first_month: "2019-01"
+  calls_last_month: "2026-10"

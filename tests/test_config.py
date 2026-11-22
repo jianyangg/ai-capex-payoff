@@ -64,6 +64,14 @@ def test_both_runs_pull_wrds_data_from_the_same_start_date() -> None:
     assert trial.start_date == cloud.start_date == "2018-01-01"
 
 
+def test_both_runs_pull_earnings_calls_for_the_same_months() -> None:
+    trial, cloud = (load_config(path) for path in CONFIG_FILES)
+    assert trial.wrds.calls_first_month == cloud.wrds.calls_first_month == "2019-01"
+    assert trial.wrds.calls_last_month == cloud.wrds.calls_last_month == "2026-10"
+    # Calls and SEC filings are compared side by side, so they start together.
+    assert trial.wrds.calls_first_month == f"{trial.sec.first_year}-01"
+
+
 def test_config_files_have_identical_keys() -> None:
     trial_keys, cloud_keys = (
         nested_keys(yaml.safe_load(path.read_text())) for path in CONFIG_FILES
