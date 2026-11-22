@@ -173,8 +173,8 @@ def test_builder_list_has_the_23_firms_of_the_plan_and_no_gvkeys() -> None:
     builder_list = read_builder_list()
     assert list(builder_list.columns) == ["ticker", "name", "markit_ticker"]
     assert len(builder_list) == builder_list["ticker"].nunique() == 23
-    # The 13 Markit tickers the plan confirmed; the rest wait for a person.
-    assert builder_list["markit_ticker"].notna().sum() == 13
+    # 13 Markit tickers from the plan, plus 4 checked on WRDS on 22 Nov 2026 (AMD, CRM, AAPL, TSLA).
+    assert builder_list["markit_ticker"].notna().sum() == 17
     assert builder_list["markit_ticker"].dropna().is_unique
 
 
