@@ -72,6 +72,12 @@ def test_both_runs_pull_earnings_calls_for_the_same_months() -> None:
     assert trial.wrds.calls_first_month == f"{trial.sec.first_year}-01"
 
 
+def test_both_runs_pull_lender_data_for_the_same_years() -> None:
+    trial, cloud = (load_config(path).wrds for path in CONFIG_FILES)
+    assert trial.lenders_first_year == cloud.lenders_first_year == 2023
+    assert trial.lenders_last_year == cloud.lenders_last_year == 2026
+
+
 def test_config_files_have_identical_keys() -> None:
     trial_keys, cloud_keys = (
         nested_keys(yaml.safe_load(path.read_text())) for path in CONFIG_FILES

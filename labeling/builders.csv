@@ -1,0 +1,47 @@
+# The "builders": the firms that spend the most on AI data centres, chips and
+# servers. Question 3 follows how lenders react when they report capital spending.
+#
+# Public information only: stock tickers and company names. Compustat's company
+# id (gvkey) is licensed WRDS data and must NOT be added here. The `builders`
+# step of src/ingest/wrds_lenders.py looks it up and saves it under
+# <data_root>/wrds/builders.parquet.
+#
+# ticker         the US stock ticker, as in Compustat's comp.security.tic.
+# name           the company name. Also the text searched for in Markit's entity
+#                list, so keep it a phrase that appears in the legal name.
+# markit_ticker  Markit's own ticker for the firm's CDS (default insurance on
+#                its debt), which differs from the stock ticker. The 13 filled
+#                in were confirmed to have quotes on 3 Nov 2026 (execution plan,
+#                Step 12). Empty = not confirmed yet: the firm is left out of the
+#                CDS pull. To fill one in, run the `markit_candidates` step, read
+#                the candidates it saves, and copy the right ticker here by hand.
+#
+# These are the 23 firms the execution plan names. The plan extends the list to
+# about 30 with any US-listed firm whose fiscal 2025 capital spending exceeded
+# $1 billion and whose filings tie that spending to AI or data centres. That
+# needs the fiscal 2025 capex figures and a reading of the filings, so it has
+# not been done yet.
+ticker,name,markit_ticker
+MSFT,Microsoft,MSFT
+GOOGL,Alphabet,ALPHINC
+AMZN,Amazon,AMZN
+META,Meta Platforms,METAPL
+ORCL,Oracle,ORCLE
+NVDA,Nvidia,NVIDIA
+AVGO,Broadcom,BROINC
+AMD,Advanced Micro Devices,
+MU,Micron Technology,
+INTC,Intel,INTC
+DELL,Dell Technologies,DELLN
+HPE,Hewlett Packard Enterprise,
+SMCI,Super Micro Computer,
+IBM,International Business Machines,IBM
+CSCO,Cisco Systems,CISCOSY
+ANET,Arista Networks,
+EQIX,Equinix,EQIX
+DLR,Digital Realty,
+CRWV,CoreWeave,COREWEI
+VRT,Vertiv,
+CRM,Salesforce,
+AAPL,Apple,
+TSLA,Tesla,

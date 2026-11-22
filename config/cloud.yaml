@@ -58,3 +58,11 @@ wrds:
   # then skipped by the restart check for ever. Quoted so YAML keeps them as text.
   calls_first_month: "2019-01"
   calls_last_month: "2026-10"
+  # Question 3 (lender data: capex surprises, CDS and bond trades) covers these
+  # calendar years, both ends included. 2023 is the first full year after
+  # ChatGPT's release. Step 26 only looks at the days right around each
+  # announcement, so no earlier years are needed for comparison. Markit keeps
+  # one CDS table per year and reading a year means reading its whole table,
+  # so every extra year here costs a full table scan.
+  lenders_first_year: 2023
+  lenders_last_year: 2026

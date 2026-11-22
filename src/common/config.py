@@ -82,6 +82,11 @@ class WrdsConfig:
     # these months are pulled, both included (src/ingest/wrds_calls.py).
     calls_first_month: str
     calls_last_month: str
+    # Calendar years. The lender data for question 3 (capex surprises, CDS and
+    # bond trades) is pulled from 1 January of the first to 31 December of the
+    # last (src/ingest/wrds_lenders.py).
+    lenders_first_year: int
+    lenders_last_year: int
 
 
 @dataclass(frozen=True)

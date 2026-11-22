@@ -21,7 +21,7 @@ The same code runs a small trial on a laptop (6 Big Tech firms plus 100 random f
 | `tests/` | `pytest` tests. |
 | `data/` | Local data for the trial run. Created by the scripts and never committed. |
 
-`dags/`, `notebooks/` and `labeling/` are empty for now. Git does not store empty folders, so they appear in a fresh clone once their first file is added.
+`dags/` and `notebooks/` are empty for now. Git does not store empty folders, so they appear in a fresh clone once their first file is added.
 
 ## Setup
 
