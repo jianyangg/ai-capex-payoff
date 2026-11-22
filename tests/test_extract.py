@@ -12,8 +12,10 @@ from src.spark.extract_ai_passages import (
     CONTEXT_PARAGRAPHS,
     FILING_COLUMNS,
     MIN_PARAGRAPH_CHARS,
+    PARAGRAPH_JOINER,
     PASSAGE_MAX_CHARS,
     SEC_TEXT_TAG,
+    Passage,
     Window,
     ai_passages,
     context_windows,
@@ -21,6 +23,7 @@ from src.spark.extract_ai_passages import (
     html_to_paragraphs,
     mentions_ai,
     passages_table,
+    split_window,
     with_ai_passages,
 )
 
@@ -129,15 +132,15 @@ def test_overlapping_windows_merge_without_duplicates() -> None:
     assert CONTEXT_PARAGRAPHS == 1
     # Hits 3 and 4 share paragraphs; hit 9 is far away and stays separate.
     assert context_windows([3, 4, 9], n_paragraphs=20) == [
-        Window(first_hit=3, start=2, end=5),
-        Window(first_hit=9, start=8, end=10),
+        Window(start=2, end=5),
+        Window(start=8, end=10),
     ]
 
 
 def test_windows_stop_at_the_ends_of_the_filing() -> None:
     assert context_windows([0, 4], n_paragraphs=5) == [
-        Window(first_hit=0, start=0, end=1),
-        Window(first_hit=4, start=3, end=4),
+        Window(start=0, end=1),
+        Window(start=3, end=4),
     ]
 
 
@@ -146,7 +149,7 @@ def test_passage_is_the_hit_with_one_paragraph_each_side() -> None:
     paragraphs = [paragraph(label) for label in labels]
     paragraphs[2] = "C: we are investing heavily in AI across the company."
 
-    assert ai_passages(filing(*paragraphs)) == [(2, " ".join(paragraphs[1:4]))]
+    assert ai_passages(filing(*paragraphs)) == [Passage(1, " ".join(paragraphs[1:4]), False)]
 
 
 def test_neighbouring_hits_give_one_passage_with_each_paragraph_once() -> None:
@@ -156,7 +159,7 @@ def test_neighbouring_hits_give_one_passage_with_each_paragraph_once() -> None:
 
     passages = ai_passages(filing(*paragraphs))
 
-    assert passages == [(2, " ".join(paragraphs[1:5]))]
+    assert passages == [Passage(1, " ".join(paragraphs[1:5]), False)]
     assert passages[0][1].count("D: these AI models") == 1
 
 
@@ -164,17 +167,47 @@ def test_filing_without_ai_terms_has_no_passages() -> None:
     assert ai_passages(filing(paragraph("A"), paragraph("B"))) == []
 
 
-def test_passage_is_capped_and_keeps_its_ai_paragraph() -> None:
-    # The context in front is as long as the whole cap. Cutting the passage
-    # from the left would leave only that context and no mention of AI.
+def test_long_window_is_split_at_paragraph_breaks_without_losing_text() -> None:
+    # Three paragraphs of 40% of the cap each: two fit in one passage (80% plus
+    # one space), the third would pass the cap and starts a second passage.
+    block_chars = PASSAGE_MAX_CHARS * 2 // 5
+    paragraphs = [label * block_chars for label in "abc"]
+
+    passages = split_window(paragraphs, Window(start=0, end=2))
+
+    assert passages == [
+        Passage(0, PARAGRAPH_JOINER.join(paragraphs[:2]), False),
+        Passage(2, paragraphs[2], False),
+    ]
+    assert all(len(passage.text) <= PASSAGE_MAX_CHARS for passage in passages)
+    # Joining the pieces back gives the whole window: no text was dropped.
+    assert PARAGRAPH_JOINER.join(passage.text for passage in passages) == PARAGRAPH_JOINER.join(
+        paragraphs
+    )
+
+
+def test_split_passages_keep_the_filing_index_of_their_first_paragraph() -> None:
     long_context = "x" * PASSAGE_MAX_CHARS
     hit = "We are investing heavily in AI across the whole company."
 
-    [(para_id, text)] = ai_passages(filing(long_context, hit, long_context))
+    passages = ai_passages(filing(paragraph("A"), long_context, hit, paragraph("D")))
 
-    assert para_id == 1
-    assert len(text) == PASSAGE_MAX_CHARS
-    assert text.startswith(hit)
+    # The window is paragraphs 1-3. The context paragraph fills a passage on
+    # its own, so the AI paragraph starts the next one, at index 2.
+    assert [passage.para_id for passage in passages] == [1, 2]
+    assert passages[1].text == PARAGRAPH_JOINER.join([hit, paragraph("D")])
+
+
+def test_only_a_paragraph_longer_than_the_cap_is_cut() -> None:
+    oversized = "We use AI. " + "y" * PASSAGE_MAX_CHARS
+    short = paragraph("B")
+
+    passages = split_window([oversized, short], Window(start=0, end=1))
+
+    assert passages == [
+        Passage(0, oversized[:PASSAGE_MAX_CHARS], True),
+        Passage(1, short, False),
+    ]
 
 
 # ----------------------------------------------------------------------- Spark
@@ -206,9 +239,9 @@ def test_spark_job_writes_passages_and_counts_every_filing(spark: SparkSession) 
     passages = passages_table(extracted)
     counts = filing_counts_table(extracted)
 
-    assert passages.columns == [*FILING_COLUMNS, "para_id", "text"]
+    assert passages.columns == [*FILING_COLUMNS, "para_id", "text", "truncated"]
     assert [tuple(row) for row in passages.collect()] == [
-        (*with_ai, 1, " ".join([paragraph("A"), ai_paragraph, paragraph("C")]))
+        (*with_ai, 0, " ".join([paragraph("A"), ai_paragraph, paragraph("C")]), False)
     ]
     assert counts.columns == [*FILING_COLUMNS, "n_ai_passages"]
     # The filing with no AI passage is still there, with a count of 0.

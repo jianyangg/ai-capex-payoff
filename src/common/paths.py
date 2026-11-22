@@ -59,6 +59,19 @@ def read_parquet(path: str, columns: list[str] | None = None) -> pd.DataFrame:
         return pd.read_parquet(f, columns=columns)
 
 
+def read_parquet_files(pattern: str, columns: list[str] | None = None) -> pd.DataFrame:
+    """Read every Parquet file matching a glob pattern into one DataFrame.
+
+    For tables saved as many files: a Spark output folder (one part-NNNNN
+    file per task) or the month files of the call passages. The files are
+    read in sorted order (see list_files), so the rows come out in the same
+    order on every run.
+    """
+    return pd.concat(
+        [read_parquet(path, columns) for path in list_files(pattern)], ignore_index=True
+    )
+
+
 def write_parquet(df: pd.DataFrame, path: str) -> None:
     """Write a DataFrame to one Parquet file, without the pandas row index.
 

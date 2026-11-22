@@ -59,6 +59,9 @@ class LlmConfig:
     context_length: int
     temperature: float
     max_concurrent_requests: int
+    # Longest document the LLM reads, in characters: all the AI text of one
+    # firm, one calendar quarter and one source (src/llm/build_docs.py).
+    doc_char_cap: int
 
 
 @dataclass(frozen=True)

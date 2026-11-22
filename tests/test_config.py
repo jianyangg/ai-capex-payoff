@@ -78,6 +78,12 @@ def test_both_runs_pull_lender_data_for_the_same_years() -> None:
     assert trial.lenders_last_year == cloud.lenders_last_year == 2026
 
 
+def test_both_runs_give_the_llm_documents_of_the_same_size() -> None:
+    trial, cloud = (load_config(path).llm for path in CONFIG_FILES)
+    # A different cap would make trial labels and cloud labels incomparable.
+    assert trial.doc_char_cap == cloud.doc_char_cap == 12000
+
+
 def test_config_files_have_identical_keys() -> None:
     trial_keys, cloud_keys = (
         nested_keys(yaml.safe_load(path.read_text())) for path in CONFIG_FILES

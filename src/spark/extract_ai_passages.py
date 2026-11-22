@@ -6,7 +6,7 @@ It reads the shards <data_root>/raw/sec/year=YYYY/part-NNNNN.parquet (written
 by sec_download.py) and writes two tables under <data_root>/derived/sec/:
 
 - passages       one row per AI passage: cik, accession, form, filed_date,
-                 para_id, text;
+                 para_id, text, truncated;
 - filing_counts  one row per filing: cik, accession, form, filed_date,
                  n_ai_passages. Filings with no AI passage are kept with 0,
                  because "this firm said nothing about AI this quarter" is a
@@ -18,7 +18,8 @@ How one filing is handled (plain Python, the first half of this file):
 2. mark the paragraphs that contain an AI term ("hits");
 3. around each hit take one paragraph of context on each side, and merge
    windows that share a paragraph, so no text is repeated;
-4. join each merged window into one passage of at most PASSAGE_MAX_CHARS.
+4. join each merged window into passages of at most PASSAGE_MAX_CHARS each,
+   splitting a long window at paragraph breaks so that no text is lost.
 
 How Spark fits in (the second half): every filing is independent of every
 other, so Spark only has to hand filings out to the CPU cores and collect
@@ -91,11 +92,17 @@ MIN_PARAGRAPH_CHARS = 40
 # unrelated text that the LLM would then have to read.
 CONTEXT_PARAGRAPHS = 1
 
-# Longest passage kept, in characters (about 1,000 tokens). Some "paragraphs"
-# are whole tables or pages that the HTML never breaks up. Step 13 gives the
-# LLM at most 12,000 characters per firm-quarter, and without a cap a single
-# such block would use all of it.
+# Longest passage, in characters (about 1,000 tokens). A merged window that
+# is longer is split at paragraph breaks into several passages, so nothing is
+# lost. Only a single paragraph longer than this on its own is cut: some
+# "paragraphs" are whole tables or pages that the HTML never breaks up, and
+# Step 13 gives the LLM at most llm.doc_char_cap characters per firm-quarter,
+# which one such block would otherwise fill by itself.
 PASSAGE_MAX_CHARS = 4000
+
+# Paragraphs inside one passage are joined with a space: they were neighbours
+# in the filing, so they read as one stretch of text.
+PARAGRAPH_JOINER = " "
 
 # Filings sent to a Python worker in one message. Spark's Java side and the
 # Python workers are separate processes that talk over a local socket. By
@@ -112,14 +119,15 @@ UDF_BATCH_ROWS_SETTING = "spark.sql.execution.arrow.maxRecordsPerBatch"
 # The columns that identify a filing. Both output tables carry them.
 FILING_COLUMNS = ["cik", "accession", "form", "filed_date"]
 
-# What the UDF returns for one filing: a list of (para_id, text) pairs. Spark
-# must be told the type up front, because it plans the whole job before it
-# runs any Python.
+# What the UDF returns for one filing: a list of (para_id, text, truncated)
+# triples, the fields of Passage below. Spark must be told the type up front,
+# because it plans the whole job before it runs any Python.
 PASSAGES_TYPE = T.ArrayType(
     T.StructType(
         [
             T.StructField("para_id", T.IntegerType(), nullable=False),
             T.StructField("text", T.StringType(), nullable=False),
+            T.StructField("truncated", T.BooleanType(), nullable=False),
         ]
     ),
     containsNull=False,
@@ -127,11 +135,18 @@ PASSAGES_TYPE = T.ArrayType(
 
 
 class Window(NamedTuple):
-    """A run of neighbouring paragraphs that becomes one passage."""
+    """A run of neighbouring paragraphs around one or more AI hits."""
 
-    first_hit: int  # index of the first paragraph in the run that has an AI term
     start: int  # index of the first paragraph in the run
     end: int  # index of the last paragraph in the run (included)
+
+
+class Passage(NamedTuple):
+    """One row of the passages table, as the UDF returns it."""
+
+    para_id: int  # index of the passage's first paragraph in the filing
+    text: str
+    truncated: bool  # True if one paragraph alone was longer than the cap and was cut
 
 
 def strip_sec_header(raw: str) -> str:
@@ -183,37 +198,67 @@ def context_windows(hits: list[int], n_paragraphs: int) -> list[Window]:
         if windows and start <= windows[-1].end:
             windows[-1] = windows[-1]._replace(end=end)
         else:
-            windows.append(Window(first_hit=hit, start=start, end=end))
+            windows.append(Window(start=start, end=end))
     return windows
 
 
-def passage_text(paragraphs: list[str], window: Window) -> str:
-    """Join one window's paragraphs into a passage of at most PASSAGE_MAX_CHARS.
+def close_passage(para_id: int, chunk: list[str]) -> Passage:
+    """Join a chunk of paragraphs into one Passage, cutting it only if it must be.
 
-    Cutting a long passage at the cap removes its end. If the context
-    paragraph in front is very long, that cut would remove the AI paragraph
-    itself and leave a passage that never mentions AI. So a window that is
-    too long is started at its first AI paragraph instead: the leading
-    context is given up before any AI text is.
+    split_window never lets a chunk of two or more paragraphs pass the cap,
+    so the cut can only hit a chunk that is one oversized paragraph.
     """
-    text = " ".join(paragraphs[window.start : window.end + 1])
-    if len(text) > PASSAGE_MAX_CHARS:
-        text = " ".join(paragraphs[window.first_hit : window.end + 1])
-    return text[:PASSAGE_MAX_CHARS]
+    text = PARAGRAPH_JOINER.join(chunk)
+    return Passage(para_id, text[:PASSAGE_MAX_CHARS], len(text) > PASSAGE_MAX_CHARS)
 
 
-def ai_passages(raw: str) -> list[tuple[int, str]]:
-    """Return one filing's AI passages as (para_id, text) pairs.
+def split_window(paragraphs: list[str], window: Window) -> list[Passage]:
+    """Pack one window's paragraphs, in order, into passages within the cap.
 
-    para_id is the index of the passage's first AI paragraph among the
-    filing's paragraphs. It is unique within a filing and rises down the
-    page, so Step 13 can put a firm's passages back in reading order.
+    Greedy packing: keep adding paragraphs to the current passage, and start
+    a new passage when the next paragraph would push it over the cap. Each
+    paragraph lands in exactly one passage and none is skipped, so the only
+    text ever lost is the end of a paragraph that is longer than the cap all
+    by itself.
+
+    Example with a cap of 10 characters and paragraphs "aaaa", "bbbb",
+    "cccc": "aaaa bbbb" is 9 characters and fits; adding " cccc" would make
+    14, so "cccc" starts the second passage.
+    """
+    passages: list[Passage] = []
+    chunk: list[str] = []
+    chunk_start = window.start
+    chunk_chars = 0
+    for index in range(window.start, window.end + 1):
+        paragraph = paragraphs[index]
+        chars_if_added = chunk_chars + len(PARAGRAPH_JOINER) + len(paragraph)
+        if chunk and chars_if_added > PASSAGE_MAX_CHARS:
+            passages.append(close_passage(chunk_start, chunk))
+            chunk = []
+        if not chunk:
+            chunk_start, chunk_chars = index, len(paragraph)
+        else:
+            chunk_chars = chars_if_added
+        chunk.append(paragraph)
+    passages.append(close_passage(chunk_start, chunk))
+    return passages
+
+
+def ai_passages(raw: str) -> list[Passage]:
+    """Return one filing's AI passages.
+
+    para_id is the index of the passage's first paragraph among the filing's
+    paragraphs. Windows never share a paragraph and the passages of one
+    window start at different paragraphs, so para_id is unique within a
+    filing and rises down the page: Step 13 sorts on it to put a firm's
+    passages back in reading order.
     """
     paragraphs = html_to_paragraphs(raw)
     hits = [index for index, paragraph in enumerate(paragraphs) if mentions_ai(paragraph)]
     return [
-        (window.first_hit, passage_text(paragraphs, window))
+        passage
         for window in context_windows(hits, len(paragraphs))
+        for passage in split_window(paragraphs, window)
     ]
 
 
@@ -253,7 +298,7 @@ def passages_table(extracted: DataFrame) -> DataFrame:
     filing_counts_table.
     """
     return extracted.select(*FILING_COLUMNS, F.explode("passages").alias("passage")).select(
-        *FILING_COLUMNS, "passage.para_id", "passage.text"
+        *FILING_COLUMNS, "passage.para_id", "passage.text", "passage.truncated"
     )
 
 
@@ -282,12 +327,18 @@ def main() -> None:
     # Counted from the files just written, so the numbers describe what is
     # really on disk. Parquet keeps row counts in its footer, so this is fast.
     n_filings = spark.read.parquet(filing_counts_path(cfg)).count()
-    n_passages = spark.read.parquet(passages_path(cfg)).count()
+    passages = spark.read.parquet(passages_path(cfg))
+    n_passages = passages.count()
+    n_truncated = passages.filter("truncated").count()
     # defaultParallelism is the number of tasks Spark runs at once: the cores
     # of local[N] on a laptop, the executors' total cores on a cluster.
     print(f"Spark cores used: {spark.sparkContext.defaultParallelism}")
     print(f"Filings (rows in filing_counts): {n_filings:,}")
     print(f"AI passages (rows in passages): {n_passages:,}")
+    print(
+        f"Passages cut at {PASSAGE_MAX_CHARS:,} characters (one paragraph longer than that): "
+        f"{n_truncated:,}"
+    )
     print(f"Run time: {elapsed_seconds:,.1f} s")
     spark.stop()
 
