@@ -24,8 +24,9 @@ Why this is its own file and not three more lines in wrds_pull.py: a pull
 there is "one query in, one Parquet file out". call_passages is a loop over
 months that writes many files, skips the ones already saved and takes a
 --months range, so it does not fit that shape. And the three steps belong
-together: both call steps need the companyids that ciq_link found, and all
-three should share one sign-in. It also keeps a plain `python -m
+together: each reads the file the step before it saved (call_list needs the
+companyids from ciq_link, call_passages the transcripts from call_list), and
+all three should share one sign-in. It also keeps a plain `python -m
 src.ingest.wrds_pull` from starting a pull that takes hours in the cloud.
 
 Licence rule, stricter here than anywhere else: transcript text is the most
@@ -108,10 +109,15 @@ order by gvkey, companyid, startdate
 # same one.
 #
 # The date range and the firm filter are inside this query, not applied
-# afterwards, so the database only ever looks at our firms' calls. Both
-# queries below start from it, so they agree on which version of a call
-# counts. Dates are compared as "from <= date < before" (a half-open range),
-# which works whether the column holds a date or a date with a time of day.
+# afterwards, so only our firms' calls leave the database. Dates are
+# compared as "from <= date < before" (a half-open range), which works
+# whether the column holds a date or a date with a time of day.
+#
+# This table has no index on companyid or on the date (an index is a sorted
+# lookup structure, like the one at the back of a book; without one the
+# database must read every row). So this query reads the whole table. That
+# is acceptable once, for call_list, but not once per month: see
+# CALL_PASSAGES_SQL.
 LATEST_CALLS_SQL = """
 select distinct on (keydevid)
        companyid, keydevid, transcriptid, mostimportantdateutc::date as call_date
@@ -142,23 +148,28 @@ order by link.gvkey, calls.call_date, calls.keydevid
 """
 )
 
-# ciqtranscriptcomponent has one row per speaker turn and is 65 GB. The join
-# starts from the few hundred transcripts in latest_calls and looks up only
-# their turns, so the regex runs over our firms' calls for one month and not
-# over the whole table. componentorder is the turn's position in the call.
-CALL_PASSAGES_SQL = (
-    "with latest_calls as ("
-    + LATEST_CALLS_SQL
-    + """)
-select calls.companyid, calls.keydevid, calls.transcriptid, calls.call_date,
-       turns.componentorder, turns.componenttext
-from latest_calls calls
-join ciq_transcripts.ciqtranscriptcomponent turns on turns.transcriptid = calls.transcriptid
-where turns.componenttext ~ %(ai_cased)s
-   or turns.componenttext ~* %(ai_anycase)s
-order by calls.keydevid, turns.componentorder
+# The AI speaker turns of a given list of transcripts. ciqtranscriptcomponent
+# has one row per speaker turn and is 65 GB; componentorder is the turn's
+# position in the call.
+#
+# The list comes from call_list.parquet: the latest version of each of our
+# firms' calls in one month. The firm filter and the latest-version rule
+# were therefore applied when call_list was pulled, and still decide, on the
+# server, which rows this query reads. The table has an index on
+# transcriptid, so the server jumps straight to those transcripts' turns and
+# runs the regex over them alone.
+#
+# Why not find the month's calls in this query too: measured on 22 Nov 2026,
+# doing so took about 185 s per month even for 106 firms, because finding
+# them means reading all of wrds_transcript_detail every month (see
+# LATEST_CALLS_SQL).
+CALL_PASSAGES_SQL = """
+select transcriptid, componentorder, componenttext
+from ciq_transcripts.ciqtranscriptcomponent
+where transcriptid = any(%(transcriptids)s)
+  and (componenttext ~ %(ai_cased)s or componenttext ~* %(ai_anycase)s)
+order by transcriptid, componentorder
 """
-)
 
 # ---------------------------------------------------------------- column types
 
@@ -274,13 +285,36 @@ def fetch_call_list(conn: Connection, cfg: Config, link: pd.DataFrame) -> pd.Dat
     return query(conn, CALL_LIST_SQL, params).astype(CALL_COLUMN_TYPES)
 
 
-def fetch_month_passages(conn: Connection, link: pd.DataFrame, month: pd.Period) -> pd.DataFrame:
-    """The AI speaker turns of the linked firms' calls held in one month."""
-    params = latest_calls_params(link, month, month) | {
+def calls_in_month(calls: pd.DataFrame, month: pd.Period) -> pd.DataFrame:
+    """Return the calls of call_list held in one month, one row per transcript.
+
+    call_list can hold a call twice when its companyid links to two of our
+    gvkeys, so the gvkey is dropped and the rows de-duplicated here. Step 13
+    gets the gvkey back by joining on transcriptid.
+    """
+    in_month = calls["call_date"].dt.to_period(MONTHLY) == month
+    return calls.loc[in_month, list(CALL_COLUMN_TYPES)].drop_duplicates("transcriptid")
+
+
+def fetch_month_passages(conn: Connection, calls: pd.DataFrame) -> pd.DataFrame:
+    """The AI speaker turns of the given calls, with each call's ids and date.
+
+    The query returns only what the 65 GB table knows (transcript, position,
+    text). The call's ids and date are already in `calls`, so they are
+    merged on here instead of being fetched again.
+    """
+    params = {
+        # tolist() gives plain Python ints, as in latest_calls_params.
+        "transcriptids": sorted(calls["transcriptid"].tolist()),
         "ai_cased": AI_CASED_PG,
         "ai_anycase": AI_ANYCASE_PG,
     }
-    return query(conn, CALL_PASSAGES_SQL, params).astype(PASSAGE_COLUMN_TYPES)
+    turns = query(conn, CALL_PASSAGES_SQL, params)
+    # An inner merge keeps a call only if it has an AI turn. `validate`
+    # raises if a transcript appears twice in `calls`, which would silently
+    # double its passages.
+    passages = calls.merge(turns, on="transcriptid", how="inner", validate="one_to_many")
+    return passages[list(PASSAGE_COLUMN_TYPES)].astype(PASSAGE_COLUMN_TYPES)
 
 
 # ------------------------------------------------------------------- summaries
@@ -348,7 +382,7 @@ def run_call_passages(conn: Connection, cfg: Config, months: list[pd.Period]) ->
     month is saved as soon as it arrives and the next run skips it. That is
     what makes a run of several hours safe to restart.
     """
-    link = read_link(cfg)
+    calls = read_parquet(pull_path(cfg, "call_list"))
     already_saved = saved_months(cfg)
     lines = ["call_passages:"]
     total_passages = total_bytes = 0
@@ -359,7 +393,7 @@ def run_call_passages(conn: Connection, cfg: Config, months: list[pd.Period]) ->
             lines.append(f"  {month}: already saved, skipped")
             continue
         started = time.monotonic()
-        passages = fetch_month_passages(conn, link, month)
+        passages = fetch_month_passages(conn, calls_in_month(calls, month))
         save_month(passages, month_path(cfg, str(month)))
         elapsed_seconds = time.monotonic() - started
 
@@ -378,7 +412,7 @@ def run_call_passages(conn: Connection, cfg: Config, months: list[pd.Period]) ->
 Step = Callable[[Connection, Config, list[pd.Period]], list[str]]
 
 # Steps run in the order listed here, whatever order they are named on the
-# command line, so ciq_link always runs before the two steps that read it.
+# command line, because each step reads the file the one before it saved.
 STEPS: dict[str, Step] = {
     "ciq_link": run_ciq_link,
     "call_list": run_call_list,

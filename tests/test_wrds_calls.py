@@ -20,6 +20,7 @@ from src.ingest.wrds_calls import (
     LATEST_CALLS_SQL,
     PASSAGE_COLUMN_TYPES,
     call_list_summary,
+    calls_in_month,
     configured_months,
     date_range,
     fetch_call_list,
@@ -51,25 +52,41 @@ LINK = pd.DataFrame(
 )
 MADE_UP_TEXT = "We put AI into every made-up widget this quarter."
 
-# What the stand-in database returns for each query.
-CALL_ROWS = pd.DataFrame(
-    {"gvkey": ["001"], "companyid": [10], "keydevid": [7], "transcriptid": [70]}
-).assign(call_date=date(2019, 2, 5))
-PASSAGE_ROWS = CALL_ROWS.drop(columns="gvkey").assign(
-    componentorder=3, componenttext=MADE_UP_TEXT
+# A made-up call list, as the call_list step saves it. Call 7 appears twice
+# because its companyid is linked to two gvkeys. Calls 8 and 9 sit on the
+# last day of February and the first day of March, to test the month boundary.
+CALLS = pd.DataFrame(
+    {
+        "gvkey": ["001", "002", "001", "002"],
+        "companyid": [10, 10, 10, 30],
+        "keydevid": [7, 7, 8, 9],
+        "transcriptid": [70, 70, 80, 90],
+        "call_date": pd.to_datetime(["2019-02-05", "2019-02-05", "2019-02-28", "2019-03-01"]),
+    }
 )
-QUERY_RESULTS = {
-    CIQ_LINK_SQL: LINK,
-    CALL_LIST_SQL: CALL_ROWS,
-    CALL_PASSAGES_SQL: PASSAGE_ROWS,
-}
+FEBRUARY, MARCH = pd.Period("2019-02", freq="M"), pd.Period("2019-03", freq="M")
+# The only AI turn in the made-up database: turn 3 of transcript 70.
+TURNS = pd.DataFrame({"transcriptid": [70], "componentorder": [3], "componenttext": [MADE_UP_TEXT]})
+
+
+def turns_of(transcriptids: list[int]) -> pd.DataFrame:
+    """The AI turns the stand-in database holds for the transcripts asked for."""
+    return TURNS[TURNS["transcriptid"].isin(transcriptids)]
+
+
+def query_result(sql: str, params: dict) -> pd.DataFrame:
+    """What the stand-in database returns for each query."""
+    if sql == CALL_PASSAGES_SQL:
+        return turns_of(params["transcriptids"])
+    return {CIQ_LINK_SQL: LINK, CALL_LIST_SQL: CALLS}[sql]
 
 
 @pytest.fixture
 def cfg(tmp_path: Path) -> Config:
-    """The trial settings, pointed at a temp folder that holds the made-up link file."""
+    """The trial settings, pointed at a temp folder that holds the made-up link and call list."""
     cfg = replace(load_config(PROJECT_ROOT / "config" / "trial.yaml"), data_root=str(tmp_path))
     write_parquet(LINK, pull_path(cfg, "ciq_link"))
+    write_parquet(CALLS, pull_path(cfg, "call_list"))
     return cfg
 
 
@@ -80,7 +97,7 @@ def recorded(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict]]:
 
     def record(conn: object, sql: str, params: dict) -> pd.DataFrame:
         calls.append((sql, params))
-        return QUERY_RESULTS[sql]
+        return query_result(sql, params)
 
     monkeypatch.setattr(wrds_calls, "query", record)
     return calls
@@ -186,7 +203,7 @@ def test_every_sql_parameter_is_supplied(cfg: Config, recorded: list[tuple[str, 
     # the query runs, and a failed run costs a Duo approval. Catch it here.
     fetch_ciq_link(None, SAMPLE)
     fetch_call_list(None, cfg, LINK)
-    fetch_month_passages(None, LINK, parse_month("2019-02"))
+    fetch_month_passages(None, calls_in_month(CALLS, FEBRUARY))
     assert [sql for sql, _ in recorded] == [CIQ_LINK_SQL, CALL_LIST_SQL, CALL_PASSAGES_SQL]
     for sql, params in recorded:
         assert set(SQL_PARAMETER.findall(sql)) == set(params)
@@ -197,32 +214,61 @@ def test_link_is_pulled_for_every_sample_firm(recorded: list[tuple[str, dict]]) 
     assert recorded[0][1]["gvkeys"] == ["001", "002"]
 
 
-def test_both_call_queries_are_restricted_to_the_sample_on_the_server(
+def test_call_list_is_restricted_to_the_sample_over_the_whole_period(
     cfg: Config, recorded: list[tuple[str, dict]]
 ) -> None:
     fetch_call_list(None, cfg, LINK)
-    fetch_month_passages(None, LINK, parse_month("2019-02"))
-    for sql, params in recorded:
-        # The shared sub-query carries the firm filter and the latest-version rule.
-        assert LATEST_CALLS_SQL in sql
-        assert params["companyids"] == [10, 20, 30]
-        assert all(type(companyid) is int for companyid in params["companyids"])
+    [(sql, params)] = recorded
+    # The sub-query carries the firm filter and the latest-version rule.
+    assert LATEST_CALLS_SQL in sql
+    assert params["companyids"] == [10, 20, 30]
+    assert all(type(companyid) is int for companyid in params["companyids"])
+    assert (params["from_date"], params["before_date"]) == (date(2019, 1, 1), date(2026, 11, 1))
 
 
-def test_call_list_covers_the_whole_period_and_passages_one_month(
-    cfg: Config, recorded: list[tuple[str, dict]]
+def test_passages_are_restricted_on_the_server_to_the_months_transcripts(
+    recorded: list[tuple[str, dict]],
 ) -> None:
-    fetch_call_list(None, cfg, LINK)
-    fetch_month_passages(None, LINK, parse_month("2019-02"))
-    (_, list_params), (_, month_params) = recorded
-    assert (list_params["from_date"], list_params["before_date"]) == (
-        date(2019, 1, 1),
-        date(2026, 11, 1),
-    )
-    assert (month_params["from_date"], month_params["before_date"]) == (
-        date(2019, 2, 1),
-        date(2019, 3, 1),
-    )
+    fetch_month_passages(None, calls_in_month(CALLS, FEBRUARY))
+    [(sql, params)] = recorded
+    # The filter is in the SQL, on the indexed column, so the server reads
+    # these transcripts only. March's transcript 90 is not asked for.
+    assert "where transcriptid = any(%(transcriptids)s)" in sql
+    assert params["transcriptids"] == [70, 80]
+    assert all(type(transcriptid) is int for transcriptid in params["transcriptids"])
+
+
+def test_passages_carry_their_calls_ids_and_date(recorded: list[tuple[str, dict]]) -> None:
+    passages = fetch_month_passages(None, calls_in_month(CALLS, FEBRUARY))
+    # Transcript 80 has no AI turn, so only transcript 70's turn comes back.
+    assert passages.to_dict("records") == [
+        {
+            "companyid": 10,
+            "keydevid": 7,
+            "transcriptid": 70,
+            "call_date": pd.Timestamp("2019-02-05"),
+            "componentorder": 3,
+            "componenttext": MADE_UP_TEXT,
+        }
+    ]
+    assert dict(passages.dtypes.astype(str)) == PASSAGE_COLUMN_TYPES
+
+
+# ---------------------------------------------------------------- calls_in_month
+
+
+def test_calls_in_month_keeps_one_row_per_transcript() -> None:
+    february = calls_in_month(CALLS, FEBRUARY)
+    # Call 7 is in the call list under two gvkeys but is one transcript.
+    assert february["transcriptid"].tolist() == [70, 80]
+    assert "gvkey" not in february.columns
+
+
+def test_calls_in_month_respects_the_month_boundary() -> None:
+    # 28 February belongs to February and 1 March to March, and no call is in both.
+    assert calls_in_month(CALLS, FEBRUARY)["keydevid"].tolist() == [7, 8]
+    assert calls_in_month(CALLS, MARCH)["keydevid"].tolist() == [9]
+    assert calls_in_month(CALLS, pd.Period("2019-04", freq="M")).empty
 
 
 # ----------------------------------------------------------------- the month loop
@@ -231,20 +277,23 @@ def test_call_list_covers_the_whole_period_and_passages_one_month(
 def test_saved_months_are_skipped_and_the_rest_are_pulled(
     cfg: Config, recorded: list[tuple[str, dict]]
 ) -> None:
-    save_month(PASSAGE_ROWS.astype(PASSAGE_COLUMN_TYPES), month_path(cfg, "2019-01"))
+    january_passages = fetch_month_passages(None, calls_in_month(CALLS, FEBRUARY))
+    save_month(january_passages, month_path(cfg, "2019-01"))
+    recorded.clear()
     months = months_between(parse_month("2019-01"), parse_month("2019-03"))
 
     run_call_passages(None, cfg, months)
 
-    # One query per month that was missing, and none for the saved month.
-    assert [params["from_date"] for _, params in recorded] == [date(2019, 2, 1), date(2019, 3, 1)]
+    # One query per month that was missing (February, then March), and none
+    # for the saved month.
+    assert [params["transcriptids"] for _, params in recorded] == [[70, 80], [90]]
     assert saved_months(cfg) == {"2019-01", "2019-02", "2019-03"}
     # Every file was renamed to its final name: no ".tmp" file is left behind.
     assert len(list_files(str(Path(cfg.data_root) / "wrds" / "call_passages" / "*"))) == len(months)
 
 
 def test_a_second_run_pulls_nothing(cfg: Config, recorded: list[tuple[str, dict]]) -> None:
-    months = months_between(parse_month("2019-01"), parse_month("2019-02"))
+    months = [FEBRUARY, MARCH]
     run_call_passages(None, cfg, months)
     recorded.clear()
 
@@ -256,25 +305,26 @@ def test_a_second_run_pulls_nothing(cfg: Config, recorded: list[tuple[str, dict]
 def test_printed_lines_never_contain_transcript_text(
     cfg: Config, recorded: list[tuple[str, dict]]
 ) -> None:
-    lines = run_call_passages(None, cfg, [parse_month("2019-02")])
+    lines = run_call_passages(None, cfg, [FEBRUARY])
     printed = "\n".join(lines)
     assert MADE_UP_TEXT not in printed
     assert f"2019-02: 1 passages, {len(MADE_UP_TEXT) / 1e6:,.2f} MB" in printed
 
 
 def test_a_month_without_passages_has_the_same_schema_as_a_full_one(
-    cfg: Config, monkeypatch: pytest.MonkeyPatch
+    cfg: Config, recorded: list[tuple[str, dict]]
 ) -> None:
     # Step 13 reads all the month files together, which needs one schema.
-    results = iter([PASSAGE_ROWS, PASSAGE_ROWS.iloc[:0]])
-    monkeypatch.setattr(wrds_calls, "query", lambda conn, sql, params: next(results))
+    # February has an AI turn. March has a call but no AI turn, and April has
+    # no call at all.
+    april = pd.Period("2019-04", freq="M")
+    run_call_passages(None, cfg, [FEBRUARY, MARCH, april])
 
-    run_call_passages(None, cfg, months_between(parse_month("2019-02"), parse_month("2019-03")))
-
-    full, empty = (read_parquet(month_path(cfg, month)) for month in ["2019-02", "2019-03"])
-    assert len(full) == 1
-    assert len(empty) == 0
-    assert list(full.dtypes) == list(empty.dtypes)
+    full, no_ai_turn, no_call = (
+        read_parquet(month_path(cfg, str(month))) for month in [FEBRUARY, MARCH, april]
+    )
+    assert (len(full), len(no_ai_turn), len(no_call)) == (1, 0, 0)
+    assert list(full.dtypes) == list(no_ai_turn.dtypes) == list(no_call.dtypes)
     assert list(full.columns) == list(PASSAGE_COLUMN_TYPES)
 
 
