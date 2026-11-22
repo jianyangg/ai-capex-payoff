@@ -58,6 +58,12 @@ def test_trial_sets_up_local_spark_and_cloud_leaves_it_to_the_cluster() -> None:
     assert 0 < trial.shuffle_partitions < cloud.shuffle_partitions
 
 
+def test_both_runs_pull_wrds_data_from_the_same_start_date() -> None:
+    trial, cloud = (load_config(path).wrds for path in CONFIG_FILES)
+    # The panel starts in 2019 Q1; the pulls start one year earlier.
+    assert trial.start_date == cloud.start_date == "2018-01-01"
+
+
 def test_config_files_have_identical_keys() -> None:
     trial_keys, cloud_keys = (
         nested_keys(yaml.safe_load(path.read_text())) for path in CONFIG_FILES

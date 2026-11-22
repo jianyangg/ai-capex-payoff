@@ -48,3 +48,8 @@ wrds:
   host: wrds-pgdata.wharton.upenn.edu
   port: 9737
   dbname: wrds
+  # Every WRDS pull starts here. One year before the panel's first quarter
+  # (2019 Q1), so a fiscal year that began in 2018 is complete and
+  # analysis steps have a year of history to look back on. Quoted so YAML
+  # keeps it as text.
+  start_date: "2018-01-01"

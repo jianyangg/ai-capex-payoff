@@ -76,6 +76,8 @@ class WrdsConfig:
     host: str
     port: int
     dbname: str
+    # ISO date (YYYY-MM-DD). No WRDS pull asks for data dated before this day.
+    start_date: str
 
 
 @dataclass(frozen=True)
