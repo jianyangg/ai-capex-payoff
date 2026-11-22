@@ -42,6 +42,7 @@ SP500_INDEX_GVKEYX = "000003"
 
 # Market cap is stored in USD millions, like Compustat's own money columns.
 USD_PER_MILLION = 1e6
+PRICE_CURRENCY = "USD"
 
 # Group label for firms that have no GICS sector code, so they are drawn in
 # proportion like any other group. Only used for grouping; the Parquet files
@@ -50,7 +51,9 @@ NO_SECTOR = "none"
 
 # Market cap = share price * shares outstanding, added up over a firm's share
 # classes (Alphabet has GOOGL and GOOG). comp.secd has one row per share class
-# per trading day. The `exists` clause keeps only firms that analysts cover:
+# per trading day. Only US-dollar prices are summed, so a firm's foreign
+# listing (e.g. a Toronto share class priced in CAD) can't inflate its market
+# cap. The `exists` clause keeps only firms that analysts cover:
 # ibtic is the firm's ticker in IBES, the analyst-forecast database, and
 # later steps need those forecasts.
 STUDY_FIRMS_SQL = """
@@ -59,6 +62,7 @@ select c.gvkey, c.conm, c.cik, c.naics, c.sic, c.gsector,
 from comp.company c
 join comp.secd s on s.gvkey = c.gvkey
 where s.datadate = %(market_cap_date)s
+  and s.curcdd = %(price_currency)s
   and c.fic = 'USA'
   and c.cik is not null
   and c.sic is not null
@@ -101,6 +105,7 @@ def fetch_firm_lists(cfg: Config) -> dict[str, pd.DataFrame]:
             as_of
             | {
                 "usd_per_million": USD_PER_MILLION,
+                "price_currency": PRICE_CURRENCY,
                 "min_market_cap_usd_millions": cfg.sample.min_market_cap_usd_millions,
                 "financial_sic_low": FINANCIAL_SIC_RANGE[0],
                 "financial_sic_high": FINANCIAL_SIC_RANGE[1],
