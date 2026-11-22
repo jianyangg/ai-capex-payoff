@@ -29,7 +29,7 @@ META,Meta Platforms,METAPL
 ORCL,Oracle,ORCLE
 NVDA,Nvidia,NVIDIA
 AVGO,Broadcom,BROINC
-AMD,Advanced Micro Devices,
+AMD,Advanced Micro Devices,AMD
 MU,Micron Technology,
 INTC,Intel,INTC
 DELL,Dell Technologies,DELLN
@@ -42,6 +42,6 @@ EQIX,Equinix,EQIX
 DLR,Digital Realty,
 CRWV,CoreWeave,COREWEI
 VRT,Vertiv,
-CRM,Salesforce,
-AAPL,Apple,
-TSLA,Tesla,
+CRM,Salesforce,SALEINC
+AAPL,Apple,APLINC
+TSLA,Tesla,TESLINC
