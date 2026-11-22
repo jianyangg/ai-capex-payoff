@@ -48,6 +48,16 @@ def test_trial_draws_a_sample_and_cloud_covers_every_firm() -> None:
     assert trial.sample.market_cap_date == cloud.sample.market_cap_date == "2022-12-30"
 
 
+def test_trial_sets_up_local_spark_and_cloud_leaves_it_to_the_cluster() -> None:
+    trial, cloud = (load_config(path).spark for path in CONFIG_FILES)
+    assert trial.master == "local[4]"
+    assert trial.driver_memory == "6g"
+    # null in the YAML: on Dataproc the cluster supplies both settings.
+    assert cloud.master is None
+    assert cloud.driver_memory is None
+    assert 0 < trial.shuffle_partitions < cloud.shuffle_partitions
+
+
 def test_config_files_have_identical_keys() -> None:
     trial_keys, cloud_keys = (
         nested_keys(yaml.safe_load(path.read_text())) for path in CONFIG_FILES

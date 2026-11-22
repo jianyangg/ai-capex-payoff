@@ -18,6 +18,12 @@ big_tech_tickers: [MSFT, GOOGL, AMZN, META, NVDA, ORCL]
 
 spark:
   master: "local[4]"                # run Spark inside this process on 4 CPU cores
+  # Memory for Spark's Java process. Its 1 GB default is too small here: one
+  # filing's HTML is about 2 MB and Spark holds a few hundred at a time.
+  driver_memory: 6g
+  # Pieces the filings are cut into. A few per core, so that a piece of
+  # unusually large filings does not keep one core busy while the rest idle.
+  shuffle_partitions: 16
 
 llm:
   base_url: http://localhost:11434/v1   # Ollama's OpenAI-compatible endpoint

@@ -17,7 +17,12 @@ sample:
 big_tech_tickers: [MSFT, GOOGL, AMZN, META, NVDA, ORCL]
 
 spark:
-  master: yarn                      # Dataproc runs Spark on YARN, its cluster resource manager
+  # null = the script sets nothing. `gcloud dataproc jobs submit pyspark`
+  # starts Spark already connected to the cluster (YARN) and with the
+  # cluster's memory settings, before the script's first line runs.
+  master: null
+  driver_memory: null
+  shuffle_partitions: 400           # pieces the filings are cut into, spread over all workers
 
 llm:
   base_url: http://localhost:8000/v1    # vLLM's OpenAI-compatible endpoint inside the Colab runtime

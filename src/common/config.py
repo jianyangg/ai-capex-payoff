@@ -43,7 +43,13 @@ class SampleConfig:
 
 @dataclass(frozen=True)
 class SparkConfig:
-    master: str
+    # Where Spark runs, e.g. "local[4]" = inside this process on 4 CPU cores.
+    # None means "do not choose": a Dataproc cluster tells the job itself.
+    master: str | None
+    # Memory for the driver's Java process, e.g. "6g". None for the same reason.
+    driver_memory: str | None
+    # How many pieces Spark cuts the data into for parallel work.
+    shuffle_partitions: int
 
 
 @dataclass(frozen=True)
