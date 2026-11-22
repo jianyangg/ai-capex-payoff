@@ -1,0 +1,78 @@
+"""Checks that the two config files stay in step and that file I/O works."""
+
+from dataclasses import replace
+from pathlib import Path
+
+import pandas as pd
+import pytest
+import yaml
+
+from src.common.config import (
+    PROJECT_ROOT,
+    WRDS_USER_ENV_VAR,
+    load_config,
+    wrds_username,
+)
+from src.common.paths import data_path, list_files, read_parquet, write_parquet
+
+CONFIG_DIR = PROJECT_ROOT / "config"
+CONFIG_FILES = [CONFIG_DIR / "trial.yaml", CONFIG_DIR / "cloud.yaml"]
+
+
+def nested_keys(node: object, prefix: str = "") -> set[str]:
+    """Flatten a nested dict into dotted key names, e.g. {"sec.max_rps", ...}."""
+    if not isinstance(node, dict):
+        return {prefix}
+    return {
+        key
+        for name, child in node.items()
+        for key in nested_keys(child, f"{prefix}.{name}" if prefix else name)
+    }
+
+
+@pytest.mark.parametrize("config_file", CONFIG_FILES, ids=lambda p: p.name)
+def test_config_file_loads(config_file: Path) -> None:
+    cfg = load_config(config_file)
+    assert cfg.sec.max_rps > 0
+    assert len(cfg.big_tech_tickers) > 0
+
+
+def test_config_files_have_identical_keys() -> None:
+    trial_keys, cloud_keys = (
+        nested_keys(yaml.safe_load(path.read_text())) for path in CONFIG_FILES
+    )
+    assert trial_keys == cloud_keys
+
+
+def test_unknown_key_is_rejected(tmp_path: Path) -> None:
+    raw = yaml.safe_load(CONFIG_FILES[0].read_text())
+    raw["not_a_real_setting"] = 1
+    bad_file = tmp_path / "bad.yaml"
+    bad_file.write_text(yaml.safe_dump(raw))
+    with pytest.raises(TypeError):
+        load_config(bad_file)
+
+
+def test_parquet_round_trip(tmp_path: Path) -> None:
+    # Point data_root at a temp folder so the test never touches real data.
+    cfg = replace(load_config(CONFIG_FILES[0]), data_root=str(tmp_path))
+    path = data_path(cfg, "raw", "sec", "sample.parquet")
+    df = pd.DataFrame({"ticker": ["MSFT", "NVDA"], "capex_usd_millions": [1.5, 2.5]})
+
+    write_parquet(df, path)
+
+    pd.testing.assert_frame_equal(read_parquet(path), df)
+    listed = list_files(data_path(cfg, "raw", "sec", "*.parquet"))
+    assert [name.endswith("sample.parquet") for name in listed] == [True]
+
+
+def test_wrds_username_sources(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    wrds = load_config(CONFIG_FILES[0]).wrds
+    pgpass = tmp_path / ".pgpass"
+    pgpass.write_text(f"{wrds.host}:{wrds.port}:{wrds.dbname}:file_user:not_a_real_password\n")
+
+    monkeypatch.delenv(WRDS_USER_ENV_VAR, raising=False)
+    assert wrds_username(wrds, pgpass) == "file_user"
+
+    monkeypatch.setenv(WRDS_USER_ENV_VAR, "env_user")
+    assert wrds_username(wrds, pgpass) == "env_user"

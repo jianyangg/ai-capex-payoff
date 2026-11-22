@@ -1,0 +1,126 @@
+"""Load the project settings from a YAML file into typed, read-only objects.
+
+Why this exists: the same scripts must run on a laptop (trial run) and on
+Google Cloud (full run). Everything that differs between the two lives in
+`config/trial.yaml` and `config/cloud.yaml`, and the environment variable
+CAPEX_CONFIG says which file to use. No script hard-codes a path, a URL or
+a tuning number.
+
+Why dataclasses instead of a plain dict: `cfg.sec.max_rps` is checked by the
+editor and fails loudly on a typo, while `cfg["sec"]["max_rps"]` is only
+checked when that line runs. The classes are frozen (read-only) so no script
+can change a setting halfway through a run.
+
+A key that is missing from the YAML, or an extra key the code does not know,
+raises a TypeError when the file is loaded. That is deliberate: there are no
+default values, so a run can never silently use a setting nobody chose.
+"""
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+CONFIG_ENV_VAR = "CAPEX_CONFIG"
+WRDS_USER_ENV_VAR = "WRDS_USER"
+
+# config.py sits at <repo>/src/common/config.py, so the repo is two folders up.
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config" / "trial.yaml"
+PGPASS_PATH = Path.home() / ".pgpass"
+
+
+@dataclass(frozen=True)
+class SampleConfig:
+    n_random_firms: int
+    random_seed: int
+    min_market_cap_usd_millions: float
+
+
+@dataclass(frozen=True)
+class SparkConfig:
+    master: str
+
+
+@dataclass(frozen=True)
+class LlmConfig:
+    base_url: str
+    model: str
+    context_length: int
+    temperature: float
+    max_concurrent_requests: int
+
+
+@dataclass(frozen=True)
+class SecConfig:
+    user_agent: str
+    max_rps: int
+    download_threads: int
+
+
+@dataclass(frozen=True)
+class WrdsConfig:
+    host: str
+    port: int
+    dbname: str
+
+
+@dataclass(frozen=True)
+class Config:
+    data_root: str
+    sample: SampleConfig
+    big_tech_tickers: tuple[str, ...]
+    spark: SparkConfig
+    llm: LlmConfig
+    sec: SecConfig
+    wrds: WrdsConfig
+
+
+def selected_config_path() -> Path:
+    """Return the config file named by CAPEX_CONFIG, or the trial file if unset."""
+    return Path(os.environ.get(CONFIG_ENV_VAR, DEFAULT_CONFIG_PATH))
+
+
+def load_config(path: Path | None = None) -> Config:
+    """Read one YAML settings file and return it as a Config object."""
+    with open(path or selected_config_path()) as f:
+        raw = yaml.safe_load(f)
+
+    # Each sub-dict is unpacked into its dataclass. A missing or unknown key
+    # makes the dataclass constructor raise, which is the validation we want.
+    return Config(
+        data_root=raw.pop("data_root"),
+        sample=SampleConfig(**raw.pop("sample")),
+        # A tuple, not a list, so the frozen Config cannot be changed in place.
+        big_tech_tickers=tuple(raw.pop("big_tech_tickers")),
+        spark=SparkConfig(**raw.pop("spark")),
+        llm=LlmConfig(**raw.pop("llm")),
+        sec=SecConfig(**raw.pop("sec")),
+        wrds=WrdsConfig(**raw.pop("wrds")),
+        # Whatever is left is a key the code does not know. Passing it on
+        # makes Config raise instead of ignoring it.
+        **raw,
+    )
+
+
+def wrds_username(wrds: WrdsConfig, pgpass_path: Path = PGPASS_PATH) -> str:
+    """Return the WRDS username from WRDS_USER, or else from ~/.pgpass.
+
+    Credentials are personal, so they stay out of the config files and out of
+    git. `~/.pgpass` is PostgreSQL's own password file, one login per line:
+    `host:port:dbname:username:password`. PostgreSQL looks up the password
+    there by itself, but it does not look up the username, so we read it here.
+    """
+    if WRDS_USER_ENV_VAR in os.environ:
+        return os.environ[WRDS_USER_ENV_VAR]
+
+    wanted_server = [wrds.host, str(wrds.port), wrds.dbname]
+    for line in pgpass_path.read_text().splitlines():
+        fields = line.split(":")
+        if fields[:3] == wanted_server:
+            return fields[3]
+    raise LookupError(
+        f"No WRDS username: set {WRDS_USER_ENV_VAR} or add a line for "
+        f"{':'.join(wanted_server)} to {pgpass_path}"
+    )

@@ -1,0 +1,17 @@
+# Data never goes in git: WRDS data is licensed and must stay private.
+data/
+*.parquet
+*.csv
+
+# Credentials
+.env
+.pgpass
+
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+.DS_Store

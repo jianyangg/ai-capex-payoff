@@ -1,0 +1,37 @@
+# Trial run on a laptop: 6 Big Tech firms plus 100 randomly drawn firms.
+# config/cloud.yaml has exactly the same keys; only the values differ.
+# No credentials belong in this file (see wrds below).
+
+# Every input and output file lives under this folder or bucket.
+data_root: data/trial
+
+sample:
+  n_random_firms: 100               # comparison firms drawn at random
+  random_seed: 6893                 # fixed so the draw is the same on every run
+  min_market_cap_usd_millions: 300  # firms smaller than this are not eligible for the draw
+
+# The firms whose AI spending the project studies, by stock ticker.
+big_tech_tickers: [MSFT, GOOGL, AMZN, META, NVDA, ORCL]
+
+spark:
+  master: "local[4]"                # run Spark inside this process on 4 CPU cores
+
+llm:
+  base_url: http://localhost:11434/v1   # Ollama's OpenAI-compatible endpoint
+  model: qwen3:8b-q8_0
+  context_length: 16384             # tokens the model can read in one request
+  temperature: 0                    # 0 = always pick the most likely token, so labels are repeatable
+  max_concurrent_requests: 4        # requests in flight at once
+
+sec:
+  # The SEC requires a User-Agent that identifies who is downloading.
+  user_agent: Columbia EECS6893 project jl7590@columbia.edu
+  max_rps: 10                       # requests per second across all threads; the SEC blocks faster clients
+  download_threads: 8
+
+wrds:
+  # The username comes from the WRDS_USER environment variable or ~/.pgpass,
+  # and the password from ~/.pgpass. Neither is ever written here.
+  host: wrds-pgdata.wharton.upenn.edu
+  port: 9737
+  dbname: wrds

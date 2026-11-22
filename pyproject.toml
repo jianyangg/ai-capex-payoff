@@ -1,0 +1,19 @@
+# Makes `src` an installable package. After `pip install -e .`, scripts run as
+# `python -m src.ingest.some_script` and tests can `import src...` from any
+# folder. Dependencies are pinned in requirements.txt, not here, so there is
+# one list to keep up to date.
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-capex-payoff"
+version = "0.1.0"
+description = "EECS E6893 final project: is Big Tech's AI spending paying off?"
+requires-python = ">=3.11,<3.12"
+
+[tool.setuptools.packages.find]
+include = ["src*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,32 @@
+# Direct dependencies, pinned so all three laptops and the cloud run the same code.
+# Python 3.11. Install with: pip install -r requirements.txt && pip install -e .
+
+# Data handling and storage (fsspec + gcsfs give one file API for local disk and gs://)
+pandas==2.3.3
+pyarrow==26.0.1
+fsspec==2026.9.0
+gcsfs==2026.10.1
+duckdb==2.0.1
+openpyxl==3.1.5
+
+# Ingest
+requests==2.34.2
+psycopg2-binary==2.9.13
+pyyaml==6.0.4
+tqdm==4.70.1
+
+# Spark: 3.5.x to match Dataproc image 2.2
+pyspark==3.5.9
+
+# LLM client: speaks the OpenAI API, which both Ollama and vLLM serve
+openai==3.57.0
+
+# Analysis and charts
+scipy==1.17.1
+statsmodels==0.15.0
+pyfixest==0.70.0
+scikit-learn==1.9.1
+matplotlib==3.11.2
+
+# Tests
+pytest==9.2.0
