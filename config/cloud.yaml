@@ -25,16 +25,15 @@ spark:
   shuffle_partitions: 400           # pieces the filings are cut into, spread over all workers
 
 llm:
-  base_url: http://localhost:8000/v1    # vLLM's OpenAI-compatible endpoint inside the Colab runtime
-  model: Qwen/Qwen3-8B
+  # Settings shared by both labellers below, so SEC and call labels are made
+  # under the same limits.
+  #
   # Tokens the model can read in one request. The longest request is about
   # 3,900 tokens: a 9,800-character system prompt (about 2,500 tokens), the
   # longest unit (4,000 characters, about 1,000 tokens) and the 400-token reply.
   # 8,192 leaves twice that, and uses less memory than a larger window: on the
   # 16 GB laptop a 16,384 window took 10 GB and pushed the machine into swap.
   context_length: 8192
-  temperature: 0                    # 0 = always pick the most likely token, so labels are repeatable
-  max_concurrent_requests: 32       # vLLM batches concurrent requests on the GPU
   # Longest labelling unit, in characters (about 1,000 tokens): one SEC passage
   # or one piece of an earnings-call speaker turn. The Spark job cuts passages
   # to it and build_units.py cuts call turns to it. Well inside context_length,
@@ -47,17 +46,45 @@ llm:
   # Labels collected before a part file is saved. A crash loses at most this
   # many. Larger than in the trial because the GPU labels many units a second.
   labels_per_file: 500
-  # Extra fields added to every request body: the settings Ollama and vLLM
-  # spell differently. On vLLM, Qwen3's thinking mode is a switch of the chat
-  # template, so this turns it off. It would otherwise write hundreds of
-  # tokens of reasoning before each label.
-  #
-  # The context window is a vLLM start-up flag, not a request field:
-  #   vllm serve Qwen/Qwen3-8B --max-model-len 8192
-  # (the number is context_length above). label_units.py checks it at start.
-  request_extras:
-    chat_template_kwargs:
-      enable_thinking: false
+  # One labeller per unit source; `--source sec` or `--source call` picks one.
+  labellers:
+    # SEC filings are public text, so they may go to a cheap hosted model.
+    sec:
+      base_url: https://api.openai.com/v1
+      model: gpt-6-luna
+      api_key_env: OPENAI_API_KEY_2     # the variable's name; the key itself is never in a file
+      max_concurrent_requests: 8        # well inside the API's per-minute limits
+      # The model rejects temperature 0 ("only the default (1) value is
+      # supported"), so the field is left out and the model uses its own.
+      temperature: null
+      max_tokens_field: max_completion_tokens   # the API rejects max_tokens for this model
+      # reasoning_effort "none" turns off the model's hidden reasoning, as
+      # Qwen3's thinking mode is turned off below. Reasoning tokens would
+      # otherwise count against max_completion_tokens and could cut the label.
+      request_extras:
+        reasoning_effort: none
+      may_receive_wrds: false           # a hosted model: never WRDS text
+      check_context_window: false       # a hosted API has no window setting to get wrong
+    # Earnings calls are WRDS text, so they stay on Qwen3-8B inside our Colab runtime.
+    call:
+      base_url: http://localhost:8000/v1    # vLLM's OpenAI-compatible endpoint inside the Colab runtime
+      model: Qwen/Qwen3-8B
+      api_key_env: null                 # our own vLLM server asks for no key
+      max_concurrent_requests: 32       # vLLM batches concurrent requests on the GPU
+      temperature: 0                    # 0 = always pick the most likely token, so labels are repeatable
+      max_tokens_field: max_tokens      # vLLM accepts both names; kept the same as Ollama
+      # On vLLM, Qwen3's thinking mode is a switch of the chat template, so
+      # this turns it off. It would otherwise write hundreds of tokens of
+      # reasoning before each label.
+      #
+      # The context window is a vLLM start-up flag, not a request field:
+      #   vllm serve Qwen/Qwen3-8B --max-model-len 8192
+      # (the number is context_length above). check_context_window checks it.
+      request_extras:
+        chat_template_kwargs:
+          enable_thinking: false
+      may_receive_wrds: true            # runs inside our own runtime: WRDS text never leaves it
+      check_context_window: true
 
 sec:
   # The SEC requires a User-Agent that identifies who is downloading.

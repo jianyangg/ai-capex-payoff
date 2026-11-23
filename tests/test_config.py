@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from pathlib import Path
+from urllib.parse import urlparse
 
 import pandas as pd
 import pytest
@@ -19,10 +20,10 @@ CONFIG_DIR = PROJECT_ROOT / "config"
 CONFIG_FILES = [CONFIG_DIR / "trial.yaml", CONFIG_DIR / "cloud.yaml"]
 
 
-# Settings whose value is itself a mapping. llm.request_extras holds the
-# request fields that Ollama and vLLM spell differently, so what is inside it
+# Settings whose value is itself a mapping. A labeller's request_extras holds
+# the request fields that servers spell differently, so what is inside it
 # differs between the two files by design. Only its own name must match.
-MAPPING_VALUED_KEYS = {"llm.request_extras"}
+MAPPING_VALUED_KEYS = {"llm.labellers.sec.request_extras", "llm.labellers.call.request_extras"}
 
 
 def nested_keys(node: object, prefix: str = "") -> set[str]:
@@ -92,15 +93,37 @@ def test_both_runs_give_the_llm_units_of_the_same_size() -> None:
 
 def test_both_runs_ask_for_labels_the_same_way() -> None:
     trial, cloud = (load_config(path).llm for path in CONFIG_FILES)
-    # A different window, reply limit or temperature would make trial labels
-    # and cloud labels incomparable.
+    # A different window or reply limit would make trial labels and cloud
+    # labels incomparable.
     assert trial.context_length == cloud.context_length == 8192
     assert trial.max_completion_tokens == cloud.max_completion_tokens
-    assert trial.temperature == cloud.temperature == 0
-    assert cloud.model == "Qwen/Qwen3-8B"
+    # The SEC labeller is the same hosted model in both runs.
+    assert trial.labeller("sec") == cloud.labeller("sec")
+    assert trial.labeller("sec").model == "gpt-6-luna"
+    assert cloud.labeller("call").model == "Qwen/Qwen3-8B"
+    # Qwen labels call units at temperature 0 in both runs, so they are repeatable.
+    assert trial.labeller("call").temperature == cloud.labeller("call").temperature == 0
     # Each server has its own way to turn off Qwen3's thinking mode.
-    assert trial.request_extras == {"reasoning_effort": "none"}
-    assert cloud.request_extras == {"chat_template_kwargs": {"enable_thinking": False}}
+    assert trial.labeller("call").request_extras == {"reasoning_effort": "none"}
+    assert cloud.labeller("call").request_extras == {"chat_template_kwargs": {"enable_thinking": False}}
+
+
+@pytest.mark.parametrize("config_file", CONFIG_FILES, ids=lambda p: p.name)
+def test_only_a_self_hosted_labeller_may_receive_wrds_text(config_file: Path) -> None:
+    """The WRDS licence: call text never goes to a hosted model."""
+    llm = load_config(config_file).llm
+    call, sec = llm.labeller("call"), llm.labeller("sec")
+    assert call.may_receive_wrds and not sec.may_receive_wrds
+    # The call labeller is a server on this machine that needs no key.
+    assert urlparse(call.base_url).hostname == "localhost"
+    assert call.api_key_env is None
+    # Only the self-hosted server has a context window setting to check.
+    assert call.check_context_window and not sec.check_context_window
+
+
+def test_config_names_the_api_key_variable_never_the_key() -> None:
+    sec = load_config(CONFIG_FILES[0]).llm.labeller("sec")
+    assert sec.api_key_env == "OPENAI_API_KEY_2"
 
 
 def test_config_files_have_identical_keys() -> None:

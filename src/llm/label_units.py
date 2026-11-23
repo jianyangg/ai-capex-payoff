@@ -1,21 +1,25 @@
-"""Ask the local LLM to label every unit with how far the firm has got with AI (Step 16).
+"""Ask an LLM to label every unit with how far the firm has got with AI (Step 16).
 
-Run with:  python -m src.llm.label_units --dev        (the 60 development units, then scores)
-           python -m src.llm.label_units --limit 200  (the first 200 units)
-           python -m src.llm.label_units              (every unit)
+Run with:  python -m src.llm.label_units --source sec             (every SEC unit)
+           python -m src.llm.label_units --source call --limit 200 (the first 200 call units)
+           python -m src.llm.label_units --dev sec                 (the 60 development units
+                                                                     with the sec labeller, then scores)
 (after `python -m src.llm.build_units`)
 
+Each source has its own labeller (llm.labellers in the config): SEC units go
+to a cheap hosted model, call units to Qwen3-8B on a server we run ourselves.
 For each unit the model is sent the prompt of src/llm/prompt.py and must
 reply with a stage, a use type and the evidence sentence, as JSON. The
-labels are saved under <data_root>/derived/labels/ as part-00000.parquet,
-part-00001.parquet, ... with llm.labels_per_file labels in each file.
+labels are saved under <data_root>/derived/labels/<source>/ as
+part-00000.parquet, part-00001.parquet, ... with llm.labels_per_file labels
+in each file.
 
 How it stays fast: one request takes seconds, almost all of it spent
 waiting for the server. So requests are sent with `asyncio`: while one
 waits for its reply, the program sends the next. A semaphore (a counter of
-free places) keeps at most llm.max_concurrent_requests in flight. The same
-code serves a laptop (Ollama) and the cloud (vLLM), because both speak the
-OpenAI API; what differs between them is in the config file.
+free places) keeps at most max_concurrent_requests in flight. The same code
+serves Ollama, vLLM and the OpenAI API, because all three speak the OpenAI
+API; what differs between them is in the labeller's config.
 
 How it survives a crash: labels are saved every llm.labels_per_file units,
 and a restart skips every unit that already has a saved row.
@@ -24,18 +28,24 @@ What it never does: invent a label. A reply that is not valid JSON, or that
 breaks a rule of the guide, is asked for once more. If the second reply is
 bad too, the unit is saved with empty labels and the reason in `error`.
 
-Before any unit is labelled, the context window is checked (see
-check_context_window): Ollama silently cuts a prompt that is longer than its
+Before any unit is labelled by a labeller that sets check_context_window,
+the window is checked: Ollama silently cuts a prompt that is longer than its
 window, and the model would then label without having seen the guide.
 
-Licence rule: earnings-call text comes from WRDS, so this script prints
-counts and scores only. The exception is --dev: the development set holds
-SEC filings only, which are public, so its evidence sentences are printed.
+Licence rule: earnings-call text comes from WRDS. It may only go to a
+labeller whose config says may_receive_wrds: true, i.e. a server we run
+ourselves, and label_units refuses any other before a request is sent
+(check_wrds_licence). This script also prints counts and scores only. The
+exception is --dev: the development set holds SEC filings only, which are
+public, so its evidence sentences are printed, and either labeller may
+label it. `--dev call` is therefore the one way to measure the call
+labeller against human labels.
 """
 
 import argparse
 import asyncio
 import json
+import os
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -47,16 +57,34 @@ from openai import AsyncOpenAI
 from sklearn.metrics import cohen_kappa_score
 from tqdm import tqdm
 
-from src.common.config import Config, LlmConfig, load_config
+from src.common.config import Config, LabellerConfig, LlmConfig, load_config
 from src.common.paths import data_path, list_files, read_parquet, write_parquet
+from src.llm.build_units import SOURCE_CALL, SOURCE_SEC
 from src.llm.labels import STAGES, USE_TYPES, use_type_fits_stage
-from src.llm.prompt import LABEL_FIELDS, WORKED_EXAMPLE_IDS, Prompt, build_prompt, read_dev_set
+from src.llm.prompt import (
+    EVIDENCE_MAX_CHARS,
+    LABEL_FIELDS,
+    WORKED_EXAMPLE_IDS,
+    Prompt,
+    build_prompt,
+    read_dev_set,
+)
 
 # A unit is asked at most this many times: the first try and one retry.
 MAX_ATTEMPTS = 2
 
 # Ollama and vLLM ask for no key, but the OpenAI client refuses to start without one.
 UNUSED_API_KEY = "not-needed"
+
+# The unit sources, which are also the labeller names in the config.
+SOURCES = [SOURCE_SEC, SOURCE_CALL]
+# The sources whose text is licensed from WRDS and must never reach a hosted model.
+WRDS_SOURCES = {SOURCE_CALL}
+# A unit id is gvkey_quarter_source_number (build_units.unit_ids), so the
+# source is its third part. Only the development set needs this: it has no
+# source column of its own.
+UNIT_ID_PARTS_SEPARATOR = "_"
+UNIT_ID_SOURCE_PART = 2
 
 # The first stage in labels.py, "none": the only one that needs no evidence.
 STAGE_NONE = STAGES[0]
@@ -107,6 +135,10 @@ PROBE_COMPLETION_TOKENS = 1
 SECONDS_PER_HOUR = 3600
 
 
+class WrdsLicenceError(Exception):
+    """Raised before WRDS text could be sent to a labeller that may not receive it."""
+
+
 @dataclass(frozen=True)
 class Reply:
     """What the runner needs from one server reply."""
@@ -133,19 +165,48 @@ class RunStats:
 # ------------------------------------------------------------------ the server
 
 
-def openai_ask(llm: LlmConfig, schema: dict) -> Ask:
-    """Return the `ask` function that talks to the server named in the config.
+def api_key(labeller: LabellerConfig) -> str:
+    """Return the labeller's API key from the environment variable its config names.
+
+    The key is only handed to the OpenAI client, never printed or saved. A
+    missing variable raises KeyError, whose message names the variable, not
+    the key.
+    """
+    if labeller.api_key_env is None:
+        return UNUSED_API_KEY
+    return os.environ[labeller.api_key_env]
+
+
+def sampling_settings(labeller: LabellerConfig, max_tokens: int) -> dict:
+    """Return the request fields that limit and steer the reply, spelled the labeller's way.
+
+    Servers disagree on these, so the config says how: the name of the
+    reply-length field, and whether a temperature is sent at all (None = the
+    model accepts only its own fixed temperature).
+    """
+    settings: dict = {labeller.max_tokens_field: max_tokens}
+    if labeller.temperature is not None:
+        settings["temperature"] = labeller.temperature
+    return settings
+
+
+def openai_ask(labeller: LabellerConfig, schema: dict) -> Ask:
+    """Return the `ask` function that talks to the labeller's server.
 
     Every request carries three things besides the messages:
 
-    - temperature: 0 makes the model always take its most likely next
-      token, so the same unit gets the same label on every run;
+    - the sampling settings (see sampling_settings): the reply-length cap
+      and, where the model allows it, temperature 0, which makes the model
+      always take its most likely next token, so the same unit gets the same
+      label on every run;
     - response_format: the JSON schema. The server only lets the model
-      write text that fits it ("structured output");
-    - extra_body: llm.request_extras, the fields that Ollama and vLLM spell
-      differently, such as the one that turns off Qwen3's thinking mode.
+      write text that fits it ("structured output"). "strict" asks the
+      server to enforce it exactly; the schema already meets strict mode's
+      rules (every field required, no extra fields);
+    - extra_body: the labeller's request_extras, the fields that servers
+      spell differently, such as the one that turns off thinking mode.
     """
-    client = AsyncOpenAI(base_url=llm.base_url, api_key=UNUSED_API_KEY)
+    client = AsyncOpenAI(base_url=labeller.base_url, api_key=api_key(labeller))
     response_format = {
         "type": "json_schema",
         "json_schema": {"name": "label", "schema": schema, "strict": True},
@@ -153,12 +214,11 @@ def openai_ask(llm: LlmConfig, schema: dict) -> Ask:
 
     async def ask(messages: list[dict[str, str]], max_tokens: int) -> Reply:
         response = await client.chat.completions.create(
-            model=llm.model,
+            model=labeller.model,
             messages=messages,
-            temperature=llm.temperature,
-            max_tokens=max_tokens,
             response_format=response_format,
-            extra_body=llm.request_extras,
+            extra_body=labeller.request_extras,
+            **sampling_settings(labeller, max_tokens),
         )
         return Reply(
             content=response.choices[0].message.content,
@@ -208,7 +268,7 @@ async def check_context_window(ask: Ask, llm: LlmConfig) -> None:
         raise RuntimeError(
             f"The server cut a {expected:,}-token prompt to {reported:,} tokens, so its context "
             f"window is smaller than llm.context_length = {llm.context_length:,}. "
-            "See the request_extras comment in the config file for how to set it."
+            "See the request_extras comment of the labeller in the config file for how to set it."
         )
 
 
@@ -223,6 +283,8 @@ def check_label(label: object) -> None:
     must not depend on every server enforcing it the same way. Two rules the
     schema cannot express are checked only here: the use type must fit the
     stage, and every stage but `none` needs its evidence sentence (rule 6).
+    The evidence length limit is in the schema (maxLength) too, but some
+    servers do not enforce that keyword, so it is checked here as well.
 
     No message quotes the evidence: it may be earnings-call text.
     """
@@ -235,6 +297,8 @@ def check_label(label: object) -> None:
         raise ValueError(f"use_type {use_type!r} does not fit stage {stage!r}")
     if not isinstance(label["evidence"], str):
         raise ValueError("the evidence is not text")
+    if len(label["evidence"]) > EVIDENCE_MAX_CHARS:
+        raise ValueError(f"the evidence is longer than {EVIDENCE_MAX_CHARS:,} characters")
     if stage != STAGE_NONE and not label["evidence"].strip():
         raise ValueError(f"stage {stage!r} has no evidence")
 
@@ -270,14 +334,17 @@ def evidence_in_text(evidence: str | None, text: str) -> bool | None:
     return same_words(evidence) in same_words(text)
 
 
-async def label_unit(ask: Ask, prompt: Prompt, llm: LlmConfig, unit_id: str, text: str) -> dict:
+async def label_unit(
+    ask: Ask, prompt: Prompt, llm: LlmConfig, model: str, unit_id: str, text: str
+) -> dict:
     """Label one unit and return its row for the labels table.
 
     The loop is the one-retry rule: ask, and if the reply is not a valid
     label, ask once more. After MAX_ATTEMPTS bad replies the label fields
     stay empty and `error` says why. The tokens are those of the last reply.
     `seconds` runs from the first request to the last reply, so it includes
-    any time the request waited in the server's own queue.
+    any time the request waited in the server's own queue. `model` is the
+    labeller's model name, saved with every row.
     """
     started = time.perf_counter()
     for attempt in range(1, MAX_ATTEMPTS + 1):
@@ -295,7 +362,7 @@ async def label_unit(ask: Ask, prompt: Prompt, llm: LlmConfig, unit_id: str, tex
         "error": error,
         "attempts": attempt,
         "prompt_version": prompt.version,
-        "model": llm.model,
+        "model": model,
         "prompt_tokens": reply.prompt_tokens,
         "completion_tokens": reply.completion_tokens,
         "seconds": time.perf_counter() - started,
@@ -305,13 +372,14 @@ async def label_unit(ask: Ask, prompt: Prompt, llm: LlmConfig, unit_id: str, tex
 # ------------------------------------------------------------------- the files
 
 
-def labels_folder(cfg: Config) -> str:
-    return data_path(cfg, "derived", "labels")
+def labels_folder(cfg: Config, source: str) -> str:
+    """One folder per source, because each source has its own labeller."""
+    return data_path(cfg, "derived", "labels", source)
 
 
-def dev_labels_folder(cfg: Config, prompt: Prompt) -> str:
-    """One folder per prompt version, so trying a new wording never mixes with an old one."""
-    return data_path(cfg, "derived", "labels_dev", prompt.version)
+def dev_labels_folder(cfg: Config, labeller_name: str, prompt: Prompt) -> str:
+    """One folder per labeller and prompt version, so no two models or wordings ever mix."""
+    return data_path(cfg, "derived", "labels_dev", labeller_name, prompt.version)
 
 
 def label_files(folder: str) -> list[str]:
@@ -329,37 +397,65 @@ def write_part(rows: list[dict], folder: str, part: int) -> None:
     write_parquet(labels, f"{folder}/part-{part:05d}.parquet")
 
 
-def units_still_to_label(units: pd.DataFrame, saved: pd.DataFrame, prompt: Prompt) -> pd.DataFrame:
+def units_still_to_label(
+    units: pd.DataFrame, saved: pd.DataFrame, prompt: Prompt, model: str
+) -> pd.DataFrame:
     """Drop the units a previous run already saved, so a restart continues where it stopped.
 
     A unit saved as an error is also skipped: asking again would only repeat
-    the same two failures. Saved labels made with a different prompt stop
-    the run: one folder must hold labels of one prompt version, or the
-    firm-quarter stages would mix two standards.
+    the same two failures. Saved labels made with a different prompt or a
+    different model stop the run: one folder must hold labels of one prompt
+    version and one model, or the firm-quarter stages would mix two standards.
     """
     other_versions = set(saved["prompt_version"]) - {prompt.version}
     assert not other_versions, f"folder already holds labels of prompt {other_versions}"
+    other_models = set(saved["model"]) - {model}
+    assert not other_models, f"folder already holds labels of model {other_models}"
     return units[~units["unit_id"].isin(saved["unit_id"])]
 
 
+def check_wrds_licence(units: pd.DataFrame, labeller: LabellerConfig) -> None:
+    """Refuse to label WRDS units with a labeller that may not receive them.
+
+    This is what makes the licence rule hold by construction: label_units
+    calls it before it creates a single request, so a wrong --source, a
+    wrong config or a units table that mixes sources all stop here with
+    nothing sent. It reads the units' own `source` column, so a table
+    without one cannot be labelled at all (KeyError). An `if` and `raise`,
+    not `assert`, because Python drops asserts when run with -O.
+    """
+    n_wrds_units = units["source"].isin(WRDS_SOURCES).sum()
+    if n_wrds_units and not labeller.may_receive_wrds:
+        raise WrdsLicenceError(
+            f"{n_wrds_units:,} units are WRDS text, but labeller {labeller.model} has "
+            "may_receive_wrds: false. Nothing was sent."
+        )
+
+
 async def label_units(
-    ask: Ask, units: pd.DataFrame, prompt: Prompt, llm: LlmConfig, folder: str
+    ask: Ask,
+    units: pd.DataFrame,
+    prompt: Prompt,
+    llm: LlmConfig,
+    labeller: LabellerConfig,
+    folder: str,
 ) -> RunStats:
     """Label every unit not yet saved in `folder`, saving a file every llm.labels_per_file labels.
 
-    `units` needs the columns unit_id and text.
+    `units` needs the columns unit_id, text and source.
     """
+    check_wrds_licence(units, labeller)
     saved = read_labels(folder)
-    todo = units_still_to_label(units, saved, prompt)
+    todo = units_still_to_label(units, saved, prompt, labeller.model)
     print(f"Units: {len(units):,} asked for, {len(units) - len(todo):,} already saved.")
 
-    free_places = asyncio.Semaphore(llm.max_concurrent_requests)
+    free_places = asyncio.Semaphore(labeller.max_concurrent_requests)
 
     async def label_when_free(unit_id: str, text: str) -> dict:
         # "async with" waits here until fewer than max_concurrent_requests
         # units are being labelled, and gives the place back when done.
         async with free_places:
-            return await label_unit(ask, prompt, llm, unit_id, text)
+            return await label_unit(ask, prompt, llm, labeller.model, unit_id, text)
 
     started = time.perf_counter()
     tasks = [
@@ -490,42 +586,73 @@ def dev_report(labels: pd.DataFrame, dev_set: pd.DataFrame) -> str:
 
 
 async def check_then_label(
-    ask: Ask, units: pd.DataFrame, prompt: Prompt, llm: LlmConfig, folder: str
+    ask: Ask,
+    units: pd.DataFrame,
+    prompt: Prompt,
+    llm: LlmConfig,
+    labeller: LabellerConfig,
+    folder: str,
 ) -> RunStats:
-    await check_context_window(ask, llm)
-    return await label_units(ask, units, prompt, llm, folder)
+    if labeller.check_context_window:
+        await check_context_window(ask, llm)
+    return await label_units(ask, units, prompt, llm, labeller, folder)
+
+
+def source_of_unit_id(unit_id: str) -> str:
+    return unit_id.split(UNIT_ID_PARTS_SEPARATOR)[UNIT_ID_SOURCE_PART]
+
+
+def dev_units(dev_set: pd.DataFrame) -> pd.DataFrame:
+    """Return the development units with the source their ids name (all `sec` today)."""
+    return dev_set[["unit_id", "text"]].assign(source=dev_set["unit_id"].map(source_of_unit_id))
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    which = parser.add_mutually_exclusive_group(required=True)
+    which.add_argument("--source", choices=SOURCES, help="label this source's units with its labeller")
+    which.add_argument(
+        "--dev", choices=SOURCES, metavar="LABELLER",
+        help="label and score the development set with this labeller (sec or call)",
+    )
+    parser.add_argument("--limit", type=int, help="with --source: label only the first N units")
+    args = parser.parse_args()
+    if args.limit is not None and args.source is None:
+        parser.error("--limit works with --source only")
+    return args
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    which = parser.add_mutually_exclusive_group()
-    which.add_argument("--dev", action="store_true", help="label and score the development set")
-    which.add_argument("--limit", type=int, help="label only the first N units")
-    args = parser.parse_args()
+    args = parse_args()
+    # The labeller is named after the source it labels; --dev names it directly.
+    labeller_name = args.dev or args.source
 
     cfg = load_config()
+    labeller = cfg.llm.labeller(labeller_name)
     prompt = build_prompt()
-    print(f"Prompt version {prompt.version}, model {cfg.llm.model}")
+    print(f"Prompt version {prompt.version}, labeller {labeller_name}: model {labeller.model}")
     units_path = data_path(cfg, "derived", "units.parquet")
 
     if args.dev:
         dev_set = read_dev_set()
-        units, folder = dev_set[["unit_id", "text"]], dev_labels_folder(cfg, prompt)
+        units, folder = dev_units(dev_set), dev_labels_folder(cfg, labeller_name, prompt)
         # partial fixes dev_report's second argument, so both reports are
         # called the same way below: report(labels).
         report = partial(dev_report, dev_set=dev_set)
     else:
-        # iloc[:None] keeps every row, so no --limit means all units.
-        units = read_parquet(units_path, columns=["unit_id", "text"]).iloc[: args.limit]
-        folder, report = labels_folder(cfg), run_summary
+        units = read_parquet(units_path, columns=["unit_id", "text", "source"])
+        # iloc[:None] keeps every row, so no --limit means all of the source's units.
+        units = units[units["source"] == args.source].iloc[: args.limit]
+        folder, report = labels_folder(cfg, args.source), run_summary
 
-    ask = openai_ask(cfg.llm, prompt.schema)
-    stats = asyncio.run(check_then_label(ask, units, prompt, cfg.llm, folder))
+    ask = openai_ask(labeller, prompt.schema)
+    stats = asyncio.run(check_then_label(ask, units, prompt, cfg.llm, labeller, folder))
 
     print(report(read_labels(folder)))
     if stats.n_labelled:  # a run that found everything already saved has no speed
-        n_all_units = len(read_parquet(units_path, columns=["unit_id"]))
-        print(speed_report(stats, n_all_units))
+        # The projection is for every unit this labeller will label: its source's units.
+        sources = read_parquet(units_path, columns=["source"])["source"]
+        print(speed_report(stats, (sources == labeller_name).sum()))
 
 
 if __name__ == "__main__":

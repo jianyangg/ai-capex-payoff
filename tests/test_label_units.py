@@ -8,35 +8,46 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from src.common.config import PROJECT_ROOT, LlmConfig, load_config
+from src.common.config import PROJECT_ROOT, LabellerConfig, load_config
 from src.llm.label_units import (
     NO_LABEL,
+    UNUSED_API_KEY,
     Reply,
+    RunStats,
+    WrdsLicenceError,
+    api_key,
     check_context_window,
     check_label,
     compare_with_humans,
     dev_report,
     dev_scores,
+    dev_units,
     evidence_in_text,
     label_units,
     read_labels,
+    sampling_settings,
     speed_report,
     stage_confusion,
-    RunStats,
 )
-from src.llm.prompt import WORKED_EXAMPLE_IDS, Prompt, label_schema
+from src.llm.prompt import EVIDENCE_MAX_CHARS, WORKED_EXAMPLE_IDS, Prompt, label_schema, read_dev_set
 
 PROMPT = Prompt(system="instructions", schema=label_schema(), version="v1")
 # Two labels per file, so a handful of units is enough to fill several files.
 LLM = replace(load_config(PROJECT_ROOT / "config" / "trial.yaml").llm, labels_per_file=2)
+# The trial config's two labellers: the hosted one for SEC text and the
+# self-hosted one for call text. Only their settings are used; no server is.
+HOSTED = LLM.labeller("sec")
+SELF_HOSTED = LLM.labeller("call")
 
 GOOD = json.dumps({"evidence": "We use AI to price cars.", "stage": "using", "use_type": "product"})
 NOT_JSON = '{"evidence": "We use AI to'  # a reply cut off at the token limit
 BREAKS_THE_GUIDE = json.dumps({"evidence": "AI is a risk.", "stage": "talks", "use_type": "product"})
 
 
-def units(*unit_ids: str) -> pd.DataFrame:
-    return pd.DataFrame({"unit_id": unit_ids, "text": "Intro. We use AI to price cars. More."})
+def units(*unit_ids: str, source: str = "sec") -> pd.DataFrame:
+    return pd.DataFrame(
+        {"unit_id": unit_ids, "text": "Intro. We use AI to price cars. More.", "source": source}
+    )
 
 
 class FakeServer:
@@ -61,8 +72,10 @@ class FakeServer:
         return Reply(content=content, prompt_tokens=100, completion_tokens=20)
 
 
-def run(server: FakeServer, table: pd.DataFrame, folder: Path, llm: LlmConfig = LLM) -> pd.DataFrame:
-    asyncio.run(label_units(server.ask, table, PROMPT, llm, str(folder)))
+def run(
+    server: FakeServer, table: pd.DataFrame, folder: Path, labeller: LabellerConfig = HOSTED
+) -> pd.DataFrame:
+    asyncio.run(label_units(server.ask, table, PROMPT, LLM, labeller, str(folder)))
     return read_labels(str(folder)).set_index("unit_id")
 
 
@@ -74,7 +87,7 @@ def test_good_reply_becomes_a_label_row(tmp_path: Path) -> None:
     row = run(server, units("u1"), tmp_path).loc["u1"]
     assert [row.stage, row.use_type, row.evidence] == ["using", "product", "We use AI to price cars."]
     assert pd.isna(row.error) and row.attempts == 1 and row.evidence_in_text
-    assert [row.prompt_version, row.model] == ["v1", LLM.model]
+    assert [row.prompt_version, row.model] == ["v1", HOSTED.model]
     assert [row.prompt_tokens, row.completion_tokens] == [100, 20]
     assert row.seconds >= 0
     # The model was sent the instructions and this unit's text.
@@ -130,6 +143,13 @@ def test_use_type_must_fit_the_stage(stage: str, use_type: str, allowed: bool) -
     else:
         with pytest.raises(ValueError):
             check_label(label)
+
+
+def test_evidence_longer_than_the_limit_is_refused() -> None:
+    # The schema's maxLength says the same, but not every server enforces it.
+    check_label({"evidence": "x" * EVIDENCE_MAX_CHARS, "stage": "talks", "use_type": "na"})
+    with pytest.raises(ValueError, match="longer than"):
+        check_label({"evidence": "x" * (EVIDENCE_MAX_CHARS + 1), "stage": "talks", "use_type": "na"})
 
 
 def test_only_the_stage_none_may_have_no_evidence() -> None:
@@ -188,13 +208,84 @@ def test_restart_with_a_different_prompt_is_refused(tmp_path: Path) -> None:
     run(FakeServer(GOOD), units("u1"), tmp_path)
     other_prompt = replace(PROMPT, version="v2")
     with pytest.raises(AssertionError):
-        asyncio.run(label_units(FakeServer(GOOD).ask, units("u2"), other_prompt, LLM, str(tmp_path)))
+        asyncio.run(
+            label_units(FakeServer(GOOD).ask, units("u2"), other_prompt, LLM, HOSTED, str(tmp_path))
+        )
+
+
+def test_restart_with_a_different_model_is_refused(tmp_path: Path) -> None:
+    run(FakeServer(GOOD), units("u1"), tmp_path)
+    other_model = replace(HOSTED, model="another-model")
+    with pytest.raises(AssertionError, match="labels of model"):
+        run(FakeServer(GOOD), units("u2"), tmp_path, other_model)
 
 
 def test_no_more_requests_in_flight_than_the_config_allows(tmp_path: Path) -> None:
     server = FakeServer(GOOD)
-    run(server, units(*(f"u{i}" for i in range(10))), tmp_path, replace(LLM, max_concurrent_requests=3))
+    run(server, units(*(f"u{i}" for i in range(10))), tmp_path, replace(HOSTED, max_concurrent_requests=3))
     assert server.most_in_flight == 3
+
+
+# ------------------------------------------------------------ the WRDS licence
+
+
+def test_call_units_are_refused_by_a_labeller_that_may_not_receive_wrds_text(tmp_path: Path) -> None:
+    server = FakeServer(GOOD)
+    assert not HOSTED.may_receive_wrds
+    with pytest.raises(WrdsLicenceError, match="Nothing was sent"):
+        run(server, units("c1", source="call"), tmp_path, HOSTED)
+    # Refused before any request: the server never saw the call text.
+    assert server.requests == []
+    assert not tmp_path.exists() or list(tmp_path.iterdir()) == []
+
+
+def test_one_call_unit_among_sec_units_stops_the_whole_run(tmp_path: Path) -> None:
+    server = FakeServer(GOOD)
+    mixed = pd.concat([units("s1", "s2"), units("c1", source="call")], ignore_index=True)
+    with pytest.raises(WrdsLicenceError):
+        run(server, mixed, tmp_path, HOSTED)
+    assert server.requests == []
+
+
+def test_a_labeller_that_may_receive_wrds_text_labels_call_units(tmp_path: Path) -> None:
+    assert SELF_HOSTED.may_receive_wrds
+    labels = run(FakeServer(GOOD), units("c1", source="call"), tmp_path, SELF_HOSTED)
+    assert labels.loc["c1", "stage"] == "using"
+    assert labels.loc["c1", "model"] == SELF_HOSTED.model
+
+
+def test_units_without_a_source_cannot_be_labelled(tmp_path: Path) -> None:
+    # Without the source column there is no way to tell call text from SEC text.
+    with pytest.raises(KeyError):
+        run(FakeServer(GOOD), units("u1").drop(columns="source"), tmp_path)
+
+
+def test_dev_units_are_all_public_sec_text() -> None:
+    # Why either labeller may label the development set, the hosted one too.
+    dev = dev_units(read_dev_set())
+    assert set(dev["source"]) == {"sec"}
+    assert list(dev.columns) == ["unit_id", "text", "source"]
+
+
+# ------------------------------------------------------ requests, the labeller's way
+
+
+def test_hosted_labeller_sends_its_own_length_field_and_no_temperature() -> None:
+    assert sampling_settings(HOSTED, 400) == {"max_completion_tokens": 400}
+
+
+def test_self_hosted_labeller_sends_max_tokens_and_temperature_zero() -> None:
+    assert sampling_settings(SELF_HOSTED, 400) == {"max_tokens": 400, "temperature": 0}
+
+
+def test_api_key_comes_from_the_named_environment_variable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(HOSTED.api_key_env, "test-key-not-real")
+    assert api_key(HOSTED) == "test-key-not-real"
+    monkeypatch.delenv(HOSTED.api_key_env)
+    with pytest.raises(KeyError):
+        api_key(HOSTED)
+    # A server we run ourselves needs no key; the client is given a placeholder.
+    assert api_key(SELF_HOSTED) == UNUSED_API_KEY
 
 
 # ------------------------------------------------------- the context-window check

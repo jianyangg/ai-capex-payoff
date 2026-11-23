@@ -55,6 +55,8 @@ LABEL_FIELDS = ["evidence", "stage", "use_type"]
 # Longest evidence the model may write, in characters. Evidence is one
 # sentence; the longest one in the development set has 891 characters.
 # Without a limit, a model that starts copying the whole unit would not stop.
+# The schema carries it as maxLength, and label_units.check_label checks it
+# again, since not every server enforces maxLength.
 EVIDENCE_MAX_CHARS = 1000
 
 # How many characters of the fingerprint to keep. 8 hexadecimal characters

@@ -53,12 +53,59 @@ class SparkConfig:
 
 
 @dataclass(frozen=True)
-class LlmConfig:
+class LabellerConfig:
+    """One LLM server that labels the units of one source (sec or call).
+
+    Each source has its own labeller because the two sources have different
+    licences: SEC filings are public, but earnings-call text is licensed from
+    WRDS and may never leave machines we run ourselves.
+    """
+
+    # The server's OpenAI-compatible address, e.g. Ollama's or the OpenAI API's.
     base_url: str
     model: str
-    context_length: int
-    temperature: float
+    # Name of the environment variable that holds the API key, never the key
+    # itself. None for a server we run ourselves, which needs no key.
+    api_key_env: str | None
+    # Requests in flight at once. A GPU batches many; a hosted API limits how
+    # many it accepts per minute.
     max_concurrent_requests: int
+    # 0 = always pick the most likely token, so labels are repeatable. None =
+    # leave the field out of the request, for a model that accepts only its
+    # own fixed temperature and rejects any other value.
+    temperature: float | None
+    # Name of the request field that caps the reply length. The OpenAI API
+    # accepts only "max_completion_tokens"; Ollama knows only "max_tokens".
+    max_tokens_field: str
+    # Extra fields added to every request body, for settings that servers
+    # spell differently (today: turning off the model's thinking mode).
+    # Keeping them here means the code never asks which server it talks to.
+    request_extras: dict
+    # Whether this labeller may be sent WRDS (earnings-call) text. The WRDS
+    # licence forbids sending it to any hosted model, so only a server we run
+    # ourselves may say true. label_units.py refuses to send call units to a
+    # labeller that says false, before any request leaves the machine.
+    may_receive_wrds: bool
+    # Whether to check at start-up that the server really reads prompts as
+    # long as context_length (see label_units.check_context_window). Needed
+    # for Ollama, which silently cuts longer prompts; a hosted API's window is
+    # fixed and far larger, so there is no server setting to check.
+    check_context_window: bool
+
+
+@dataclass(frozen=True)
+class LabellersConfig:
+    """One labeller per unit source. The field names are the source names of build_units.py."""
+
+    sec: LabellerConfig
+    call: LabellerConfig
+
+
+@dataclass(frozen=True)
+class LlmConfig:
+    # Tokens the model can read in one request; checked at start-up for the
+    # labellers that set check_context_window.
+    context_length: int
     # Longest text the LLM reads at once, in characters: one SEC passage or one
     # piece of a call speaker turn. Shared by src/spark/extract_ai_passages.py
     # and src/llm/build_units.py, so both sources are cut to the same size.
@@ -69,10 +116,17 @@ class LlmConfig:
     # How many labels src/llm/label_units.py collects before it saves a file.
     # A crash loses at most this many labels.
     labels_per_file: int
-    # Extra fields added to every request body, for the settings that Ollama
-    # and vLLM spell differently (today: turning off Qwen3's thinking mode).
-    # Keeping them here means the code never asks which server it talks to.
-    request_extras: dict
+    labellers: LabellersConfig
+
+    def labeller(self, name: str) -> LabellerConfig:
+        """Return the labeller of one source by its name, e.g. "sec"."""
+        return getattr(self.labellers, name)
+
+
+def llm_config(raw: dict) -> LlmConfig:
+    """Build the llm section, whose labellers are one level deeper than the other settings."""
+    labellers = {name: LabellerConfig(**settings) for name, settings in raw["labellers"].items()}
+    return LlmConfig(**{**raw, "labellers": LabellersConfig(**labellers)})
 
 
 @dataclass(frozen=True)
@@ -132,7 +186,7 @@ def load_config(path: Path | None = None) -> Config:
         # A tuple, not a list, so the frozen Config cannot be changed in place.
         big_tech_tickers=tuple(raw.pop("big_tech_tickers")),
         spark=SparkConfig(**raw.pop("spark")),
-        llm=LlmConfig(**raw.pop("llm")),
+        llm=llm_config(raw.pop("llm")),
         sec=SecConfig(**raw.pop("sec")),
         wrds=WrdsConfig(**raw.pop("wrds")),
         # Whatever is left is a key the code does not know. Passing it on
