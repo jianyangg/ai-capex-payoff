@@ -58,12 +58,20 @@ DGS10_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10"
 CPI_FILE = "CPIAUCSL.csv"
 CPI_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCSL"
 
+# FRED: the daily 10-year breakeven inflation rate, i.e. the inflation the bond
+# market expects over the next 10 years (nominal minus inflation-protected
+# Treasury yield). Step 23 uses it to take inflation out of Step 22's required
+# growth, so both sides of the comparison are real growth. It grows like DGS10.
+BREAKEVEN_FILE = "T10YIE.csv"
+BREAKEVEN_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=T10YIE"
+
 PUBLIC_FILES = {
     ELOUNDOU_FILE: ELOUNDOU_URL,
     FELTEN_FILE: FELTEN_URL,
     CONCORDANCE_FILE: CONCORDANCE_URL,
     DGS10_FILE: DGS10_URL,
     CPI_FILE: CPI_URL,
+    BREAKEVEN_FILE: BREAKEVEN_URL,
 }
 
 # Give up if the server sends nothing for this long, so a stuck connection

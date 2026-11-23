@@ -294,17 +294,22 @@ def group_inputs(prices: pd.DataFrame, fundq: pd.DataFrame, funda: pd.DataFrame,
     )
 
 
-def treasury_yield(dgs10: pd.DataFrame, day: date) -> tuple[date, float]:
-    """The last 10-year Treasury yield published on or before `day`, and its date.
+def fred_rate_on(series: pd.DataFrame, column: str, day: date) -> tuple[date, float]:
+    """The last value of a daily FRED rate published on or before `day`, and its date.
 
-    FRED leaves bond-market holidays empty and publishes each day's yield a
-    day late, so the latest share price can be newer than the latest yield.
-    The yield is returned as a fraction (FRED gives percent).
+    FRED leaves bond-market holidays empty and publishes each day's value a
+    day late, so the latest share price can be newer than the latest rate.
+    The rate is returned as a fraction (FRED gives percent).
     """
-    known = dgs10.dropna(subset=["DGS10"])
+    known = series.dropna(subset=[column])
     known = known[known["observation_date"] <= pd.Timestamp(day)]
     last = known.loc[known["observation_date"].idxmax()]
-    return last["observation_date"].date(), float(last["DGS10"]) / 100
+    return last["observation_date"].date(), float(last[column]) / 100
+
+
+def treasury_yield(dgs10: pd.DataFrame, day: date) -> tuple[date, float]:
+    """The last 10-year Treasury yield published on or before `day`, and its date."""
+    return fred_rate_on(dgs10, "DGS10", day)
 
 
 def read_ai_revenue() -> pd.DataFrame:
@@ -391,7 +396,9 @@ def main() -> None:
         )
 
     RESULTS_DIR.mkdir(exist_ok=True)
-    table = pd.concat(paths, ignore_index=True)
+    # The valuation date travels with the results, so Step 23 can look up
+    # expected inflation on the same day.
+    table = pd.concat(paths, ignore_index=True).assign(valuation_date=today)
     table.to_csv(RESULTS_DIR / "q1_required_path.csv", index=False)
     print(f"Share prices on {BASE_DATE} and {today}; 10-year yield {yield_base:.2%} on "
           f"{base_yield_day} and {yield_today:.2%} on {today_yield_day}")
