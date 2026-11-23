@@ -17,18 +17,30 @@ WAIT_HOURS, and the stage table waits for it.
 
 Trigger by hand only (schedule=None): the WRDS tasks need a Duo approval on a
 phone, so the pipeline must never start on its own.
+
+Run setting `refresh_ingest` (default true). Set it to false when triggering
+to rerun everything after the downloads on the data already pulled: the
+download tasks then show as "skipped" in the graph instead of pulling again.
+Pulling again can add newer filings and calls, whose call units would need a
+fresh Colab labelling run before the pipeline could finish.
 """
 
 from pathlib import Path
 
 import pendulum
 from airflow import DAG
+from airflow.models.param import Param
 from airflow.operators.bash import BashOperator
+from airflow.utils.trigger_rule import TriggerRule
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 PYTHON = PROJECT_DIR / ".venv" / "bin" / "python"
 WAIT_RETRY_MINUTES = 30
 WAIT_HOURS = 24
+# A BashOperator task that exits with this code is marked "skipped", not failed.
+SKIP_EXIT_CODE = 99
+# Prefix of every download task: exit as skipped when the run says not to refresh.
+SKIP_UNLESS_REFRESH = f"[ '{{{{ params.refresh_ingest }}}}' = 'True' ] || exit {SKIP_EXIT_CODE}; "
 
 
 def script(module: str, args: str = "") -> str:
@@ -47,6 +59,14 @@ def task(task_id: str, module: str, args: str = "", **kwargs) -> BashOperator:
     return BashOperator(task_id=task_id, bash_command=script(module, args), append_env=True, **kwargs)
 
 
+def ingest(task_id: str, module: str, args: str = "") -> BashOperator:
+    """A download task, skipped when the run's refresh_ingest setting is false."""
+    return BashOperator(
+        task_id=task_id, bash_command=SKIP_UNLESS_REFRESH + script(module, args), append_env=True,
+        skip_on_exit_code=SKIP_EXIT_CODE,
+    )
+
+
 with DAG(
     "capex_pipeline",
     start_date=pendulum.datetime(2026, 11, 14, tz="UTC"),
@@ -54,15 +74,19 @@ with DAG(
     catchup=False,
     doc_md=__doc__,
     tags=["eecs6893"],
+    params={"refresh_ingest": Param(True, type="boolean", description="Pull WRDS, SEC and public data again")},
+    # A task runs when nothing before it FAILED, so skipped downloads do not
+    # stop the processing after them (Airflow's default needs all to succeed).
+    default_args={"trigger_rule": TriggerRule.NONE_FAILED},
 ) as dag:
     # --- Ingest -------------------------------------------------------------
-    public = task("public_download", "src.ingest.public_download")
-    sample = task("wrds_sample", "src.ingest.wrds_sample")
-    wrds = task("wrds_pull", "src.ingest.wrds_pull")
-    calls = task("wrds_calls", "src.ingest.wrds_calls")
-    lenders = task("wrds_lenders", "src.ingest.wrds_lenders")
-    sec_index = task("sec_index", "src.ingest.sec_index")
-    sec_download = task("sec_download", "src.ingest.sec_download")
+    public = ingest("public_download", "src.ingest.public_download")
+    sample = ingest("wrds_sample", "src.ingest.wrds_sample")
+    wrds = ingest("wrds_pull", "src.ingest.wrds_pull")
+    calls = ingest("wrds_calls", "src.ingest.wrds_calls")
+    lenders = ingest("wrds_lenders", "src.ingest.wrds_lenders")
+    sec_index = ingest("sec_index", "src.ingest.sec_index")
+    sec_download = ingest("sec_download", "src.ingest.sec_download")
 
     # --- Processing ---------------------------------------------------------
     spark = task("spark_extract", "src.spark.extract_ai_passages")
