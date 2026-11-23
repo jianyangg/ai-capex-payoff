@@ -86,7 +86,7 @@ def test_event_study_draws_one_panel_per_outcome() -> None:
     panels = {"a": forms.EventPanel("A", "Quarters", detectable=2.0, corner_note="Level before: 3"),
               "b": forms.EventPanel("B", "Years")}
     fig = forms.event_study(data, period="k", estimate="beta", low="low", high="high", panel="outcome",
-                            panels=panels, reference_period=-1, event_label="Event", y_label="Gap",
+                            panels=panels, last_period_before=-1, event_label="Event", y_label="Gap",
                             title=TITLE, note=NOTE)
     assert len(fig.axes) == 2
 
@@ -193,7 +193,7 @@ def write_event_study_results(folder, p_wild: float) -> None:
                                  "n_firms_high": 30, "n_firms_low": 40})
     coefficients.to_csv(folder / "q2_event_coefficients.csv", index=False)
     pd.DataFrame({"outcome": outcomes, "variant": "main", "effect": -0.01, "se": 0.03, "p_wild": p_wild, "mde": 0.08,
-                  "p_pre_slope_wild": 0.5, "n_clusters": 45, "pre_mean_high": [0.1, 6.0, 0.05],
+                  "p_pre_slope_wild": 0.5, "p_pre_slope_recent_wild": 0.5, "n_clusters": 45, "pre_mean_high": [0.1, 6.0, 0.05],
                   "n_firms_high": 30, "n_firms_low": 40}).to_csv(folder / "q2_main.csv", index=False)
 
 

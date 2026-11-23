@@ -312,14 +312,16 @@ class EventPanel:
 
 
 def event_study(data: pd.DataFrame, *, period: str, estimate: str, low: str, high: str, panel: str,
-                panels: Mapping[str, EventPanel], reference_period: int, event_label: str,
+                panels: Mapping[str, EventPanel], last_period_before: int, event_label: str,
                 y_label: str, title: str, note: str, aspect: float = 0.46) -> Figure:
     """Estimates with intervals by period before and after an event, one panel per outcome.
 
     Each dot is "treated minus comparison group" in that period, measured
-    relative to `reference_period` (the last period before the event), which
-    is zero by construction and drawn hollow. Dots before the event should
-    hover around zero if the two groups were moving alike. The grey band
+    against the two groups' usual gap before the event (the estimates are
+    expected to arrive re-centred, so the dots before the event average
+    zero). Those dots should hover around zero if the two groups were moving
+    alike; a run of them on one side is a trend. The event line is drawn
+    between `last_period_before` and the period after it. The grey band
     spans plus and minus the smallest detectable effect: estimates inside it
     are "nothing we could have seen", not "nothing". The panels are too
     dense for a label on the band, so the figure's note must explain it.
@@ -333,8 +335,7 @@ def event_study(data: pd.DataFrame, *, period: str, estimate: str, low: str, hig
         ax.vlines(rows[period], rows[low], rows[high], color=theme.BLUE, linewidth=theme.THIN_LINE)
         ax.plot(rows[period], rows[estimate], marker="o", markersize=theme.SMALL_MARKER_SIZE, linestyle="none",
                 color=theme.BLUE)
-        end_dot(ax, reference_period, 0, theme.BLUE, hollow=True)
-        reference_line(ax, reference_period + HALF_PERIOD, event_label)
+        reference_line(ax, last_period_before + HALF_PERIOD, event_label)
         panel_title(ax, spec.title, len(panels))
         ax.set_xlabel(spec.x_label)
         ax.grid(visible=False)  # zero line and band are the references here; a grid would compete

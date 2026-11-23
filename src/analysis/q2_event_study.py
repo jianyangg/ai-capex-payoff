@@ -17,9 +17,21 @@ is sharp. The model is
 - The quarter effect absorbs whatever hit every firm that quarter (COVID,
   interest rates).
 - beta_k is how much more high_ai firms changed than low_ai firms, k
-  quarters from ChatGPT, relative to quarter -1 (2022 Q3), which is left out
-  as the reference. Every firm gets the same event date, so this standard
-  "two-way fixed effects" model is the right one.
+  quarters from ChatGPT. Every firm gets the same event date, so this
+  standard "two-way fixed effects" model is the right one.
+
+What beta_k is measured against: the model must leave one period out as its
+zero point (quarter -1, 2022 Q3). On its own, that makes every beta_k "the gap
+in quarter k minus the gap in 2022 Q3", so one unusual quarter shifts every
+dot. That happened for forecast revisions: 2022 Q3 was the lowest of the 15
+pre-ChatGPT quarters, and every dot sat about 20 points above zero. So the
+published betas are RE-CENTRED on the average of all published pre-ChatGPT
+periods (`recentre_on_pre_average`): the pre-period dots then average zero
+by construction, and a post-period dot reads "gap now minus the usual gap
+before ChatGPT", the same baseline as the one-number summary. Re-centring
+moves every dot by the same amount, so differences between dots, the
+summary number and the pre-trend slope are unchanged (methods review, 23 Nov
+2026, applied to all three outcomes so one rule covers every chart).
 
 Sample rules (decided by an independent methods review, 23 Nov 2026):
 - A firm counts for the quarters it reports. Keeping only firms that report
@@ -41,7 +53,12 @@ is assigned by industry. With only a few dozen industries, ordinary
 clustered errors are too small, so the summary number also gets a wild
 cluster bootstrap p-value. The pre-trend check is a single linear pre-period
 slope, not a joint test of 14 coefficients, which rejects too often with
-this few clusters.
+this few clusters. It is run twice: over every pre-ChatGPT period, and over
+the last two years before ChatGPT only, because a slope over all periods can
+be driven by the earliest ones. Where a pre-trend shows, the robustness
+variant "group-specific linear trend" removes a straight-line drift of the
+high-AI group before measuring the after-ChatGPT gap; it assumes the drift
+would have continued in a straight line, so it is a check, not the result.
 
 It writes results/q2_main.csv, results/q2_robustness.csv and
 results/q2_event_coefficients.csv; src/charts/make_charts.py draws them. It
@@ -71,6 +88,9 @@ REFERENCE_PERIOD = -1  # 2022 Q3 (or fiscal 2022 for annual outcomes)
 EVENT_FISCAL_YEAR = 2023  # the first fiscal year that is mostly after ChatGPT
 MIN_QUARTERS_BEFORE = 4
 MIN_QUARTERS_AFTER = 1
+QUARTERS_PER_YEAR = 4
+# The "recent" pre-trend uses the last two years before ChatGPT.
+RECENT_PRE_YEARS = 2
 MARGIN_BOUNDS = (-1.0, 1.0)
 HIGH, LOW = "high_ai", "low_ai"
 TECH_SECTOR = "45"  # GICS sector code of information technology
@@ -177,19 +197,53 @@ def model_rows(data: pd.DataFrame, outcome: Outcome) -> pd.DataFrame:
     )
 
 
-def event_study(rows: pd.DataFrame, outcome: Outcome) -> pd.DataFrame:
-    """beta_k with 95% intervals, one row per event period k."""
-    event, time = event_time_column(outcome)
-    fit = pf.feols(
+def fit_event_study(rows: pd.DataFrame, outcome: Outcome):
+    """The event-study regression, with period REFERENCE_PERIOD left out as the model's zero point."""
+    event, _ = event_time_column(outcome)
+    return pf.feols(
         f"{outcome.name} ~ i({event}, high_ai, ref={REFERENCE_PERIOD}) | firm_id + time_id",
         data=rows, vcov={"CRV1": "cluster_id"},
     )
-    table = fit.tidy().reset_index()
-    # pyfixest names each term like "rel_q::-3:high_ai"; the number is k.
-    table["k"] = table["Coefficient"].str.extract(rf"{event}::(-?\d+)")[0].astype(int)
-    return table.rename(columns={"Estimate": "beta", "Std. Error": "se", "2.5%": "ci_low", "97.5%": "ci_high"})[
-        ["k", "beta", "se", "ci_low", "ci_high"]
-    ].sort_values("k")
+
+
+def coefficient_periods(fit, event: str) -> list[int]:
+    """The event period k of each coefficient, in the fit's order (pyfixest names them like "rel_q::-3:high_ai")."""
+    return pd.Series(fit._coefnames).str.extract(rf"{event}::(-?\d+)")[0].astype(int).tolist()
+
+
+def recentring_weights(estimated: list[int], periods: list[int]) -> np.ndarray:
+    """Weights that turn the estimated coefficients into betas re-centred on the pre-period average.
+
+    One row per period in `periods` (the published ones), one column per
+    coefficient in `estimated`. Row k computes
+        beta_k - (1 / P) x (sum of beta_j over the P published periods j < 0),
+    where beta of the reference period is 0 (it is not estimated, so it has
+    no column, but it still counts in P). Written as weights, the variance
+    of each re-centred beta is w' V w, with V the clustered covariance matrix
+    of the coefficients (the "delta method" for a linear combination).
+    """
+    pre = [k for k in periods if k < 0]
+    weights = np.zeros((len(periods), len(estimated)))
+    for row, k in enumerate(periods):
+        if k != REFERENCE_PERIOD:
+            weights[row, estimated.index(k)] += 1
+        for j in pre:
+            if j != REFERENCE_PERIOD:
+                weights[row, estimated.index(j)] -= 1 / len(pre)
+    return weights
+
+
+def recentre_on_pre_average(fit, event: str, periods: list[int], n_clusters: int) -> pd.DataFrame:
+    """Re-centred beta_k with 95% intervals, one row per period in `periods` (the reference period included)."""
+    estimated = coefficient_periods(fit, event)
+    weights = recentring_weights(estimated, periods)
+    beta = weights @ fit.coef().loc[fit._coefnames].to_numpy()
+    # w' V w for every row at once; fit._vcov is the clustered covariance matrix.
+    se = np.sqrt(np.einsum("ij,jk,ik->i", weights, fit._vcov, weights))
+    # t with (clusters - 1) degrees of freedom, as pyfixest uses for its own intervals.
+    critical = stats.t.ppf(1 - SIGNIFICANCE / 2, n_clusters - 1)
+    return pd.DataFrame({"k": periods, "beta": beta, "se": se, "ci_low": beta - critical * se,
+                         "ci_high": beta + critical * se})
 
 
 def firms_per_period(rows: pd.DataFrame, event: str) -> pd.DataFrame:
@@ -211,6 +265,21 @@ def publishable_periods(coefficients: pd.DataFrame, counts: pd.DataFrame) -> pd.
     return table[table[FIRM_COUNT_COLUMNS].min(axis="columns") >= MIN_FIRMS_PER_PUBLIC_CELL]
 
 
+def event_study(rows: pd.DataFrame, outcome: Outcome) -> tuple[pd.DataFrame, int]:
+    """Published, re-centred beta_k with firm counts; and how many periods were left out.
+
+    The licence rule picks the published periods first, so the pre-period
+    average that the betas are re-centred on uses published periods only.
+    """
+    event, _ = event_time_column(outcome)
+    fit = fit_event_study(rows, outcome)
+    counts = firms_per_period(rows, event)
+    every_period = pd.DataFrame({"k": sorted([*coefficient_periods(fit, event), REFERENCE_PERIOD])})
+    published = publishable_periods(every_period, counts)["k"].tolist()
+    table = recentre_on_pre_average(fit, event, published, rows["industry"].nunique())
+    return table.merge(counts, on="k", how="left", validate="one_to_one"), len(every_period) - len(published)
+
+
 @dataclass
 class Summary:
     """The single "after ChatGPT" number for one outcome and sample."""
@@ -224,6 +293,9 @@ class Summary:
     mde: float
     pre_slope: float
     p_pre_slope_wild: float
+    # The same slope over the last RECENT_PRE_YEARS before ChatGPT only.
+    pre_slope_recent: float
+    p_pre_slope_recent_wild: float
     n_firms_high: int
     n_firms_low: int
     n_clusters: int
@@ -244,23 +316,38 @@ def smallest_detectable_effect(se: float, n_clusters: int) -> float:
     return (stats.t.ppf(1 - SIGNIFICANCE / 2, degrees) + stats.t.ppf(POWER, degrees)) * se
 
 
-def summarise(rows: pd.DataFrame, outcome: Outcome, variant: str, treatment: str = "high_ai") -> Summary:
+def pre_trend(rows: pd.DataFrame, outcome: Outcome, treatment: str, first_period: int | None = None):
+    """Before ChatGPT, did the treated firms already drift away? A fitted pre-period slope.
+
+    A slope in event time, interacted with treatment, on pre-period rows only
+    (from `first_period` on, when given). Returns (slope, wild bootstrap p).
+    """
+    event, _ = event_time_column(outcome)
+    pre = rows[(rows[event] < 0) & (rows[event] >= (first_period if first_period is not None else rows[event].min()))]
+    pre = pre.assign(pre_slope=pre[event] * pre[treatment])
+    fit = pf.feols(f"{outcome.name} ~ pre_slope | firm_id + time_id", data=pre, vcov={"CRV1": "cluster_id"})
+    return float(fit.coef()["pre_slope"]), wild_p(fit, "pre_slope")
+
+
+def summarise(rows: pd.DataFrame, outcome: Outcome, variant: str, treatment: str = "high_ai",
+              group_trend: bool = False) -> Summary:
     """One "after" term, plus the linear pre-trend on the pre-period rows only.
 
     `treatment` is high_ai (0/1) in the main run, or a continuous score in
-    the robustness run that uses the score itself.
+    the robustness run that uses the score itself. With `group_trend`, the
+    model also fits a straight-line drift of the treated group over the
+    whole sample, and the "after" term is measured against that line.
     """
     event, time = event_time_column(outcome)
     rows = rows.assign(after=(rows[event] >= 0).astype(int))
-    rows = rows.assign(after_x_treatment=rows["after"] * rows[treatment])
-    fit = pf.feols(f"{outcome.name} ~ after_x_treatment | firm_id + time_id", data=rows, vcov={"CRV1": "cluster_id"})
+    rows = rows.assign(after_x_treatment=rows["after"] * rows[treatment], trend_x_treatment=rows[event] * rows[treatment])
+    terms = "after_x_treatment + trend_x_treatment" if group_trend else "after_x_treatment"
+    fit = pf.feols(f"{outcome.name} ~ {terms} | firm_id + time_id", data=rows, vcov={"CRV1": "cluster_id"})
     effect, se = fit.coef()["after_x_treatment"], fit.se()["after_x_treatment"]
 
-    # Pre-trend: before ChatGPT, did the treated firms already drift away?
-    # A slope in event time, interacted with treatment, on pre-period rows only.
-    pre = rows[rows[event] < 0]
-    pre = pre.assign(pre_slope=pre[event] * pre[treatment])
-    pre_fit = pf.feols(f"{outcome.name} ~ pre_slope | firm_id + time_id", data=pre, vcov={"CRV1": "cluster_id"})
+    pre_slope, p_pre_slope = pre_trend(rows, outcome, treatment)
+    recent_periods = RECENT_PRE_YEARS if outcome.annual else RECENT_PRE_YEARS * QUARTERS_PER_YEAR
+    pre_slope_recent, p_pre_slope_recent = pre_trend(rows, outcome, treatment, first_period=-recent_periods)
 
     n_clusters = rows["industry"].nunique()
     # With the 0/1 group, "high" is the high_ai group; with a continuous score
@@ -270,7 +357,8 @@ def summarise(rows: pd.DataFrame, outcome: Outcome, variant: str, treatment: str
         outcome=outcome.name, variant=variant, effect=float(effect), se=float(se),
         p_cluster=float(fit.pvalue()["after_x_treatment"]), p_wild=wild_p(fit, "after_x_treatment"),
         mde=float(smallest_detectable_effect(se, n_clusters)),
-        pre_slope=float(pre_fit.coef()["pre_slope"]), p_pre_slope_wild=wild_p(pre_fit, "pre_slope"),
+        pre_slope=pre_slope, p_pre_slope_wild=p_pre_slope,
+        pre_slope_recent=pre_slope_recent, p_pre_slope_recent_wild=p_pre_slope_recent,
         n_firms_high=int(rows.loc[is_high, "gvkey"].nunique()), n_firms_low=int(rows.loc[~is_high, "gvkey"].nunique()),
         n_clusters=int(n_clusters), n_rows=len(rows),
         pre_mean_high=float(rows.loc[is_high & (rows[event] < 0), outcome.name].mean()),
@@ -315,6 +403,7 @@ class Variant:
     select: Callable[[pd.DataFrame], pd.DataFrame] = field(default=lambda data: two_groups(data))
     treatment: str = "high_ai"
     margin_column: str | None = None  # replaces the main margin definition
+    group_trend: bool = False  # fit a straight-line drift of the treated group (see the module notes)
 
 
 VARIANTS = [
@@ -329,6 +418,7 @@ VARIANTS = [
     Variant("balanced panel", lambda d: balanced(two_groups(d))),
     Variant("margin clipped at 1st/99th percentile", margin_column="operating_margin"),
     Variant("no deep losses before ChatGPT", lambda d: no_deep_losses_before(two_groups(d))),
+    Variant("group-specific linear trend", group_trend=True),
 ]
 
 
@@ -340,7 +430,7 @@ def run_variant(data: pd.DataFrame, variant: Variant, outcome: Outcome) -> Summa
     elif variant.margin_column:
         return None  # the margin variant only concerns the margin
     rows = model_rows(selected, outcome)
-    summary = summarise(rows, outcome, variant.name, variant.treatment)
+    summary = summarise(rows, outcome, variant.name, variant.treatment, variant.group_trend)
     if min(summary.n_firms_high, summary.n_firms_low) < MIN_FIRMS_PER_PUBLIC_CELL:
         return None
     return summary
@@ -360,10 +450,8 @@ def main() -> None:
     main_rows, coefficient_tables, robustness = [], [], []
     for outcome in OUTCOMES:
         rows = model_rows(main_sample, outcome)
-        coefficients = event_study(rows, outcome)
-        event, _ = event_time_column(outcome)
-        public = publishable_periods(coefficients, firms_per_period(rows, event))
-        print(f"{outcome.name}: {len(coefficients) - len(public)} of {len(coefficients)} event periods left out "
+        public, left_out = event_study(rows, outcome)
+        print(f"{outcome.name}: {left_out} of {len(public) + left_out} event periods left out "
               f"(a group under {MIN_FIRMS_PER_PUBLIC_CELL} firms)")
         coefficient_tables.append(public.assign(outcome=outcome.name))
         main_rows.append(summarise(rows, outcome, "main"))
@@ -379,7 +467,8 @@ def main() -> None:
     pd.concat(coefficient_tables).to_csv(RESULTS_DIR / "q2_event_coefficients.csv", index=False)
 
     columns = ["outcome", "variant", "effect", "se", "p_cluster", "p_wild", "mde", "pre_slope",
-               "p_pre_slope_wild", "n_firms_high", "n_firms_low", "n_clusters", "pre_mean_high"]
+               "p_pre_slope_wild", "pre_slope_recent", "p_pre_slope_recent_wild", "n_firms_high", "n_firms_low",
+               "n_clusters", "pre_mean_high"]
     print(main_table[columns].round(4).to_string(index=False))
     print(robustness_table[columns].round(4).to_string(index=False))
 

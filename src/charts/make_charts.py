@@ -43,7 +43,7 @@ from src.analysis.q1_reverse_dcf import (
     AI_FIRST_YEAR, AI_LAST_EXPLICIT_YEAR, AI_MARGINS, DISCOUNT_RATES, HIGH, LOW, RESULTS_DIR,
 )
 from src.analysis.q2_event_study import (
-    EVENT_FISCAL_YEAR, EVENT_QUARTER, FIRM_COUNT_COLUMNS, OUTCOMES, POWER, REFERENCE_PERIOD,
+    EVENT_FISCAL_YEAR, EVENT_QUARTER, FIRM_COUNT_COLUMNS, OUTCOMES, POWER,
 )
 from src.analysis.q2_event_study import HIGH as HIGH_AI
 from src.analysis.q2_event_study import LOW as LOW_AI
@@ -77,6 +77,8 @@ CONFIDENCE = 0.95
 # Outcomes are stored as shares or log differences; charts show them in points (x 100).
 POINTS = 100
 QUARTERS_PER_YEAR = 4
+# The event-study line goes after this period: 2022 Q3, or fiscal 2022 for annual outcomes.
+LAST_PERIOD_BEFORE = -1
 # Step 24's robustness variants in plain words (score_dv: GPT-4's ratings in
 # Eloundou et al.; score_felten: Felten, Raj and Seamans' language-model score).
 VARIANT_LABELS = {
@@ -90,6 +92,7 @@ VARIANT_LABELS = {
     "balanced panel": "Only firms reporting every quarter",
     "margin clipped at 1st/99th percentile": "Margin clipped at 1st/99th percentile",
     "no deep losses before ChatGPT": "No deep losses before ChatGPT",
+    "group-specific linear trend": "Removing a straight-line drift of high-AI firms",
 }
 GROUP_LABELS_AI = {HIGH_AI: "AI-exposed industries", LOW_AI: "least AI-exposed industries"}
 # 2-digit NAICS sectors in plain words (manufacturing and retail are split across codes).
@@ -318,7 +321,7 @@ OUTCOME_TEXT = {
 def main_results() -> pd.DataFrame:
     """Step 24's one-number summary per outcome, indexed by outcome."""
     main = read_result("q2_main.csv", ["outcome", "variant", "effect", "se", "p_wild", "mde", "p_pre_slope_wild",
-                                      "n_clusters", "pre_mean_high", *FIRM_COUNT_COLUMNS])
+                                      "p_pre_slope_recent_wild", "n_clusters", "pre_mean_high", *FIRM_COUNT_COLUMNS])
     return main[main["variant"] == MAIN_VARIANT].set_index("outcome")
 
 
@@ -348,15 +351,17 @@ def chart_event_study() -> Drawn:
 
     figure = forms.event_study(
         scaled, period="k", estimate="beta", low="ci_low", high="ci_high", panel="outcome", panels=panels,
-        reference_period=REFERENCE_PERIOD, event_label="ChatGPT",
-        y_label="High-AI minus low-AI firms",
+        last_period_before=LAST_PERIOD_BEFORE, event_label="ChatGPT",
+        y_label="High-AI minus low-AI firms,\nagainst their usual gap before",
         title="Firms in AI-exposed industries did not pull ahead after ChatGPT, as far as this sample can tell",
-        note="Dots: the gap between firms in the most and the least AI-exposed third of industries, relative to "
-             "the period before ChatGPT (hollow dot), with firm and period effects removed. Bars: 95% intervals, "
+        note="Dots: the gap between firms in the most and the least AI-exposed third of industries, minus its "
+             "average over the periods before ChatGPT (so the dots before it average zero), with firm and period "
+             "effects removed. Bars: 95% intervals, "
              "cluster-robust by industry. Grey band: too small to detect (a true effect of this size would be "
              f"missed more than {1 - POWER:.0%} of the time). P-values for the average gap after ChatGPT (wild "
              f"cluster bootstrap): "
-             f"{listed('p_wild')}; for a trend before it: {listed('p_pre_slope_wild')}. "
+             f"{listed('p_wild')}; for a trend before it: {listed('p_pre_slope_wild')}; for a trend over the last "
+             f"two years before it: {listed('p_pre_slope_recent_wild')}. "
              f"{int(main[FIRM_COUNT_COLUMNS[0]].max())} high-AI and {int(main[FIRM_COUNT_COLUMNS[1]].max())} "
              "low-AI firms.",
     )

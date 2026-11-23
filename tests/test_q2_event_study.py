@@ -1,9 +1,15 @@
 """Checks of the Step 24 sample rules on made-up firms."""
 
+import numpy as np
 import pandas as pd
+import pytest
 
 from src.analysis.q2_event_study import (
     MIN_QUARTERS_BEFORE,
+    OUTCOMES,
+    fit_event_study,
+    recentre_on_pre_average,
+    recentring_weights,
     balanced,
     firms_per_period,
     measurable_firms,
@@ -54,3 +60,30 @@ def test_event_periods_with_a_group_under_five_firms_are_not_published() -> None
 
     coefficients = pd.DataFrame({"k": [-2, 0], "beta": [0.1, 0.2]})
     assert publishable_periods(coefficients, counts.reset_index())["k"].tolist() == [0]
+
+
+def test_recentring_weights_subtract_the_average_of_the_published_pre_periods() -> None:
+    # Estimated coefficients for periods -3, -2, 0 (the reference -1 is not estimated).
+    weights = recentring_weights([-3, -2, 0], periods=[-3, -2, -1, 0])
+    # Three published pre periods (-3, -2 and the reference), so each pre beta is weighted 1/3.
+    assert weights[3].tolist() == pytest.approx([-1 / 3, -1 / 3, 1.0])   # period 0
+    assert weights[2].tolist() == pytest.approx([-1 / 3, -1 / 3, 0.0])   # the reference: 0 minus the average
+    betas = np.array([0.3, 0.6, 0.5])
+    recentred = weights @ betas
+    assert recentred[:3].mean() == pytest.approx(0.0)                      # pre periods average zero
+    assert recentred[3] - recentred[0] == pytest.approx(betas[2] - betas[0])  # differences are unchanged
+
+
+def test_recentred_event_study_matches_the_fit_when_only_the_reference_is_before() -> None:
+    """With the reference as the only published pre period, re-centring changes nothing."""
+    rng = np.random.default_rng(0)
+    firms, periods = 40, [-1, 0, 1]
+    rows = pd.DataFrame({"gvkey": np.repeat(np.arange(firms), len(periods)), "rel_q": periods * firms})
+    rows = rows.assign(high_ai=(rows["gvkey"] % 2).astype(int), industry=rows["gvkey"] % 10,
+                       y=rng.normal(size=len(rows)) + 0.5 * (rows["gvkey"] % 2) * (rows["rel_q"] >= 0))
+    rows = rows.assign(firm_id=rows["gvkey"], time_id=rows["rel_q"] + 1, cluster_id=rows["industry"])
+    fit = fit_event_study(rows.rename(columns={"y": "forecast_revision"}), OUTCOMES[2])
+    table = recentre_on_pre_average(fit, "rel_q", [-1, 0, 1], n_clusters=10).set_index("k")
+    assert table.loc[0, "beta"] == pytest.approx(fit.coef().iloc[0])
+    assert table.loc[0, "se"] == pytest.approx(fit.se().iloc[0])
+    assert table.loc[-1, ["beta", "se"]].tolist() == pytest.approx([0.0, 0.0])

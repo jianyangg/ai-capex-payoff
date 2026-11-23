@@ -10,30 +10,58 @@ its filings and calls, Step 20) in three ways:
 1. Adoption curve: per quarter, the share of high-AI and of low-AI firms at
    each stage. If high-AI firms do not adopt faster, the industry exposure
    score is not measuring what we think.
-2. Gains by adoption: within the high-AI group, the change in each outcome
-   (average after ChatGPT minus average before) for firms that reached
-   `using` by 2024 Q4, against firms that never passed `talks`. Only firms
-   still reporting in 2024 Q4 are compared, so a firm that simply stopped
-   reporting is not mistaken for one that never adopted. This is
-   DESCRIPTIVE, not causal: firms doing well have more money to adopt AI and
-   more good news to report, so adopters may have been stronger to begin with.
+2. Adopters against non-adopters: does a firm's change in each outcome
+   (average after ChatGPT minus average before) go with having reached
+   `using` by 2024 Q4? This is DESCRIPTIVE, not causal: firms doing well
+   have more money to adopt AI and more good news to report, and firms that
+   disclose more get labelled `using` more often.
 3. Hype gap: per sector and quarter, the share of firms at `talks` or above
    minus the share at `using`, i.e. how many talk about AI without using it.
+
+Two design choices (methods review, 23 Nov 2026):
+
+- Comparison across all exposure groups. Within the high-AI group, 23 of the
+  29 firms still reporting in 2024 Q4 had reached `using`, which leaves too
+  few non-adopters to publish. So item 2 pools the high, middle and low
+  thirds and compares adopters with non-adopters, with the exposure group as
+  a control: change = a + b x adopter + exposure-group effect + error, one
+  row per firm, errors clustered by industry. Most of the comparison
+  therefore comes from the middle and low groups, where both kinds of firm
+  are common. Two checks: adopters must be `using` in at least
+  MIN_USING_QUARTERS_CHECK quarters (one annual-report mention is not
+  enough), and the share of quarters at `using` replaces the 0/1 adopter.
+- The seasonal jump. Annual reports (10-Ks, filed in Q1) describe AI more
+  fully than quarterly filings, so the `using` share jumps every Q1 (in the
+  trial: 35% of high-AI firms in Q1 against 11 to 17% in other quarters,
+  from SEC filings; calls show no jump). Items 1 and 3 are written per
+  quarter and the charts average each line over four quarters, which always
+  hold one Q1. (A firm's highest stage over four quarters was tried and
+  rejected: one stray `using` label then counts for a whole year, which
+  turned the flat 21 to 25% of 2019-2022 into a false 48-52% hump in
+  2019-2020.) The adopter definition needs no fix: adoption is a state a
+  firm reaches once, and every trial adopter is labelled `using` again
+  after 2024 Q4.
 
 The outcomes are Step 24's: margin bounded to [-1, 1], log revenue per
 employee and analyst forecast revisions, up to 2026 Q2.
 
-It writes results/q2_usage.csv (item 2), results/q2_adoption.csv (item 1) and
-results/q2_hype_gap.csv (item 3); src/charts/make_charts.py draws them.
-Licence rule: every cell covers at least MIN_FIRMS_PER_PUBLIC_CELL firms;
-smaller cells are dropped whole, firm count included.
+It writes results/q2_usage.csv (item 2, means by group and adoption),
+results/q2_usage_association.csv (item 2, the coefficient b),
+results/q2_adoption.csv (item 1) and results/q2_hype_gap.csv (item 3);
+src/charts/make_charts.py draws items 1 and 3. Licence rule: every cell
+covers at least MIN_FIRMS_PER_PUBLIC_CELL firms; smaller cells are dropped
+whole, firm count included.
 """
 
 import numpy as np
 import pandas as pd
+import pyfixest as pf
+from scipy import stats
 
 from src.analysis.q1_reverse_dcf import RESULTS_DIR
-from src.analysis.q2_event_study import EVENT_QUARTER, HIGH, LAST_QUARTER, LOW, OUTCOMES, MARGIN_BOUNDS
+from src.analysis.q2_event_study import (
+    EVENT_QUARTER, HIGH, LAST_QUARTER, LOW, MARGIN_BOUNDS, OUTCOMES, SIGNIFICANCE, wild_p,
+)
 from src.common.config import load_config
 from src.common.paths import data_path, read_parquet
 from src.llm.build_stage_table import MIN_FIRMS_PER_PUBLIC_CELL, SECTOR_DIGITS, STAGE_RANK, USING
@@ -41,7 +69,11 @@ from src.llm.labels import STAGES
 
 ADOPTION_DEADLINE = pd.Period("2024Q4", freq="Q")
 TALKS = "talks"
-ADOPTERS, TALKERS = "using by 2024 Q4", "never past talks"
+ADOPTERS, NON_ADOPTERS = "using by 2024 Q4", "not using by 2024 Q4"
+MIN_USING_QUARTERS_CHECK = 2
+
+
+# ============================================================ stages
 
 
 def known_stages(stages: pd.DataFrame) -> pd.DataFrame:
@@ -61,34 +93,6 @@ def adoption_curve(stages: pd.DataFrame, groups: pd.Series) -> pd.DataFrame:
     return shares[n_firms >= MIN_FIRMS_PER_PUBLIC_CELL].reset_index()
 
 
-def adoption_class(stages: pd.DataFrame) -> pd.Series:
-    """Per firm: ADOPTERS (using by the deadline), TALKERS (never above talks), or missing (neither)."""
-    first_using = stages[stages["stage"] == USING].groupby("gvkey")["quarter"].min()
-    highest = stages.assign(rank=stages["stage"].map(STAGE_RANK)).groupby("gvkey")["rank"].max()
-    classes = pd.Series(pd.NA, index=highest.index, dtype="object")
-    classes[highest <= STAGE_RANK[TALKS]] = TALKERS
-    classes[first_using.index[first_using <= ADOPTION_DEADLINE]] = ADOPTERS
-    return classes.dropna()
-
-
-def outcome_changes(panel: pd.DataFrame) -> pd.DataFrame:
-    """Per firm: each outcome's average after ChatGPT minus its average before."""
-    after = panel["quarter"] >= EVENT_QUARTER
-    means = panel.groupby(["gvkey", after.rename("after")])[[o.name for o in OUTCOMES]].mean().unstack("after")
-    return pd.DataFrame({o.name: means[(o.name, True)] - means[(o.name, False)] for o in OUTCOMES})
-
-
-def gains_by_adoption(panel: pd.DataFrame, classes: pd.Series) -> pd.DataFrame:
-    """Within high-AI firms reporting in the deadline quarter: mean and median change per adoption class."""
-    high = panel[panel["group"] == HIGH]
-    reporting = set(high.loc[high["quarter"] == ADOPTION_DEADLINE, "gvkey"])
-    changes = outcome_changes(high[high["gvkey"].isin(reporting)])
-    changes = changes.assign(adoption=changes.index.map(classes)).dropna(subset=["adoption"])
-    long = changes.melt(id_vars="adoption", var_name="outcome", value_name="change").dropna()
-    table = long.groupby(["outcome", "adoption"])["change"].agg(n_firms="count", mean="mean", median="median")
-    return table[table["n_firms"] >= MIN_FIRMS_PER_PUBLIC_CELL].reset_index()
-
-
 def hype_gap(stages: pd.DataFrame, sectors: pd.Series) -> pd.DataFrame:
     """Per sector and quarter: share at talks or above, share at using, and the gap between them."""
     known = stages.assign(sector=stages["gvkey"].map(sectors)).dropna(subset=["sector"])
@@ -100,6 +104,95 @@ def hype_gap(stages: pd.DataFrame, sectors: pd.Series) -> pd.DataFrame:
                         share_using=("using", "mean"))
     table = table.assign(hype_gap=table["share_talks_or_above"] - table["share_using"])
     return table[table["n_firms"] >= MIN_FIRMS_PER_PUBLIC_CELL].reset_index()
+
+
+# ======================================================= adopters vs not
+
+
+def adoption_class(stages: pd.DataFrame, min_using_quarters: int = 1) -> pd.Series:
+    """Per firm labelled by the deadline: ADOPTERS or NON_ADOPTERS.
+
+    An adopter is `using` in at least `min_using_quarters` quarters up to the
+    deadline; a non-adopter in none. With a minimum above 1, a firm `using`
+    in some quarters but fewer than the minimum is neither, and is left out.
+    """
+    by_deadline = stages[stages["quarter"] <= ADOPTION_DEADLINE]
+    using_quarters = by_deadline.assign(using=by_deadline["stage"] == USING).groupby("gvkey")["using"].sum()
+    classes = pd.Series(pd.NA, index=using_quarters.index, dtype="object")
+    classes[using_quarters == 0] = NON_ADOPTERS
+    classes[using_quarters >= min_using_quarters] = ADOPTERS
+    return classes.dropna()
+
+
+def using_intensity(stages: pd.DataFrame) -> pd.Series:
+    """Per firm: the share of its labelled quarters from ChatGPT to the deadline that are at `using`."""
+    window = stages[(stages["quarter"] >= EVENT_QUARTER) & (stages["quarter"] <= ADOPTION_DEADLINE)]
+    return (window["stage"] == USING).groupby(window["gvkey"]).mean()
+
+
+def outcome_changes(panel: pd.DataFrame) -> pd.DataFrame:
+    """Per firm: each outcome's average after ChatGPT minus its average before."""
+    after = panel["quarter"] >= EVENT_QUARTER
+    means = panel.groupby(["gvkey", after.rename("after")])[[o.name for o in OUTCOMES]].mean().unstack("after")
+    return pd.DataFrame({o.name: means[(o.name, True)] - means[(o.name, False)] for o in OUTCOMES})
+
+
+def firm_table(panel: pd.DataFrame, stages: pd.DataFrame) -> pd.DataFrame:
+    """One row per scored firm still reporting in the deadline quarter: outcome changes, group, industry, adoption.
+
+    Only firms reporting in 2024 Q4 are compared, so a firm that simply
+    stopped reporting is not mistaken for one that never adopted.
+    """
+    reporting = set(panel.loc[panel["quarter"] == ADOPTION_DEADLINE, "gvkey"])
+    scored = panel[panel["gvkey"].isin(reporting) & panel["group"].notna()]
+    facts = scored.drop_duplicates("gvkey").set_index("gvkey")[["group", "naics4"]]
+    table = outcome_changes(scored).join(facts)
+    return table.assign(
+        adoption=table.index.map(adoption_class(stages)),
+        adoption_check=table.index.map(adoption_class(stages, MIN_USING_QUARTERS_CHECK)),
+        using_share=table.index.map(using_intensity(stages)),
+    )
+
+
+def means_by_group(firms: pd.DataFrame) -> pd.DataFrame:
+    """Per outcome, exposure group and adoption class: firm count, mean and median change."""
+    long = firms.dropna(subset=["adoption"]).melt(id_vars=["group", "adoption"], value_vars=[o.name for o in OUTCOMES],
+                                                  var_name="outcome", value_name="change").dropna()
+    table = long.groupby(["outcome", "group", "adoption"])["change"].agg(n_firms="count", mean="mean", median="median")
+    return table[table["n_firms"] >= MIN_FIRMS_PER_PUBLIC_CELL].reset_index()
+
+
+def association(firms: pd.DataFrame, outcome: str, regressor: str, variant: str) -> dict | None:
+    """b from change = a + b x regressor + exposure-group effect, clustered by industry; None under the licence minimum.
+
+    `regressor` is a 0/1 adopter column, or the share of quarters at `using`.
+    The firm counts are of firms with any `using` (regressor above 0) and none.
+    """
+    rows = firms.dropna(subset=[outcome, regressor, "group", "naics4"])
+    n_with, n_without = int((rows[regressor] > 0).sum()), int((rows[regressor] == 0).sum())
+    if min(n_with, n_without) < MIN_FIRMS_PER_PUBLIC_CELL:
+        return None
+    # pyfixest's wild bootstrap needs number-coded fixed-effect and cluster columns.
+    rows = rows.assign(group_id=pd.factorize(rows["group"])[0], cluster_id=pd.factorize(rows["naics4"])[0])
+    fit = pf.feols(f"{outcome} ~ {regressor} | group_id", data=rows, vcov={"CRV1": "cluster_id"})
+    b, se = float(fit.coef()[regressor]), float(fit.se()[regressor])
+    n_clusters = rows["cluster_id"].nunique()
+    critical = stats.t.ppf(1 - SIGNIFICANCE / 2, n_clusters - 1)
+    return dict(outcome=outcome, variant=variant, b=b, se=se, ci_low=b - critical * se, ci_high=b + critical * se,
+                p_cluster=float(fit.pvalue()[regressor]), p_wild=wild_p(fit, regressor),
+                n_firms_using=n_with, n_firms_not_using=n_without, n_clusters=int(n_clusters))
+
+
+def associations(firms: pd.DataFrame) -> pd.DataFrame:
+    """b for every outcome: the main adopter split, the stricter split, and the share of quarters at `using`."""
+    firms = firms.assign(adopter=(firms["adoption"] == ADOPTERS).astype(float).where(firms["adoption"].notna()),
+                         adopter_check=(firms["adoption_check"] == ADOPTERS).astype(float).where(
+                             firms["adoption_check"].notna()))
+    specs = [("adopter", "using by 2024 Q4"),
+             ("adopter_check", f"using in at least {MIN_USING_QUARTERS_CHECK} quarters by 2024 Q4"),
+             ("using_share", "share of quarters using, 2022 Q4 to 2024 Q4")]
+    rows = [association(firms, outcome.name, regressor, variant) for outcome in OUTCOMES for regressor, variant in specs]
+    return pd.DataFrame([row for row in rows if row is not None])
 
 
 def main() -> None:
@@ -115,18 +208,23 @@ def main() -> None:
     firm_facts = panel.drop_duplicates("gvkey").set_index("gvkey")
 
     curve = adoption_curve(stages, firm_facts["group"])
-    gains = gains_by_adoption(panel, adoption_class(stages))
     gap = hype_gap(stages, firm_facts["naics4"].str[:SECTOR_DIGITS])
+    firms = firm_table(panel, stages)
+    means = means_by_group(firms)
+    linked = associations(firms)
 
-    gains.to_csv(RESULTS_DIR / "q2_usage.csv", index=False)
+    means.to_csv(RESULTS_DIR / "q2_usage.csv", index=False)
+    linked.to_csv(RESULTS_DIR / "q2_usage_association.csv", index=False)
     curve.to_csv(RESULTS_DIR / "q2_adoption.csv", index=False)
     gap.to_csv(RESULTS_DIR / "q2_hype_gap.csv", index=False)
 
     year = curve["quarter"].dt.year
     print("Share at `using`, average over the year's quarters:")
     print(curve.groupby(["group", year])[f"share_{USING}"].mean().unstack("group").map("{:.1%}".format).to_string())
-    print("Change after ChatGPT within high-AI firms (descriptive):")
-    print(gains.round(4).to_string(index=False))
+    print("Change after ChatGPT by exposure group and adoption (descriptive):")
+    print(means.round(4).to_string(index=False))
+    print("Adopters against non-adopters, exposure group held fixed (association, not effect):")
+    print(linked.round(4).to_string(index=False))
     latest = gap[gap["quarter"] == gap["quarter"].max()]
     print(f"Hype gap in {gap['quarter'].max()}, by sector:")
     print(latest[["sector", "n_firms", "share_talks_or_above", "share_using", "hype_gap"]].round(3).to_string(index=False))
