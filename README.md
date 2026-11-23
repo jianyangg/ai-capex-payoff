@@ -251,7 +251,7 @@ gcloud projects add-iam-policy-binding $PROJECT_ID \
     --role=roles/dataproc.worker
 ```
 
-6. In `config/cloud.yaml`, replace `REPLACE_ME_BUCKET` with the bucket's name, so `data_root` reads `gs://<your bucket>`. Commit that change: the Dataproc script and the Colab notebook both run the committed code.
+6. Point `data_root` in `config/cloud.yaml` at the bucket and commit the change, since the Dataproc script and the Colab notebook both run the committed code. This is done for our project: `data_root` is `gs://eecs6893-final-project-515623-data`, in the project `eecs6893-final-project-515623`.
 
 ### The full run, in order
 

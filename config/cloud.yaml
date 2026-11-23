@@ -3,7 +3,7 @@
 # No credentials belong in this file (see wrds below).
 
 # Every input and output file lives under this folder or bucket.
-data_root: gs://REPLACE_ME_BUCKET
+data_root: gs://eecs6893-final-project-515623-data
 
 sample:
   n_random_firms: null              # null = no random draw: the run covers every study firm
