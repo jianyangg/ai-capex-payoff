@@ -20,7 +20,7 @@ Each unit gets a stage, a use type and the evidence sentence. A firm-quarter's f
 | `none` | The unit has no text about artificial intelligence at all. This happens when the AI term in it means something else, e.g. a name or an abbreviation for something other than artificial intelligence. | A paragraph only about cybersecurity incidents. |
 | `talks` | The firm mentions AI as a trend, a risk, a plan or an intention, or talks about other companies' AI. Nothing concrete the firm itself is doing now. Risk-factor boilerplate goes here. | "AI may disrupt our industry." "We intend to explore AI." |
 | `testing` | The firm itself runs a pilot, trial, proof of concept, prototype or limited rollout, or has an AI product in development that is not yet generally available. | "We are piloting an AI assistant with select customers." |
-| `using` | The firm itself has AI in production: used in its own operations, or sold in a product that customers can buy now. | "Our AI claims tool processed 40% of claims this quarter." |
+| `using` | The firm itself has AI in production: used in its own operations, or built into its own product that customers can buy now. Selling chips, servers or services that other firms use to run their AI does not count (rule 4). | "Our AI claims tool processed 40% of claims this quarter." |
 
 ## Use type
 
@@ -38,7 +38,7 @@ For `testing`, the use type is what the pilot or prototype is for: `internal` or
 1. Pick the highest stage that has explicit evidence in the unit. One clear sentence is enough. "We utilize generative AI in the conduct of our business and are exploring the expanded use of GenAI" is `using`, even though the second half is only a plan.
 2. When unsure between two stages, pick the lower one.
 3. The evidence must be about AI. Words like "launched", "implemented" or "trial" count only when they describe AI. In a Microsoft 10-K AI passage, "have implemented policies, training, and internal controls" is about anti-corruption, so it is not evidence of AI use.
-4. The evidence must be about this firm. Competitors', customers' or partners' AI is `talks`. If the firm sells a product that helps customers run their own AI pilots, judge the firm's product, not the customers' pilots.
+4. The evidence must be about this firm using AI. Competitors', customers', partners' or part-owned companies' AI is `talks`. Selling chips, servers, cloud capacity or consulting that other firms use to run their AI is not the firm's own use either: the project asks whether AI pays off for the firms that use it, and a seller gains from demand for AI whether or not anyone's AI works. Such a unit gets whatever stage its text shows for the firm's own use, usually `talks`. If the firm sells a product that helps customers run their own AI pilots, judge the firm's product, not the customers' pilots.
 5. Future tense is a plan. "We plan to use", "we expect to", "we will" are `talks`, however specific the plan is.
 6. Copy the one sentence your label rests on into `evidence`, word for word from the unit. For `none`, leave `evidence` empty.
 7. Judge only the text in the unit. Don't use what you know about the firm from elsewhere.
@@ -51,7 +51,7 @@ All quotes are from SEC filings in the trial sample, so they are public text. Th
 |---|---|---|---|
 | Interpublic 10-K, `006136_2024Q1_sec_3` | "with the development of new and emerging technologies like generative AI, any failure to keep up with rapidly changing technologies and standards in this space could harm our competitive position." | `talks`, `na` | A risk about AI as a trend. The firm does nothing concrete with AI here. |
 | Eventbrite 10-K, `034076_2024Q1_sec_1` | "We plan to use a combination of artificial intelligence, machine learning, and human curation to further personalize the search experience" | `talks`, `na` | Specific, but a plan (rule 5). |
-| NVIDIA 10-K, `117768_2024Q1_sec_10` | "A significant source of competition comes from companies that provide or intend to provide GPUs, CPUs, DPUs, embedded SoCs, and other accelerated, AI computing processor products" | `talks`, `na` | About competitors (rule 4). Other NVIDIA units do describe its own AI products and get `using`. |
+| NVIDIA 10-K, `117768_2024Q1_sec_10` | "A significant source of competition comes from companies that provide or intend to provide GPUs, CPUs, DPUs, embedded SoCs, and other accelerated, AI computing processor products" | `talks`, `na` | About competitors (rule 4). Units where NVIDIA describes selling its own AI chips are `talks` too, since selling AI hardware is not using AI (rule 4). |
 | Alphabet 10-K, `160329_2022Q1_sec_2` | "We are currently experimenting with MUM's capabilities to make searching more natural and intuitive" | `testing`, `product` | An experiment, aimed at Search, which customers use. |
 | Alphabet 10-K, `160329_2025Q1_sec_2` | "We are using Gemini 2.0 in new research prototypes, including Project Astra [...] and Project Mariner, an early prototype capable of taking actions in Chrome as an experimental extension." | `testing`, `product` | The verb is "using", but what is described is prototypes. The stage follows what the firm does, not the verb. |
 | Zoom 10-Q, `035005_2025Q4_sec_6` | "Earlier this year, we launched several products and enhancements, including new agentic AI offerings that drive productivity and collaboration" | `using`, `product` | Launched and on sale. |
@@ -68,16 +68,17 @@ Each entry is a case met in real units, with the decision. Add to this list when
 3. **A risk sentence that assumes use.** "our use of artificial intelligence may result in increased claims of infringement" (PepsiCo 10-K, `008479_2025Q1_sec_4`). Decision: `talks`. The sentence is about a possible risk, and it never says what PepsiCo uses AI for, or that it does yet.
 4. **A trial offered to customers.** "a new trial for Zoom AI (Meeting Summary and Team Chat Compose)" (Zoom 10-Q, `035005_2023Q3_sec_1`). Decision: `testing`, `product`. A trial is a limited rollout, not general availability.
 5. **Customers' pilots in a seller's marketing.** "Processes take AI from a collection of disconnected pilots to an enterprise-wide capability" (Appian 10-K, `031236_2025Q1_sec_1`). Decision: the pilots are the customers', so they do not make Appian `testing` (rule 4). Label by what the unit says Appian itself offers.
+6. **Selling the tools for other firms' AI.** NVIDIA's AI chips, or Applied Industrial's distribution of "machine learning technologies for OEMs". Decision (22 Nov 2026): not `using`, by rule 4. It mostly affects chip and cloud firms such as NVIDIA.
+7. **A stake in an AI company.** Moog holds 42.5% of NOVI, which "specializes in applying machine learning algorithms to space situational awareness" (Moog 10-Q, `007549_2023Q2_sec_0`). Decision: `talks`. The AI is NOVI's, not Moog's own (rule 4).
 
-## Open decisions for the team
+## Open decision for the team
 
-These two cases change how many firms count as `using`, so the team should settle them before Step 15, not one labeller alone.
+This case changes how many firms count as `using`, so the team should settle it before Step 15, not one labeller alone.
 
 1. **Does a bare "we use AI" count as `using`?** Since 2024 many risk-factor sections add one line saying the firm uses AI, without saying what for. Hard case 2 above (Coty) and "We are evaluating and increasingly utilizing artificial intelligence ("AI") across our business" (Moog 10-K, `007549_2026Q4_sec_2`) are examples.
    - Count it (the current rule): it follows the stage definitions literally. The risk is that a one-line legal disclosure moves a firm to `using`, which would make adoption look higher and the hype gap (share at `talks` or above minus share at `using`) look smaller.
    - Require a named purpose or tool for `using` (e.g. "in product development", "a claims tool"), and label a bare claim `talks`: this measures real adoption better. The cost is one more judgement call for labellers and the LLM.
    - I recommend requiring a named purpose, because the paper's Q2 asks whether firms really adopt AI, and a one-line disclosure is weak evidence of that.
-2. **Does selling hardware or services for other people's AI count as `using`, `product`?** For example NVIDIA's AI chips, or Applied Industrial's distribution of "machine learning technologies for OEMs". The current rule says yes, since the firm sells AI products now. The other view is that this measures AI demand, not the firm's own adoption. This matters mostly for the 23 builder firms in Q3.
 
 ## Agreement check (Step 14 is done when this passes)
 
@@ -86,3 +87,5 @@ All three of us label the same 10 units, drawn by `python -m src.llm.draw_guide_
 1. Open `labeling/guide_check_10.csv`.
 2. Save your own copy as `labeling/guide_check_10_<your initials>.csv`, e.g. `guide_check_10_jl.csv`.
 3. Fill in `stage`, `use_type` and `evidence` for each row, following this guide.
+
+The easier way is the form: `python -m src.llm.label_form labeling/guide_check_10.csv` writes `labeling/guide_check_10_form.html`, with one card per unit, the AI terms highlighted and a button that copies your answers. In the laptop trial run, one person labels alone, starting from draft labels (`--drafts labeling/guide_check_10_drafts.csv`). That trial only checks the form and the guide's wording. For the real run each person labels without drafts, since a draft pulls the labeller towards it.

@@ -1,0 +1,262 @@
+<!doctype html>
+<!-- Filled in by src/llm/label_form.py, which replaces __FORM_DATA__ with the units as JSON. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Labelling form</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --card: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #dcdcd6;
+    --accent: #2f5fd0; --accent-ink: #ffffff; --mark: #fff0a8; --changed: #b5561b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615; --card: #20201f; --ink: #ecece8; --muted: #9a9a94; --line: #3a3a37;
+      --accent: #7c9cf0; --accent-ink: #111111; --mark: #6b5a12; --changed: #f0a070;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 24px 16px 96px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+          padding: 18px 20px; margin-bottom: 18px; }
+  .meta { color: var(--muted); font-size: 14px; margin-bottom: 10px; }
+  .meta code { font-size: 13px; }
+  .text { white-space: pre-wrap; font-size: 15px;
+          border-left: 3px solid var(--line); padding-left: 12px; margin-bottom: 14px; }
+  mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1px; }
+  .why { font-size: 14px; color: var(--muted); margin: 0 0 12px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+  .row > span { width: 76px; font-size: 14px; color: var(--muted); }
+  .choice { border: 1px solid var(--line); background: transparent; color: var(--ink);
+            border-radius: 999px; padding: 4px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+  .choice[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .question .choice { border-radius: 8px; text-align: left; }
+  textarea { width: 100%; font: inherit; font-size: 14px; color: var(--ink); background: var(--bg);
+             border: 1px solid var(--line); border-radius: 8px; padding: 8px; resize: vertical; }
+  label.small { display: block; font-size: 14px; color: var(--muted); margin: 10px 0 4px; }
+  .changed { color: var(--changed); font-size: 13px; margin-left: 6px; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card);
+         border-top: 1px solid var(--line); padding: 12px 16px; }
+  .bar-inner { max-width: 860px; margin: 0 auto; display: flex; gap: 12px; align-items: center; }
+  .bar button { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 8px;
+                padding: 8px 16px; font: inherit; cursor: pointer; }
+  #status { color: var(--muted); font-size: 14px; }
+  #output { display: none; margin-top: 12px; height: 160px; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title"></h1>
+  <p class="sub" id="sub"></p>
+  <div id="questions"></div>
+  <div id="units"></div>
+  <textarea id="output" readonly></textarea>
+</main>
+<div class="bar"><div class="bar-inner">
+  <button id="copy">Copy my answers</button>
+  <span id="status"></span>
+</div></div>
+
+<script>
+const DATA = __FORM_DATA__;
+const STORE_KEY = "label-form:" + DATA.title;
+const AI_PATTERNS = [new RegExp(DATA.ai_cased, "g"), new RegExp(DATA.ai_anycase, "gi")];
+
+// Answers live here and in localStorage, keyed by unit_id (and question id).
+// Drafts, when given, are the starting answers.
+function startingAnswers() {
+  const answers = { units: {}, questions: {} };
+  for (const u of DATA.units) {
+    answers.units[u.unit_id] = {
+      stage: u.draft_stage || "", use_type: u.draft_use_type || "",
+      evidence: u.draft_evidence || "", note: "",
+    };
+  }
+  for (const q of DATA.questions) answers.questions[q.id] = q.options[0];
+  return answers;
+}
+
+function loadAnswers() {
+  // localStorage can be unavailable (e.g. a private window); then the page
+  // still works, it just doesn't remember answers between visits.
+  try {
+    const saved = localStorage.getItem(STORE_KEY);
+    if (saved) return JSON.parse(saved);
+  } catch (e) {}
+  return startingAnswers();
+}
+const answers = loadAnswers();
+function save() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(answers)); } catch (e) {}
+  updateStatus();
+}
+
+// Wrap every AI term in <mark>. Matches of both patterns are collected as
+// [start, end) intervals, merged where they overlap, then the text is rebuilt
+// as text nodes and marks, so no filing text is ever parsed as HTML.
+function highlighted(text) {
+  const spans = [];
+  for (const re of AI_PATTERNS) for (const m of text.matchAll(re)) spans.push([m.index, m.index + m[0].length]);
+  spans.sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const s of spans) {
+    const last = merged[merged.length - 1];
+    if (last && s[0] <= last[1]) last[1] = Math.max(last[1], s[1]); else merged.push([...s]);
+  }
+  const box = document.createElement("div");
+  box.className = "text";
+  let at = 0;
+  for (const [start, end] of merged) {
+    box.append(text.slice(at, start));
+    const mark = document.createElement("mark");
+    mark.textContent = text.slice(start, end);
+    box.append(mark);
+    at = end;
+  }
+  box.append(text.slice(at));
+  return box;
+}
+
+function choiceRow(label, values, current, onPick) {
+  const row = document.createElement("div");
+  row.className = "row";
+  const name = document.createElement("span");
+  name.textContent = label;
+  row.append(name);
+  for (const value of values) {
+    const button = document.createElement("button");
+    button.className = "choice";
+    button.textContent = value;
+    button.setAttribute("aria-pressed", String(value === current));
+    button.onclick = () => {
+      row.querySelectorAll(".choice").forEach(b => b.setAttribute("aria-pressed", "false"));
+      button.setAttribute("aria-pressed", "true");
+      onPick(value);
+    };
+    row.append(button);
+  }
+  return row;
+}
+
+function textBox(label, value, rows, onInput) {
+  const wrap = document.createElement("div");
+  const caption = document.createElement("label");
+  caption.className = "small";
+  caption.textContent = label;
+  const box = document.createElement("textarea");
+  box.rows = rows;
+  box.value = value;
+  box.oninput = () => onInput(box.value);
+  wrap.append(caption, box);
+  return wrap;
+}
+
+// True when the labeller's answer differs from the draft (only with drafts).
+function changedFromDraft(u) {
+  const a = answers.units[u.unit_id];
+  return Boolean(u.draft_stage) && (a.stage !== u.draft_stage || a.use_type !== u.draft_use_type);
+}
+
+function renderQuestions() {
+  const host = document.getElementById("questions");
+  for (const q of DATA.questions) {
+    const card = document.createElement("div");
+    card.className = "card question";
+    const heading = document.createElement("strong");
+    heading.textContent = q.question;
+    card.append(heading,
+      choiceRow("", q.options, answers.questions[q.id], v => { answers.questions[q.id] = v; save(); }));
+    host.append(card);
+  }
+}
+
+function renderUnits() {
+  const host = document.getElementById("units");
+  DATA.units.forEach((u, i) => {
+    const a = answers.units[u.unit_id];
+    const card = document.createElement("div");
+    card.className = "card";
+
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    meta.innerHTML = `<strong></strong> &middot; <span></span> &middot; <code></code>`;
+    meta.querySelector("strong").textContent = `${i + 1}. ${u.company_name}`;
+    meta.querySelector("span").textContent = `${u.form} filed ${u.filed_date}`;
+    meta.querySelector("code").textContent = u.unit_id;
+    const changed = document.createElement("span");
+    changed.className = "changed";
+    const markChanged = () => { changed.textContent = changedFromDraft(u) ? "changed from draft" : ""; };
+    meta.append(changed);
+    markChanged();
+    card.append(meta, highlighted(u.text));
+
+    if (u.draft_why) {
+      const why = document.createElement("p");
+      why.className = "why";
+      why.textContent = `Draft: ${u.draft_stage}, ${u.draft_use_type}. ${u.draft_why}`;
+      card.append(why);
+    }
+    card.append(
+      choiceRow("Stage", DATA.stages, a.stage, v => { a.stage = v; markChanged(); save(); }),
+      choiceRow("Use type", DATA.use_types, a.use_type, v => { a.use_type = v; markChanged(); save(); }),
+      textBox("Evidence: the one sentence the stage rests on (empty for none)", a.evidence, 3,
+              v => { a.evidence = v; save(); }),
+      textBox("Note (optional): anything the guide should say more clearly", a.note, 2,
+              v => { a.note = v; save(); }),
+    );
+    host.append(card);
+  });
+}
+
+function csvCell(value) {
+  return /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+}
+
+// The answers as CSV: one "# question" line per guide question, then one row per unit.
+function answersCsv() {
+  const lines = DATA.questions.map(q => `# ${q.id}: ${answers.questions[q.id]}`);
+  lines.push("unit_id,stage,use_type,evidence,note,changed_from_draft");
+  for (const u of DATA.units) {
+    const a = answers.units[u.unit_id];
+    lines.push([u.unit_id, a.stage, a.use_type, a.evidence, a.note, String(changedFromDraft(u))]
+      .map(csvCell).join(","));
+  }
+  return lines.join("\n");
+}
+
+function updateStatus() {
+  const done = DATA.units.filter(u => answers.units[u.unit_id].stage && answers.units[u.unit_id].use_type).length;
+  document.getElementById("status").textContent = `${done} of ${DATA.units.length} units have a stage and use type. Saved in this browser.`;
+}
+
+document.getElementById("copy").onclick = async () => {
+  const text = answersCsv();
+  const output = document.getElementById("output");
+  output.value = text;
+  output.style.display = "block";
+  output.select();
+  // The clipboard API is refused on some file:// pages; the selected box
+  // above is then there to copy by hand with Cmd+C.
+  try {
+    await navigator.clipboard.writeText(text);
+    document.getElementById("status").textContent = "Copied. Paste it into the chat or a file.";
+  } catch (e) {
+    document.getElementById("status").textContent = "Press Cmd+C to copy the selected answers.";
+  }
+};
+
+document.getElementById("title").textContent = `Labelling form: ${DATA.title}`;
+document.getElementById("sub").textContent =
+  "Follow labeling/labeling_guide.md. Highlighted words are the AI terms the extract found. " +
+  "Pick the highest stage with explicit evidence about this firm's own use; when unsure, pick the lower one.";
+renderQuestions();
+renderUnits();
+updateStatus();
+</script>
+</body>
+</html>
