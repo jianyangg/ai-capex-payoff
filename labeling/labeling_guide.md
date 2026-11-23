@@ -1,0 +1,88 @@
+# Labelling guide: how far has this firm got with AI?
+
+This guide is the one standard for everyone who labels: the three of us by hand, and the LLM (Qwen3-8B), whose prompt copies the "Stages" and "Rules" sections word for word. If a human label and the LLM label disagree, this guide decides who is right. That is why Step 18's accuracy check only means something if we all label by it.
+
+## What you are labelling
+
+You label one unit at a time. A unit is one short piece of AI text, at most 4,000 characters, from one firm in one calendar quarter. There are two sources:
+
+- `sec`: a passage of a 10-K or 10-Q filing around a sentence that mentions AI, together with its neighbouring paragraphs;
+- `call`: one speaker turn from an earnings call that mentions AI, or a piece of a long turn.
+
+Unit ids look like `012141_2024Q3_sec_2`. That is firm `012141` (Microsoft's Compustat id, called a gvkey), calendar quarter 2024 Q3, source SEC filing, and the third unit of that firm-quarter, counting from 0.
+
+Each unit gets a stage, a use type and the evidence sentence. A firm-quarter's final stage is the highest stage among its units (Step 20). So you never need to weigh one unit against another: judge only the text in front of you.
+
+## Stages
+
+| Stage | Definition | Example wording |
+|---|---|---|
+| `none` | The unit has no text about artificial intelligence at all. This happens when "AI" means something else, or when a unit is a neighbouring paragraph split off from the AI sentence. | A paragraph only about cybersecurity incidents. |
+| `talks` | The firm mentions AI as a trend, a risk, a plan or an intention, or talks about other companies' AI. Nothing concrete the firm itself is doing now. Risk-factor boilerplate goes here. | "AI may disrupt our industry." "We intend to explore AI." |
+| `testing` | The firm itself runs a pilot, trial, proof of concept, prototype or limited rollout, or has an AI product in development that is not yet generally available. | "We are piloting an AI assistant with select customers." |
+| `using` | The firm itself has AI in production: used in its own operations, or sold in a product that customers can buy now. | "Our AI claims tool processed 40% of claims this quarter." |
+
+## Use type
+
+| Use type | Meaning |
+|---|---|
+| `internal` | AI used in the firm's own operations (e.g. coding, customer support, product development). |
+| `product` | AI in something the firm sells or offers to customers. |
+| `both` | The evidence names both. |
+| `na` | For `none` and `talks`, where there is no use to classify. |
+
+For `testing`, the use type is what the pilot or prototype is for: `internal` or `product`.
+
+## Rules
+
+1. Pick the highest stage that has explicit evidence in the unit. One clear sentence is enough. "We utilize generative AI in the conduct of our business and are exploring the expanded use of GenAI" is `using`, even though the second half is only a plan.
+2. When unsure between two stages, pick the lower one.
+3. The evidence must be about AI. Words like "launched", "implemented" or "trial" count only when they describe AI. In a Microsoft 10-K AI passage, "have implemented policies, training, and internal controls" is about anti-corruption, so it is not evidence of AI use.
+4. The evidence must be about this firm. Competitors', customers' or partners' AI is `talks`. If the firm sells a product that helps customers run their own AI pilots, judge the firm's product, not the customers' pilots.
+5. Future tense is a plan. "We plan to use", "we expect to", "we will" are `talks`, however specific the plan is.
+6. Copy the one sentence your label rests on into `evidence`, word for word from the unit. For `none`, leave `evidence` empty.
+7. Judge only the text in the unit. Don't use what you know about the firm from elsewhere.
+
+## Worked examples from our filings
+
+All quotes are from SEC filings in the trial sample, so they are public text. The unit id lets you open the full unit in `derived/units.parquet`.
+
+| Unit | Quote | Label | Why |
+|---|---|---|---|
+| Interpublic 10-K, `006136_2024Q1_sec_3` | "with the development of new and emerging technologies like generative AI, any failure to keep up with rapidly changing technologies and standards in this space could harm our competitive position." | `talks`, `na` | A risk about AI as a trend. The firm does nothing concrete with AI here. |
+| Eventbrite 10-K, `034076_2024Q1_sec_1` | "We plan to use a combination of artificial intelligence, machine learning, and human curation to further personalize the search experience" | `talks`, `na` | Specific, but a plan (rule 5). |
+| NVIDIA 10-K, `117768_2024Q1_sec_10` | "A significant source of competition comes from companies that provide or intend to provide GPUs, CPUs, DPUs, embedded SoCs, and other accelerated, AI computing processor products" | `talks`, `na` | About competitors (rule 4). Other NVIDIA units do describe its own AI products and get `using`. |
+| Alphabet 10-K, `160329_2022Q1_sec_2` | "We are currently experimenting with MUM's capabilities to make searching more natural and intuitive" | `testing`, `product` | An experiment, aimed at Search, which customers use. |
+| Alphabet 10-K, `160329_2025Q1_sec_2` | "We are using Gemini 2.0 in new research prototypes, including Project Astra [...] and Project Mariner, an early prototype capable of taking actions in Chrome as an experimental extension." | `testing`, `product` | The verb is "using", but what is described is prototypes. The stage follows what the firm does, not the verb. |
+| Zoom 10-Q, `035005_2025Q4_sec_6` | "Earlier this year, we launched several products and enhancements, including new agentic AI offerings that drive productivity and collaboration" | `using`, `product` | Launched and on sale. |
+| Baker Hughes 10-K, `032106_2021Q1_sec_0` | "We are delivering existing technology to oil and gas customers and collaborating on new AI applications specific for oil and gas outcomes." | `using`, `product` | AI technology delivered to customers now. The "collaborating on new AI applications" part would only be `testing`, and rule 1 takes the higher stage. |
+| Merit Medical 10-K, `021777_2026Q1_sec_0` | "We have integrated AI into our some of our product development activities and into our business operations generally." | `using`, `internal` | In use in the firm's own work. The typo "our some of our" is in the filing. |
+| Guardant Health 10-K, `034102_2026Q1_sec_8` | "We currently utilize, and expect to increasingly rely on, artificial intelligence (AI) in our operations and certain of our products" | `using`, `both` | Names both operations and products. |
+
+## Hard cases and the decision taken
+
+Each entry is a case met in real units, with the decision. Add to this list whenever a new kind of case comes up, and tell the others.
+
+1. **A plain-word trap.** "trial" in Thermo Fisher's "clinical services trials" means drug trials, and "pilot" in NVIDIA's "AI can drive the car itself as a pilot" means a driver. Neither is a pilot of AI. Decision: rule 3.
+2. **A risk factor that admits use.** "We use AI in our business, and challenges with properly managing its use could result in harm to our brands" (Coty 10-K, `012151_2024Q3_sec_1`). Decision: `using`, `internal`. The sentence states plainly that the firm uses AI now, and rule 1 needs only one explicit sentence. **Open, see below.**
+3. **A risk sentence that assumes use.** "our use of artificial intelligence may result in increased claims of infringement" (PepsiCo 10-K, `008479_2025Q1_sec_5`). Decision: `talks`. The sentence is about a possible risk, and it never says what PepsiCo uses AI for, or that it does yet.
+4. **A trial offered to customers.** "a new trial for Zoom AI (Meeting Summary and Team Chat Compose)" (Zoom 10-Q, `035005_2023Q3_sec_1`). Decision: `testing`, `product`. A trial is a limited rollout, not general availability.
+5. **Customers' pilots in a seller's marketing.** "Processes take AI from a collection of disconnected pilots to an enterprise-wide capability" (Appian 10-K, `031236_2025Q1_sec_1`). Decision: the pilots are the customers', so they do not make Appian `testing` (rule 4). Label by what the unit says Appian itself offers.
+
+## Open decisions for the team
+
+These two cases change how many firms count as `using`, so the team should settle them before Step 15, not one labeller alone.
+
+1. **Does a bare "we use AI" count as `using`?** Since 2024 many risk-factor sections add one line saying the firm uses AI, without saying what for. Hard case 2 above (Coty) and "We are evaluating and increasingly utilizing artificial intelligence ("AI") across our business" (Moog 10-K, `007549_2026Q4_sec_3`) are examples.
+   - Count it (the current rule): it follows the stage definitions literally. The risk is that a one-line legal disclosure moves a firm to `using`, which would make adoption look higher and the hype gap (share at `talks` or above minus share at `using`) look smaller.
+   - Require a named purpose or tool for `using` (e.g. "in product development", "a claims tool"), and label a bare claim `talks`: this measures real adoption better. The cost is one more judgement call for labellers and the LLM.
+   - I recommend requiring a named purpose, because the paper's Q2 asks whether firms really adopt AI, and a one-line disclosure is weak evidence of that.
+2. **Does selling hardware or services for other people's AI count as `using`, `product`?** For example NVIDIA's AI chips, or Applied Industrial's distribution of "machine learning technologies for OEMs". The current rule says yes, since the firm sells AI products now. The other view is that this measures AI demand, not the firm's own adoption. This matters mostly for the 23 builder firms in Q3.
+
+## Agreement check (Step 14 is done when this passes)
+
+All three of us label the same 10 units, drawn by `python -m src.llm.draw_guide_check`, without talking to each other. At least 8 of the 10 stages must match across all three. If fewer match, sharpen the definitions above and repeat with 10 new units.
+
+1. Open `labeling/guide_check_10.csv`.
+2. Save your own copy as `labeling/guide_check_10_<your initials>.csv`, e.g. `guide_check_10_jl.csv`.
+3. Fill in `stage`, `use_type` and `evidence` for each row, following this guide.
