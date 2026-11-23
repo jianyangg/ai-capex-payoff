@@ -75,7 +75,7 @@ def test_worked_examples_show_the_unit_and_its_human_label() -> None:
 
 def test_chosen_examples_cover_the_stages_and_the_rule_4_trap() -> None:
     examples = DEV_SET.set_index("unit_id").loc[WORKED_EXAMPLE_IDS]
-    assert 3 <= len(examples) <= 5
+    assert 3 <= len(examples) <= 8
     assert {"talks", "testing", "using"} <= set(examples["stage"])
     # The trap: a part-owned company's machine learning, which is only `talks`.
     assert examples.loc["007549_2023Q3_sec_0", "stage"] == "talks"

@@ -41,13 +41,20 @@ GUIDE_SECTIONS = ["Stages", "Use type", "Rules", "Hard cases and the decision ta
 
 # The development-set units shown to the model as worked examples, with the
 # labels a person gave them. Between them they show every stage the model
-# finds hard to tell apart, and one trap:
+# finds hard to tell apart, and the traps both models fell into on the
+# development set. The last three were added after the first runs: without
+# them Qwen3-8B labelled 8 of 47 scored `talks` units `using`, and with them
+# none (prompt e994d6bc). A small model copies an example more reliably than
+# it applies a written ruling, so the examples carry the hard cases' decisions.
 WORKED_EXAMPLE_IDS = [
     "023843_2024Q2_sec_0",  # talks: AI named only as a risk
     "007549_2023Q3_sec_0",  # talks, the trap: the AI belongs to a part-owned company (rule 4)
     "178976_2025Q3_sec_4",  # testing, product: the firm pilots AI-enabled products
     "035005_2023Q4_sec_3",  # using, product: a named AI product has been introduced
     "034101_2025Q2_sec_4",  # using, internal: a risk factor that names what the AI is for
+    "035620_2024Q4_sec_3",  # talks: AI "into our products" with no named tool (rule 8)
+    "012141_2024Q1_sec_7",  # talks: building AI infrastructure that others use (rule 4)
+    "160329_2024Q1_sec_3",  # using, product: a named AI service sold to customers (hard case 10)
 ]
 
 # The reply's fields, in the order the model writes them. Evidence comes
