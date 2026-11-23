@@ -51,6 +51,6 @@ def test_filing_text_cannot_end_the_script_early(tmp_path) -> None:
     page = render(load_units(write_sheet(tmp_path), None), "sheet")
 
     script = re.search(r"const DATA = (.*);\n", page).group(1)
-    assert "</script>" not in script
+    assert "<" not in script and ">" not in script
     # The escaped JSON still reads back as the original text.
     assert json.loads(script)["units"][1]["text"] == SHEET["text"][1]

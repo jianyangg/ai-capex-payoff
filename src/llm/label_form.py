@@ -53,6 +53,20 @@ GUIDE_QUESTIONS = [
 ]
 
 TEMPLATE_PATH = Path(__file__).with_name("label_form_template.html")
+FORM_DATA_MARKER = "__FORM_DATA__"
+
+# Characters that could end the <script> block or open an HTML comment if they
+# appeared raw inside it, written as JSON \u escapes instead. JSON.parse and
+# the JavaScript parser read the escape back as the same character, so the
+# filing text is unchanged. U+2028 and U+2029 are line breaks to older
+# JavaScript engines, which would end the line mid-string.
+SCRIPT_UNSAFE = {"<": "\\u003c", ">": "\\u003e", "&": "\\u0026", "\u2028": "\\u2028", "\u2029": "\\u2029"}
+
+
+def script_safe_json(data: dict) -> str:
+    """Return `data` as JSON that is safe to place inside an HTML <script> element."""
+    text = json.dumps(data, ensure_ascii=False)
+    return text.translate(str.maketrans(SCRIPT_UNSAFE))
 
 
 def load_units(sheet: Path, drafts: Path | None) -> list[dict]:
@@ -82,9 +96,9 @@ def render(units: list[dict], title: str) -> str:
         "ai_cased": AI_CASED.pattern,
         "ai_anycase": AI_ANYCASE.pattern,
     }
-    # "</" is escaped so a text containing "</script>" cannot end the script early.
-    payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
-    return TEMPLATE_PATH.read_text().replace("__FORM_DATA__", payload)
+    template = TEMPLATE_PATH.read_text()
+    assert template.count(FORM_DATA_MARKER) == 1, "the template must name the data spot exactly once"
+    return template.replace(FORM_DATA_MARKER, script_safe_json(data))
 
 
 def main() -> None:
