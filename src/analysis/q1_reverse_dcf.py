@@ -24,18 +24,31 @@ B. Remove what is not about AI. The end-2022 value already priced in cloud,
    changed since 2022. AI value = today's EV - baseline value.
 
 C. Solve for the AI revenue that pays for the AI value: AI revenue starts at
-   what the group reported for 2023 and grows at g until 2035, then 3% a
-   year for ever. brentq finds the g whose future AI cash flows are worth
-   exactly the AI value.
+   its 2026 level and grows at g until 2035, then 3% a year for ever. brentq
+   finds the g whose future AI cash flows are worth exactly the AI value.
+
+   No firm reported AI revenue for 2023, and only Microsoft and Amazon give
+   a dollar figure at all, so the 2026 level is not known exactly. It is run
+   twice, from two starting points ("anchors") that bracket it, each built
+   only from figures the firms published:
+   - low:  Microsoft's AI business run-rate + AWS's AI run-rate. Too low,
+           since Alphabet, Oracle and Meta give no AI figure;
+   - high: the whole cloud business of Microsoft, Amazon, Alphabet and
+           Oracle (latest quarter x 4). Too high, since most cloud revenue
+           is not AI. For the Nvidia group, Nvidia's Data Center revenue is
+           added too.
+   The headline is the required AI revenue in 2035, which barely depends on
+   the anchor: most of the AI value lies in 2035 and later, so the solver
+   lands near the same end level from either start. The growth rate does
+   depend on it, so it is reported as a range across the two anchors.
 
 Three choices from the execution plan are swept rather than fixed, because
 the answer depends on them: the discount rate (8, 9, 10%) and the AI
 free-cash-flow margin (15, 25, 35%), nine combinations in all.
 
-It writes results/q1_required_path.csv (one row per group, discount rate and
-margin, with the required g and the required revenue for each year) and
-results/q1_required_vs_reported.csv (required against reported AI revenue
-for 2024 to 2026). Both hold group totals only. The firms are named in the
+It writes results/q1_required_path.csv: one row per group, anchor, discount
+rate and margin, with the required g and the required revenue for each year
+2026 to 2035. It holds group totals only. The firms are named in the
 paper, but their market values and reported AI revenue are public figures,
 which the execution plan allows (Step 28, privacy check).
 
@@ -44,6 +57,7 @@ Licence rule: it prints group totals only, never one firm's WRDS value.
 
 from dataclasses import dataclass
 from datetime import date
+from itertools import product
 
 import numpy as np
 import pandas as pd
@@ -72,11 +86,29 @@ TERMINAL_GROWTH = 0.03
 # years known on BASE_DATE, so the 2022 model uses only what was known then.
 MARGIN_YEARS = [2020, 2021, 2022]
 
-# The AI revenue path of part C starts from reported 2023 AI revenue and is
+# The AI revenue path of part C starts at the anchor in AI_FIRST_YEAR and is
 # solved out to AI_LAST_EXPLICIT_YEAR, after which it grows at TERMINAL_GROWTH.
-AI_FIRST_YEAR = 2023
+# AI_FIRST_YEAR must be the current year: its revenue is (mostly) earned, and
+# the path's future cash flows start the year after.
+AI_FIRST_YEAR = 2026
 AI_LAST_EXPLICIT_YEAR = 2035
-COMPARE_YEARS = [2024, 2025, 2026]
+# The years whose required revenue is printed: the headline year and a
+# secondary one. 2030 depends more on the anchor than 2035 does.
+REPORT_YEARS = [2030, 2035]
+
+# ------------------------------------------------------------------ the anchors
+# Each row of ai_revenue_reported.csv says which anchor it belongs to. A group's
+# anchor is the sum of the annualised rows in the listed anchor tags.
+LOW, HIGH, NVDA_HIGH, NOT_COMPARABLE = "low", "high", "nvda_high", "not_comparable"
+GROUP_ANCHORS = {
+    "big5": {LOW: [LOW], HIGH: [HIGH]},
+    "big5_plus_nvda": {LOW: [LOW], HIGH: [HIGH, NVDA_HIGH]},
+}
+# How to turn each kind of figure into a yearly amount. A run-rate is already
+# one period's revenue scaled to a year; a quarter's revenue is scaled the
+# same way here, so every anchor component is on one basis. Both overstate
+# calendar-year revenue for a fast-growing business, which the paper says.
+ANNUALISE = {"annual_run_rate": 1, "quarter": 4}
 
 # --------------------------------------------------------- the swept assumptions
 DISCOUNT_RATES = [0.08, 0.09, 0.10]
@@ -200,10 +232,28 @@ class GroupInputs:
     fcf_margin: float  # (operating cash flow - capex) / sales over MARGIN_YEARS
 
 
-def latest_at_or_before(frame: pd.DataFrame, day: date) -> pd.DataFrame:
-    """Each firm's latest row dated on or before `day` (frame has gvkey and datadate)."""
-    earlier = frame[pd.to_datetime(frame["datadate"]) <= pd.Timestamp(day)]
-    return earlier.sort_values("datadate").groupby("gvkey").tail(1).set_index("gvkey")
+# The balance-sheet figures enterprise value needs. cshoq is total shares.
+BALANCE_COLUMNS = ["cshoq", "dlttq", "dlcq", "cheq"]
+
+
+def latest_complete_quarter(fundq: pd.DataFrame, day: date) -> pd.DataFrame:
+    """Each firm's latest quarter ending on or before `day` that has every BALANCE_COLUMNS figure.
+
+    Right after an earnings release, Compustat fills a quarter from the press
+    release, which can leave out lines such as short-term debt until the
+    quarterly report (10-Q) is filed. Treating that gap as zero debt would be
+    made-up data, so the quarter before it, which is complete, is used.
+    """
+    earlier = fundq[pd.to_datetime(fundq["datadate"]) <= pd.Timestamp(day)]
+    complete = earlier.dropna(subset=BALANCE_COLUMNS)
+    return complete.sort_values("datadate").groupby("gvkey").tail(1).set_index("gvkey")
+
+
+def firms_with_incomplete_latest_quarter(fundq: pd.DataFrame, gvkeys: list[str], day: date) -> int:
+    """How many firms' very latest quarter lacked a figure, so an older one was used."""
+    earlier = fundq[fundq["gvkey"].isin(gvkeys) & (pd.to_datetime(fundq["datadate"]) <= pd.Timestamp(day))]
+    latest = earlier.sort_values("datadate").groupby("gvkey").tail(1)
+    return int(latest[BALANCE_COLUMNS].isna().any(axis="columns").sum())
 
 
 def enterprise_values(prices: pd.DataFrame, fundq: pd.DataFrame, gvkeys: list[str], day: date) -> float:
@@ -221,11 +271,8 @@ def enterprise_values(prices: pd.DataFrame, fundq: pd.DataFrame, gvkeys: list[st
     day_prices = prices[(pd.to_datetime(prices["datadate"]) == pd.Timestamp(day)) & prices["gvkey"].isin(gvkeys)]
     assert day_prices["gvkey"].nunique() == len(gvkeys), f"not every firm has a price on {day}"
     main_class = day_prices.sort_values("cshoc").groupby("gvkey").tail(1).set_index("gvkey")["prccd"]
-    balance = latest_at_or_before(fundq[fundq["gvkey"].isin(gvkeys)], day)
-    assert len(balance) == len(gvkeys), f"not every firm has a quarter ending by {day}"
-    # A missing debt figure is a real gap, not zero debt, so it stops the run.
-    columns = ["cshoq", "dlttq", "dlcq", "cheq"]
-    assert balance[columns].notna().all().all(), f"a firm's latest quarter before {day} lacks {columns}"
+    balance = latest_complete_quarter(fundq[fundq["gvkey"].isin(gvkeys)], day)
+    assert len(balance) == len(gvkeys), f"not every firm has a complete quarter ending by {day}"
     market_value = main_class * balance["cshoq"]
     return float((market_value + balance["dlttq"] + balance["dlcq"] - balance["cheq"]).sum())
 
@@ -261,15 +308,27 @@ def treasury_yield(dgs10: pd.DataFrame, day: date) -> tuple[date, float]:
 
 
 def read_ai_revenue() -> pd.DataFrame:
-    """Read the hand-built file of reported AI revenue; every number needs a quote and a URL."""
-    reported = pd.read_csv(AI_REVENUE_PATH, comment="#", dtype={"ticker": str})
-    sourced = reported[["ai_revenue_musd", "definition", "quote", "url"]].notna().all(axis="columns")
-    assert sourced.all(), "every AI revenue figure needs a definition, a quote and a URL"
+    """Read the hand-built file of published revenue figures; every number needs a quote and a URL."""
+    reported = pd.read_csv(AI_REVENUE_PATH, comment="#", parse_dates=["as_of_date"])
+    sourced = reported[["amount_musd", "basis", "anchor", "definition", "quote", "url"]].notna().all(axis="columns")
+    assert sourced.all(), "every figure needs a basis, an anchor tag, a definition, a quote and a URL"
+    assert reported["anchor"].isin([LOW, HIGH, NVDA_HIGH, NOT_COMPARABLE]).all(), "unknown anchor tag"
     return reported
 
 
-def required_paths(name: str, inputs: GroupInputs, ai_first: float, yields: tuple[float, float], current_year: int) -> pd.DataFrame:
-    """One row per (discount rate, AI margin): g0, AI value, required g and the revenue path."""
+def anchor_amounts(reported: pd.DataFrame, group: str) -> dict[str, float]:
+    """Return the group's low and high anchors: annualised US$ millions in AI_FIRST_YEAR."""
+    used = reported[reported["anchor"] != NOT_COMPARABLE]
+    assert used["basis"].isin(ANNUALISE).all(), f"anchor rows must have a basis in {list(ANNUALISE)}"
+    assert (used["as_of_date"].dt.year == AI_FIRST_YEAR).all(), f"anchor figures must date from {AI_FIRST_YEAR}"
+    yearly = used["amount_musd"] * used["basis"].map(ANNUALISE)
+    return {name: float(yearly[used["anchor"].isin(tags)].sum()) for name, tags in GROUP_ANCHORS[group].items()}
+
+
+def required_paths(
+    name: str, inputs: GroupInputs, anchors: dict[str, float], yields: tuple[float, float], current_year: int
+) -> pd.DataFrame:
+    """One row per (anchor, discount rate, AI margin): g0, AI value, required g and the revenue path."""
     yield_base, yield_today = yields
     years_passed = current_year - BASE_DATE.year
     rows = []
@@ -278,14 +337,23 @@ def required_paths(name: str, inputs: GroupInputs, ai_first: float, yields: tupl
         g0, baseline, value_of_ai = ai_value(
             inputs.ev_base, inputs.ev_today, inputs.revenue_base, inputs.fcf_margin, rate, rate_base, years_passed
         )
-        for ai_margin in AI_MARGINS:
+        for (anchor, ai_first), ai_margin in product(anchors.items(), AI_MARGINS):
             g = required_ai_growth(value_of_ai, ai_first, ai_margin, rate, current_year)
-            path = ai_revenue_path(ai_first, g).add_prefix("required_").rename(lambda c: str(c))
+            path = ai_revenue_path(ai_first, g).rename(lambda year: f"required_{year}")
             rows.append(
-                {"group": name, "discount_rate": rate, "ai_margin": ai_margin, "g0": g0,
-                 "baseline_value": baseline, "ai_value": value_of_ai, "required_growth": g, **path}
+                {"group": name, "anchor": anchor, "anchor_musd": ai_first, "discount_rate": rate,
+                 "ai_margin": ai_margin, "g0": g0, "baseline_value": baseline, "ai_value": value_of_ai,
+                 "required_growth": g, **path}
             )
     return pd.DataFrame(rows)
+
+
+def anchor_spread(table: pd.DataFrame, year: int) -> pd.Series:
+    """Per group, the largest gap between the two anchors' required revenue in `year`, as a share of the low one."""
+    wide = table.pivot_table(
+        index=["group", "discount_rate", "ai_margin"], columns="anchor", values=f"required_{year}"
+    )
+    return ((wide[HIGH] - wide[LOW]).abs() / wide[LOW]).groupby("group").max()
 
 
 def main() -> None:
@@ -303,36 +371,41 @@ def main() -> None:
     # The model works in whole years: the current calendar year counts as
     # past, so the first future cash flow is next year's.
     current_year = today.year
+    assert current_year == AI_FIRST_YEAR, f"the anchors are {AI_FIRST_YEAR} figures; update them for {current_year}"
     (base_yield_day, yield_base), (today_yield_day, yield_today) = (
         treasury_yield(dgs10, BASE_DATE), treasury_yield(dgs10, today)
     )
     yields = (yield_base, yield_today)
 
-    paths, comparisons = [], []
+    paths = []
     for name, tickers in GROUPS.items():
         inputs = group_inputs(prices, fundq, funda, list(gvkey_of[tickers]), today)
-        group_reported = reported[reported["ticker"].isin(tickers)].groupby("year")["ai_revenue_musd"].sum()
-        ai_first = float(group_reported[AI_FIRST_YEAR])
-        group_paths = required_paths(name, inputs, ai_first, yields, current_year)
-        paths.append(group_paths)
-        compare = group_paths.melt(
-            id_vars=["group", "discount_rate", "ai_margin"],
-            value_vars=[f"required_{y}" for y in COMPARE_YEARS], var_name="year", value_name="required_musd",
-        )
-        compare["year"] = compare["year"].str.removeprefix("required_").astype(int)
-        comparisons.append(compare.assign(reported_musd=compare["year"].map(group_reported)))
+        anchors = anchor_amounts(reported, name)
+        older = firms_with_incomplete_latest_quarter(fundq, list(gvkey_of[tickers]), today)
+        print(f"{name}: {older} firm(s) use the quarter before their latest, which lacks a balance-sheet figure")
+        paths.append(required_paths(name, inputs, anchors, yields, current_year))
         print(
             f"{name}: EV {inputs.ev_base / 1e6:.2f} -> {inputs.ev_today / 1e6:.2f} trillion US$, "
-            f"FCF margin {inputs.fcf_margin:.1%}, reported AI revenue {AI_FIRST_YEAR} {ai_first / 1e3:,.1f} billion"
+            f"FCF margin {inputs.fcf_margin:.1%}, {AI_FIRST_YEAR} anchors "
+            + ", ".join(f"{anchor} {amount / 1e3:,.0f}bn" for anchor, amount in anchors.items())
         )
 
     RESULTS_DIR.mkdir(exist_ok=True)
     table = pd.concat(paths, ignore_index=True)
     table.to_csv(RESULTS_DIR / "q1_required_path.csv", index=False)
-    pd.concat(comparisons, ignore_index=True).to_csv(RESULTS_DIR / "q1_required_vs_reported.csv", index=False)
     print(f"Share prices on {BASE_DATE} and {today}; 10-year yield {yield_base:.2%} on "
           f"{base_yield_day} and {yield_today:.2%} on {today_yield_day}")
-    print(table[["group", "discount_rate", "ai_margin", "g0", "ai_value", "required_growth"]].to_string(index=False))
+    shown = table.assign(
+        ai_value_tn=table["ai_value"] / 1e6,
+        **{f"bn_{year}": table[f"required_{year}"] / 1e3 for year in REPORT_YEARS},
+    )
+    columns = ["group", "anchor", "discount_rate", "ai_margin", "g0", "ai_value_tn", "required_growth",
+               *[f"bn_{year}" for year in REPORT_YEARS]]
+    print(shown[columns].round(3).to_string(index=False))
+    for year in REPORT_YEARS:
+        spread = anchor_spread(table, year)
+        print(f"Largest gap between the anchors' required {year} revenue: "
+              + ", ".join(f"{group} {gap:.1%}" for group, gap in spread.items()))
 
 
 if __name__ == "__main__":

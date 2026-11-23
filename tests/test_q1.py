@@ -7,6 +7,7 @@ from src.analysis.q1_reverse_dcf import (
     EXPLICIT_YEARS,
     TERMINAL_GROWTH,
     ai_value,
+    anchor_amounts,
     enterprise_values,
     firm_value,
     future_ai_value,
@@ -65,3 +66,23 @@ def test_enterprise_value_counts_unlisted_shares_through_cshoq() -> None:
     # The quarter after the day is ignored; the one before is used.
     both = pd.concat([fundq_earlier, fundq])
     assert enterprise_values(prices, both, ["1"], pd.Timestamp("2022-12-30").date()) == pytest.approx(2.0 * 15 + 4 + 1 - 3)
+
+
+def test_anchors_annualise_quarters_and_add_nvidia_only_to_its_group() -> None:
+    reported = pd.DataFrame({
+        "ticker": ["MSFT", "AMZN", "AMZN", "NVDA", "META"],
+        "as_of_date": pd.to_datetime(["2026-04-29", "2026-07-30", "2026-10-29", "2026-11-17", "2026-07-29"]),
+        "amount_musd": [37_000.0, 25_000.0, 46_000.0, 100_000.0, 75_000.0],
+        "basis": ["annual_run_rate", "annual_run_rate", "quarter", "quarter", "annual_run_rate"],
+        "anchor": ["low", "low", "high", "nvda_high", "not_comparable"],
+    })
+    assert anchor_amounts(reported, "big5") == {"low": 62_000.0, "high": 184_000.0}
+    assert anchor_amounts(reported, "big5_plus_nvda") == {"low": 62_000.0, "high": 584_000.0}
+
+
+def test_an_incomplete_latest_quarter_falls_back_to_the_last_complete_one() -> None:
+    # The newest quarter lacks short-term debt (filled from a press release); it must not count as 0.
+    prices = pd.DataFrame({"gvkey": ["1"], "iid": ["01"], "datadate": ["2026-11-20"], "prccd": [2.0], "cshoc": [10.0]})
+    fundq = pd.DataFrame({"gvkey": ["1", "1"], "datadate": ["2026-07-31", "2026-10-31"], "cshoq": [10.0, 10.0],
+                          "dlttq": [4.0, 5.0], "dlcq": [1.0, None], "cheq": [3.0, 3.0]})
+    assert enterprise_values(prices, fundq, ["1"], pd.Timestamp("2026-11-20").date()) == pytest.approx(20 + 4 + 1 - 3)
