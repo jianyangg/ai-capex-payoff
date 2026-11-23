@@ -75,7 +75,7 @@ Each entry is a case met in real units, with the decision. Add to this list when
 
 ## Agreement check (Step 14 is done when this passes)
 
-All three of us label the same 10 units, drawn by `python -m src.llm.draw_guide_check`, without talking to each other. At least 8 of the 10 stages must match across all three. If fewer match, sharpen the definitions above and repeat with 10 new units.
+All three of us label the same 10 units, drawn by `python -m src.llm.draw_sheet guide_check_10`, without talking to each other. At least 8 of the 10 stages must match across all three. If fewer match, sharpen the definitions above and repeat with 10 new units.
 
 1. Open `labeling/guide_check_10.csv`.
 2. Save your own copy as `labeling/guide_check_10_<your initials>.csv`, e.g. `guide_check_10_jl.csv`.

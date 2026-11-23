@@ -4,7 +4,7 @@ Run with:  python -m src.llm.label_form labeling/guide_check_10.csv
            [--drafts labeling/guide_check_10_drafts.csv]
 
 A sheet is a CSV with unit_id, company_name, form, filed_date and text, such
-as the one draw_guide_check.py writes. Filling in a 4,000-character text
+as the ones draw_sheet.py writes. Filling in a 4,000-character text
 cell in a spreadsheet is slow and easy to get wrong, so this writes a static
 HTML page next to the sheet (<sheet>_form.html) instead:
 
