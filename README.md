@@ -37,6 +37,7 @@ The step-by-step plan is in [`docs/execution-plan.md`](docs/execution-plan.md). 
 | `src/analysis/` | The company panel and one script for each research step (Q1, Q2, Q3). |
 | `src/charts/` | The chart code: `make_charts.py` draws every figure from the result tables. |
 | `dags/` | The Airflow pipeline that runs every script in order. |
+| `scripts/` | `run_spark_on_dataproc.sh`, which runs the Spark job on a Google Cloud cluster. |
 | `notebooks/` | The Colab notebook that labels earnings-call text on a GPU. |
 | `labeling/` | The labelling guide and the hand-labelled SEC passages. |
 | `data_public/` | Small tables built by hand from SEC filings and company investor pages. |
@@ -83,7 +84,7 @@ export CAPEX_CONFIG=config/cloud.yaml   # the full run on Google Cloud
 unset CAPEX_CONFIG                      # back to the laptop trial
 ```
 
-Before the first cloud run, replace `REPLACE_ME_BUCKET` in `config/cloud.yaml` with the real bucket name.
+The cloud run needs a few more steps first, listed under [Running on Google Cloud](#running-on-google-cloud).
 
 ## Running the pipeline, step by step
 
@@ -196,6 +197,110 @@ airflow standalone
 The web page at http://localhost:8080 shows the pipeline `capex_pipeline`, which only runs when started by hand because the WRDS steps need a phone sign-in approval. Its run setting `refresh_ingest` decides whether the download steps run. Set it to false to rerun everything after the downloads on data already pulled. Airflow can't start the Colab notebook, so the step `wait_for_call_labels` checks every 30 minutes until the call labels are in.
 
 The trial run on 23 Nov 2026 passed all 14 processing and analysis steps and skipped the 7 download steps on purpose (screenshot: `results/figures/airflow_trial_run.jpg`).
+
+## Running on Google Cloud
+
+The full run uses the same scripts as the trial, with `CAPEX_CONFIG=config/cloud.yaml`. That settings file puts every input and output in a private Cloud Storage bucket (Google's file storage) instead of `data/`. The scripts read and write `gs://` paths through the Python library `gcsfs`, so the code does not change. Three kinds of machine share the work:
+
+| Where | What runs there | Why there |
+|---|---|---|
+| Your laptop | Every step except the two below, including the Airflow pipeline. The scripts read and write the bucket. | WRDS sign-in needs a phone approval, and the remaining steps are small enough for one machine. |
+| A Dataproc cluster (Google's managed Spark) | The Spark job of pipeline step 3 above | It reads every filing of 1,764 companies, which is the one job that needs many machines. |
+| Colab with an L4 GPU | Labelling the earnings-call units with Qwen3-8B | Earnings-call text is WRDS data and may only reach a model we run ourselves. |
+
+None of this has run on Google Cloud yet. The commands below were written from the Google Cloud documentation as of 23 Nov 2026 and reviewed once, but are untested. Two things in particular are unchecked until the first run: that the cluster installs the pinned packages within Dataproc's 10-minute limit for creating a cluster, and that its Spark 3.5.3 works with pandas 2.3.3 and pyarrow 26 (the laptop runs Spark 3.5.9 with them).
+
+### One-time setup
+
+The console steps (creating the project, linking the $300 credit, a $50 budget alert, adding teammates and the CPU quota check) are in Step 2 of [`docs/execution-plan.md`](docs/execution-plan.md). The quota check matters early: a cluster of 8 workers needs 20 virtual CPUs at once, a free-trial account cannot ask for more, and an increase can take a day. Then, on each laptop:
+
+1. Install the Google Cloud CLI (https://cloud.google.com/sdk/docs/install) and sign in to the project:
+
+```bash
+gcloud init
+gcloud services enable dataproc.googleapis.com compute.googleapis.com storage.googleapis.com
+```
+
+2. Set the shell variables that every later command uses. Add them to `~/.zshrc` so new terminals have them:
+
+```bash
+export PROJECT_ID=$(gcloud config get-value project)
+export REGION=us-east1
+export BUCKET=${PROJECT_ID}-data
+```
+
+3. Let the Python scripts use your Google login. `gcloud init` signs in the `gcloud` command only. `gcsfs` looks for a separate login called application default credentials, which this command creates:
+
+```bash
+gcloud auth application-default login
+```
+
+4. One person creates the bucket. Public access is blocked, since the bucket holds WRDS data:
+
+```bash
+gcloud storage buckets create gs://$BUCKET --location=$REGION \
+    --uniform-bucket-level-access --public-access-prevention
+```
+
+5. One person lets the cluster's machines use the bucket. Dataproc machines run as the project's default Compute Engine service account (a Google account for programs, not people), which needs the Dataproc Worker role to run jobs and to read and write Cloud Storage:
+
+```bash
+PROJECT_NUMBER=$(gcloud projects describe $PROJECT_ID --format='value(projectNumber)')
+gcloud projects add-iam-policy-binding $PROJECT_ID \
+    --member=serviceAccount:${PROJECT_NUMBER}-compute@developer.gserviceaccount.com \
+    --role=roles/dataproc.worker
+```
+
+6. In `config/cloud.yaml`, replace `REPLACE_ME_BUCKET` with the bucket's name, so `data_root` reads `gs://<your bucket>`. Commit that change: the Dataproc script and the Colab notebook both run the committed code.
+
+### The full run, in order
+
+Run every command from the repository folder, since `CAPEX_CONFIG=config/cloud.yaml` is a path from there.
+
+1. Download and pull the data (pipeline steps 1, 2, 4 and 5 above) from the laptop, with the cloud settings:
+
+```bash
+export CAPEX_CONFIG=config/cloud.yaml
+python -m src.ingest.wrds_sample
+python -m src.ingest.sec_index
+python -m src.ingest.sec_download
+```
+
+and so on for steps 4 and 5.
+
+2. Run the Spark job (pipeline step 3) on Dataproc. The argument is the number of worker machines, 2 or more, or 0 for a single machine:
+
+```bash
+scripts/run_spark_on_dataproc.sh 8
+```
+
+[`scripts/run_spark_on_dataproc.sh`](scripts/run_spark_on_dataproc.sh) does five things:
+
+- It stops at once if `data_root` in `cloud.yaml` is not `gs://$BUCKET`, or if `src/` or `cloud.yaml` has uncommitted changes, since the cluster only gets committed code.
+- It packs the committed `src` folder into `src.zip` and copies it, the job script and `cloud.yaml` to `gs://$BUCKET/code/`.
+- It creates a cluster named after you and the time, e.g. `capex-spark-jianyang-143005`, so two teammates' runs never touch each other's cluster. The cluster uses Dataproc image 2.2 (Spark 3.5 and Python 3.11, the versions `requirements.txt` pins) and installs the job's Python packages at the exact versions in `requirements.txt`. It gets public IP addresses, since without them its machines cannot download those packages.
+- It submits the job with `src.zip` and `cloud.yaml` attached and prints the job's output in the terminal.
+- It deletes the cluster when the job ends, whether it passed or failed.
+
+If the script itself is stopped, the cluster deletes itself after 30 minutes with no job running, or after 6 hours in any case. To check that nothing is left running, and so costing money:
+
+```bash
+gcloud dataproc clusters list --region=$REGION
+```
+
+3. Build the labelling units and label the SEC units (step 6) from the laptop, as in the trial.
+
+4. Label the call units in Colab. Make `code.zip` from the committed code and copy it to `My Drive/ai-capex-payoff-colab/`:
+
+```bash
+git archive -o code.zip HEAD
+```
+
+Open [`notebooks/label_calls_colab.ipynb`](notebooks/label_calls_colab.ipynb) in Colab, set `RUN = "cloud"` in the first code cell and run the cells in order. Colab asks you to sign in with a Google account that can read the bucket, then checks that it can read the bucket before vLLM starts. The notebook reads the units from the bucket and writes the labels back to it.
+
+5. Finish pipeline step 6 and run steps 7 and 8 from the laptop, as in the trial.
+
+Instead of steps 1 to 5 by hand, the Airflow pipeline (pipeline step 9) runs them all, except the Colab notebook it waits for. Start `airflow standalone` from a terminal where `CAPEX_CONFIG=config/cloud.yaml`, `REGION` and `BUCKET` are set and `gcloud` works, since every task inherits that terminal's settings. Its `spark_extract` task then calls `run_spark_on_dataproc.sh`, and the run setting `dataproc_workers` (default 8) sets the cluster's size.
 
 ## Preliminary results (trial run)
 

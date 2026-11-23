@@ -8,7 +8,12 @@ environment (airflow_venv/), so its pinned packages never clash with the
 project's.
 
 Which run it is (trial on the laptop, or cloud) comes from the CAPEX_CONFIG
-setting, as for every script; the DAG is the same for both.
+setting, as for every script; the DAG is the same for both. The one task that
+differs is the Spark job: in the trial it runs on the laptop, and in the cloud
+run (whose config leaves spark.master empty) `spark_extract` runs
+scripts/run_spark_on_dataproc.sh, which creates a Dataproc cluster, runs the
+job there and deletes the cluster. Run setting `dataproc_workers` (default
+DATAPROC_WORKERS) sets the cluster's size.
 
 What Airflow cannot do: start the Colab notebook that labels call units
 (WRDS text may only reach our own Qwen server there). So `wait_for_call_labels`
@@ -38,6 +43,8 @@ PYTHON = PROJECT_DIR / ".venv" / "bin" / "python"
 WAIT_RETRY_MINUTES = 30
 WAIT_HOURS = 24
 SPARK_RETRIES = 1
+# Worker machines in the cloud run's Dataproc cluster, the size in the plan's Step 8.
+DATAPROC_WORKERS = 8
 SPARK_RETRY_MINUTES = 2
 # A BashOperator task that exits with this code is marked "skipped", not failed.
 SKIP_EXIT_CODE = 99
@@ -61,6 +68,29 @@ def task(task_id: str, module: str, args: str = "", **kwargs) -> BashOperator:
     return BashOperator(task_id=task_id, bash_command=script(module, args), append_env=True, **kwargs)
 
 
+def spark_command() -> str:
+    """The Spark job: on the laptop in the trial, on Dataproc in the cloud run.
+
+    The choice is made when the task runs, from the config CAPEX_CONFIG names
+    at that moment, so the DAG file itself never reads a config. An empty
+    spark.master means "a cluster provides Spark", i.e. the cloud run.
+    """
+    # Prints "dataproc" or "laptop". The answer is printed rather than given
+    # as an exit code so that a config that fails to load stops the task
+    # (through the && below) instead of quietly counting as "laptop".
+    where = (
+        f"'{PYTHON}' -c 'from src.common.config import load_config; "
+        "print(\"dataproc\" if load_config().spark.master is None else \"laptop\")'"
+    )
+    on_dataproc = "scripts/run_spark_on_dataproc.sh {{ params.dataproc_workers }}"
+    on_laptop = f"'{PYTHON}' -m src.spark.extract_ai_passages"
+    # Ends in a space for the same reason as script() above.
+    return (
+        f"cd '{PROJECT_DIR}' && WHERE=$({where}) && "
+        f"if [ \"$WHERE\" = dataproc ]; then {on_dataproc}; else {on_laptop}; fi "
+    )
+
+
 def ingest(task_id: str, module: str, args: str = "") -> BashOperator:
     """A download task, skipped when the run's refresh_ingest setting is false."""
     return BashOperator(
@@ -76,7 +106,11 @@ with DAG(
     catchup=False,
     doc_md=__doc__,
     tags=["eecs6893"],
-    params={"refresh_ingest": Param(True, type="boolean", description="Pull WRDS, SEC and public data again")},
+    params={
+        "refresh_ingest": Param(True, type="boolean", description="Pull WRDS, SEC and public data again"),
+        "dataproc_workers": Param(DATAPROC_WORKERS, type="integer", minimum=0,
+                                  description="Cloud run only: Dataproc worker machines (0 = one machine)"),
+    },
     # A task runs when nothing before it FAILED, so skipped downloads do not
     # stop the processing after them (Airflow's default needs all to succeed).
     default_args={"trigger_rule": TriggerRule.NONE_FAILED},
@@ -94,9 +128,11 @@ with DAG(
     # One retry: on the laptop, Spark's hand-off of data to its Python workers
     # once failed with "No buffer space available" (macOS briefly running out
     # of network buffers) and passed unchanged on the next try. The script
-    # rewrites its output whole, so running it twice is safe.
-    spark = task(
-        "spark_extract", "src.spark.extract_ai_passages",
+    # rewrites its output whole, so running it twice is safe. On Dataproc a
+    # retry builds a fresh cluster, since the script deletes the cluster on
+    # every exit, failed or not.
+    spark = BashOperator(
+        task_id="spark_extract", bash_command=spark_command(), append_env=True,
         retries=SPARK_RETRIES, retry_delay=pendulum.duration(minutes=SPARK_RETRY_MINUTES),
     )
     exposure = task("exposure", "src.analysis.exposure")

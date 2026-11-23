@@ -29,6 +29,7 @@ function), which Spark runs in Python worker processes, one per core. The
 same code runs on a laptop and on Dataproc; see src/common/spark.py.
 """
 
+import argparse
 import html
 import re
 import time
@@ -288,7 +289,15 @@ def filing_counts_table(extracted: DataFrame) -> DataFrame:
 
 
 def main() -> None:
-    cfg = load_config()
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    # On Dataproc, scripts/run_spark_on_dataproc.sh ships cloud.yaml next to
+    # the job with --files and names it here. A command-line argument is the
+    # documented way to hand a value to the job's driver; an environment
+    # variable such as CAPEX_CONFIG is not. Left out, the job uses the file
+    # CAPEX_CONFIG names, as every other script does.
+    parser.add_argument("--config", help="settings file; default: the one CAPEX_CONFIG names")
+    args = parser.parse_args()
+    cfg = load_config(args.config)
     spark = spark_session(cfg, APP_NAME)
     started = time.monotonic()
 
