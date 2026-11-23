@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Capex Payoff: trial run</title>
+<!--
+  Live workflow diagram of the laptop trial run.
+
+  How "live" works: browsers block fetch() of local files opened with file://,
+  so the data lives in status.js as `window.TRIAL_STATUS = {...}` and is loaded
+  with a <script> tag. Every 15 seconds the page adds a fresh <script> tag with
+  a cache-busting query (?t=<time>), waits for it to load, and redraws. The
+  other session only ever edits status.js.
+
+  No external libraries: the layout is a few dozen lines of plain JavaScript,
+  so the page also works with no network connection.
+-->
+<style>
+  :root {
+    --bg: #f6f6f3;
+    --card: #ffffff;
+    --ink: #1d1d1b;
+    --muted: #6b6b66;
+    --line: #d9d8d2;
+    --edge: #a3a29a;
+    --edge-hi: #1d1d1b;
+    /* Focus colours: what the selected step needs first (upstream) and what
+       it unlocks (downstream). Picked to differ from every status colour. */
+    --up: #0f766e;   --up-bg: #e3f3f1;
+    --down: #be185d; --down-bg: #fbe7f0;
+
+    /* One colour per status. Text colour and fill are paired for contrast. */
+    --done: #2e7d4f;        --done-bg: #e5f2ea;
+    --running: #1f5fbf;     --running-bg: #e4edfb;
+    --next: #a06200;        --next-bg: #fdf1dc;
+    --needs-user: #b3261e;  --needs-user-bg: #fbe5e3;
+    --pending: #6b6b66;     --pending-bg: #ffffff;
+    --skipped: #8a8a84;     --skipped-bg: #efefeb;
+    --cloud: #6b4fb3;       --cloud-bg: #efeafa;
+
+    --col-w: 214px;
+    --panel-w: 440px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  code {
+    font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: #f0efea; border-radius: 4px; padding: 1px 4px; word-break: break-word;
+  }
+
+  /* ---------- Header and progress summary ----------
+     One spacing scale (4, 8, 12, 16, 24, 32 px). Two blocks side by side:
+     progress on the left, what is happening now on the right, split by a
+     hairline instead of a tinted box, so the header reads as one surface. */
+  header { padding: 12px 24px 10px; border-bottom: 1px solid var(--line); background: var(--card); }
+  .title-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  h1 { display: inline; font-size: 17px; line-height: 1.2; margin: 0; font-weight: 650; letter-spacing: -0.01em; }
+  .subtitle { display: inline; margin: 0 0 0 10px; color: var(--muted); font-size: 13px; }
+  .meta { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px;
+    font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .meta::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--done); flex: none; }
+  .meta.stale { color: var(--needs-user); white-space: normal; }
+  .meta.stale::before { background: var(--needs-user); }
+  .summary { display: grid; grid-template-columns: minmax(280px, 400px) 1fr; gap: 24px; margin-top: 8px; }
+  .progress-big { font-size: 18px; line-height: 1; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .progress-big small { font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--muted); margin-left: 6px; }
+  /* Segments sit 2px apart so neighbouring status colours never blur together. */
+  .bar { height: 5px; margin-top: 6px; display: flex; gap: 2px; }
+  .bar span { display: block; height: 100%; border-radius: 3px; }
+  .legend { display: flex; gap: 2px 12px; flex-wrap: wrap; margin-top: 6px; font-size: 12px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+  .legend span b { color: var(--ink); font-weight: 600; }
+  .legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+  .now { border-left: 1px solid var(--line); padding-left: 24px; max-width: 90ch; }
+  .now b { font-size: 13px; font-weight: 600; color: var(--running); margin-right: 6px; }
+  .now span { font-size: 13px; line-height: 1.5; text-wrap: pretty; }
+  @media (max-width: 760px) {
+    header { padding: 20px 16px 16px; }
+    .summary { grid-template-columns: 1fr; gap: 20px; }
+    .now { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 16px; }
+  }
+  .errors { margin-top: 10px; color: var(--needs-user); font-size: 12.5px; }
+
+  /* ---------- Diagram ---------- */
+  main { overflow: auto; padding: 18px 28px 40px; }
+  /* The panel is fixed on the right, so the header and diagram make room for it. */
+  body.panel-open main, body.panel-open header { margin-right: var(--panel-w); }
+  #canvas { position: relative; }
+  #edges { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+  #edges .e { fill: none; stroke: var(--edge); stroke-width: 1.4; transition: opacity .15s; }
+  #edges .e.to-skipped { stroke-dasharray: 4 4; }
+  /* Focus mode. Direct links to the selected step are bold and coloured by
+     direction; links further along the chain are thin and faint in the same
+     colour; everything else fades into the background. */
+  #edges.focus .e { opacity: .18; }
+  #edges.focus .e.up1   { stroke: var(--up);   stroke-width: 2.4; opacity: 1; }
+  #edges.focus .e.down1 { stroke: var(--down); stroke-width: 2.4; opacity: 1; }
+  #edges.focus .e.up2   { stroke: var(--up);   opacity: .35; }
+  #edges.focus .e.down2 { stroke: var(--down); opacity: .35; }
+  /* Invisible wide stroke on top of each arrow so hovering it shows a tooltip. */
+  #edges .hit { fill: none; stroke: transparent; stroke-width: 10; pointer-events: stroke; }
+  #edges.focus .hit:not(.on) { pointer-events: none; }
+  /* Arrowheads are filled triangles that take the same colour and fade as
+     their edge. Their class list repeats the edge's (e up1 and so on). */
+  #edges polygon.e { stroke: none; fill: var(--edge); }
+  #edges.focus polygon.e.up1, #edges.focus polygon.e.up2 { fill: var(--up); stroke: none; }
+  #edges.focus polygon.e.down1, #edges.focus polygon.e.down2 { fill: var(--down); stroke: none; }
+
+  /* Key shown under the status legend while a step is selected. */
+  .focus-key { display: none; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 12px; color: var(--muted); align-items: center; }
+  body.panel-open .focus-key.on { display: flex; }
+  .focus-key b { color: var(--ink); }
+  .fk { display: inline-flex; align-items: center; gap: 6px; }
+  .fk svg { overflow: visible; }
+
+  .phase-head {
+    position: absolute; width: var(--col-w); padding: 6px 8px; border-radius: 6px;
+    cursor: pointer; border: 1px solid transparent;
+  }
+  .phase-head:hover, .phase-head.sel { border-color: var(--line); background: var(--card); }
+  .phase-head .pn { font-weight: 650; font-size: 13px; }
+  .phase-head .pc { color: var(--muted); font-size: 11.5px; }
+
+  .node {
+    position: absolute; width: var(--col-w); padding: 7px 9px 7px 11px;
+    border-radius: 8px; border: 1.5px solid var(--line); background: var(--card);
+    cursor: pointer; transition: box-shadow .15s, opacity .15s, transform .15s;
+    overflow: hidden;
+  }
+  .node:hover { box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+  .node:focus-visible { outline: 2px solid var(--running); outline-offset: 2px; }
+  .node.sel { box-shadow: 0 0 0 2.5px var(--ink); }
+  .canvas-focus .node { opacity: .35; }
+  .canvas-focus .node.sel { opacity: 1; }
+  /* Direct neighbours: full strength, with a coloured border and a tag. */
+  .canvas-focus .node.up1   { opacity: 1; border-color: var(--up);   box-shadow: 0 0 0 1px var(--up); }
+  .canvas-focus .node.down1 { opacity: 1; border-color: var(--down); box-shadow: 0 0 0 1px var(--down); }
+  /* Further along the chain: still readable, clearly secondary. */
+  .canvas-focus .node.up2, .canvas-focus .node.down2 { opacity: .7; }
+  /* The tag sits on the node's top border, in its own element outside the
+     node, so it never crowds the step number or the status badge. */
+  .rel-tag { position: absolute; z-index: 1; height: 15px; line-height: 13px; font-size: 9.5px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: .04em; padding: 0 6px; border-radius: 8px; white-space: nowrap;
+    border: 1px solid; pointer-events: none; }
+  .rel-tag.up { color: var(--up); background: var(--up-bg); border-color: var(--up); }
+  .rel-tag.down { color: var(--down); background: var(--down-bg); border-color: var(--down); }
+  .node .top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .node .num { font-weight: 700; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .node .act { font-weight: 500; color: var(--muted); }
+  .node .ttl { font-weight: 600; font-size: 12.5px; line-height: 1.3; margin-top: 1px;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .node .res code { font-size: 10.5px; padding: 0 3px; }
+  .node .res { font-size: 11px; color: var(--muted); margin-top: 3px; line-height: 1.3;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .node .warn { font-size: 11px; color: var(--needs-user); font-weight: 600; margin-top: 2px; }
+
+  .badge { font-size: 10px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em;
+    padding: 1px 6px; border-radius: 10px; white-space: nowrap; }
+
+  /* Status styles: border colour, fill, badge colour. */
+  .s-done       { border-color: var(--done);       background: var(--done-bg); }
+  .s-running    { border-color: var(--running);    background: var(--running-bg); animation: pulse 1.8s ease-in-out infinite; }
+  .s-next       { border-color: var(--next);       background: var(--next-bg); border-style: dashed; }
+  .s-needs-user { border-color: var(--needs-user); background: var(--needs-user-bg); border-width: 2.5px; }
+  .s-pending    { border-color: var(--line);       background: var(--pending-bg); }
+  .s-skipped-in-trial { border-color: #cfcfc9; color: var(--skipped);
+    background: repeating-linear-gradient(135deg, var(--skipped-bg) 0 6px, #f7f7f4 6px 12px); }
+  .s-cloud-only { border-color: var(--cloud); background: var(--cloud-bg); border-style: dotted; border-width: 2px; }
+  .b-done { background: var(--done); color: #fff; }
+  .b-running { background: var(--running); color: #fff; }
+  .b-next { background: var(--next); color: #fff; }
+  .b-needs-user { background: var(--needs-user); color: #fff; }
+  .b-pending { background: #e7e6e1; color: var(--pending); }
+  .b-skipped-in-trial { background: #dddcd6; color: #5e5e59; }
+  .b-cloud-only { background: var(--cloud); color: #fff; }
+  .b-unknown { background: var(--needs-user); color: #fff; }
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(31,95,191,.35); } 50% { box-shadow: 0 0 0 6px rgba(31,95,191,0); } }
+  @media (prefers-reduced-motion: reduce) { .s-running { animation: none; } }
+
+  /* ---------- Side panel ---------- */
+  aside {
+    position: fixed; top: 0; right: 0; bottom: 0; width: var(--panel-w);
+    background: var(--card); border-left: 1px solid var(--line);
+    transform: translateX(100%); transition: transform .2s ease-out;
+    display: flex; flex-direction: column; z-index: 10;
+  }
+  body.panel-open aside { transform: none; }
+  /* Drag handle on the panel's left edge. The hit area is 10 px wide and
+     straddles the border; the visible grip is the short bar in the middle. */
+  .resizer { position: absolute; left: -5px; top: 0; bottom: 0; width: 10px; cursor: col-resize; z-index: 2; touch-action: none; }
+  .resizer::after { content: ""; position: absolute; left: 3px; top: 50%; width: 4px; height: 44px; margin-top: -22px;
+    border-radius: 2px; background: var(--line); transition: background .15s; }
+  .resizer:hover::after, .resizer:focus-visible::after, body.resizing .resizer::after { background: var(--ink); }
+  .resizer:focus-visible { outline: 2px solid var(--running); outline-offset: -2px; }
+  body.resizing { cursor: col-resize; user-select: none; }
+  body.resizing aside, body.resizing main, body.resizing header { transition: none; }
+  .p-head { padding: 18px 20px 12px; border-bottom: 1px solid var(--line); }
+  .p-kicker { color: var(--muted); font-size: 12px; display: flex; justify-content: space-between; }
+  .p-close { border: 0; background: none; font-size: 20px; line-height: 1; cursor: pointer; color: var(--muted); padding: 0 2px; }
+  .p-title { font-size: 17px; font-weight: 650; margin: 4px 0 8px; max-width: 75ch; }
+  /* Cap each text column at about 75 characters of its own font size, so a
+     wide panel does not produce lines too long to read comfortably. */
+  .p-facts { font-size: 12.5px; display: grid; gap: 5px; max-width: 75ch; }
+  .p-facts .k { color: var(--muted); }
+  .chip { display: inline-block; font-size: 11.5px; padding: 1px 7px; margin: 0 4px 3px 0; border-radius: 10px;
+    border: 1px solid var(--line); cursor: pointer; background: #fff; }
+  .chip:hover { border-color: var(--ink); }
+  /* Bottom padding lets the last line scroll well clear of the level bar
+     below (about 48px tall), with room to spare, instead of ending flush
+     against it. */
+  .p-scroll { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 96px; }
+  /* Tabs stay pinned at the top of the scroll area once the header scrolls
+     away. They sit inside .p-explain, so they stop being pinned once the
+     reader scrolls past the explanation into the decisions below it. */
+  .p-explain { border-bottom: 1px solid var(--line); }
+  .p-more { padding: 16px 20px 0; }
+  .p-more:empty { display: none; }
+  .decisions { margin: 6px 0 4px; }
+  .dec-head { font-weight: 650; font-size: 13px; margin-bottom: 6px; }
+  .decisions ol { margin: 0; padding-left: 20px; display: grid; gap: 10px; }
+  .dec { line-height: 1.5; }
+  .dec > div + div { margin-top: 3px; }
+  .dec-what { font-weight: 600; }
+  .dec.open::marker { color: var(--next); }
+  .open-tag { font-size: 10px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em;
+    background: var(--next-bg); color: var(--next); border: 1px solid var(--next); border-radius: 10px;
+    padding: 0 6px; margin-right: 6px; }
+  .tabs { display: flex; gap: 4px; padding: 10px 20px 0; border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; background: var(--card); z-index: 1; }
+  .tab { border: 0; background: none; padding: 7px 10px 8px; cursor: pointer; font: inherit; font-size: 13px;
+    color: var(--muted); border-bottom: 2.5px solid transparent; margin-bottom: -1px; }
+  .tab.on { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+  .tab small { display: block; font-size: 10.5px; font-weight: 400; color: var(--muted); }
+  .p-body { padding: 16px 20px 24px; font-size: 14.5px; line-height: 1.6; max-width: calc(75ch + 40px); }
+  .p-body.l1 { font-size: 17px; line-height: 1.55; }
+  .p-nav { padding: 10px 20px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 12px; }
+  .p-nav button { font: inherit; font-size: 12.5px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  .p-nav button:disabled { opacity: .4; cursor: default; }
+  kbd { font: 11px ui-monospace, Menlo, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: #fafaf8; }
+</style>
+</head>
+<body>
+<header>
+  <div class="title-row">
+    <div>
+      <h1>AI Capex Payoff</h1>
+      <p class="subtitle">Laptop trial run of the execution plan</p>
+    </div>
+    <span class="meta" id="meta">Loading status.js</span>
+  </div>
+  <div class="summary">
+    <div>
+      <div class="progress-big" id="progress"></div>
+      <div class="bar" id="bar"></div>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div class="now"><b>Happening now</b><span id="now"></span></div>
+  </div>
+  <div class="focus-key" id="focus-key"></div>
+  <div class="errors" id="errors"></div>
+</header>
+
+<main><div id="canvas"><svg id="edges"></svg></div></main>
+
+<aside id="panel" aria-live="polite">
+  <div class="resizer" id="resizer" tabindex="0" role="separator" aria-orientation="vertical"
+       aria-label="Resize panel. Left and right arrow keys change the width." title="Drag to resize"></div>
+  <!-- One scroll area for everything except the bottom level bar, so the
+       header, facts, tabs and text use the full panel height together. -->
+  <div class="p-scroll" id="p-scroll">
+  <div class="p-head">
+    <div class="p-kicker"><span id="p-kicker"></span><button class="p-close" id="p-close" title="Close (Esc)">&times;</button></div>
+    <div class="p-title" id="p-title"></div>
+    <div class="p-facts" id="p-facts"></div>
+  </div>
+  <!-- The explanation comes first, right after status and result, because
+       it is what a reader opens the panel for. Decisions and links follow. -->
+  <div class="p-explain">
+    <div class="tabs" id="tabs"></div>
+    <div class="p-body" id="p-body"></div>
+  </div>
+  <div class="p-facts p-more" id="p-more"></div>
+  </div>
+  <div class="p-nav">
+    <button id="lvl-up">&uarr; Simpler</button>
+    <span><kbd>&uarr;</kbd><kbd>&darr;</kbd> level &nbsp; <kbd>&larr;</kbd><kbd>&rarr;</kbd> step</span>
+    <button id="lvl-down">More detail &darr;</button>
+  </div>
+</aside>
+
+<script>
+"use strict";
+
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+
+const RELOAD_MS = 15000;          // how often status.js is re-read
+const COL_W = 214, COL_GAP = 64;  // column width and the gap the arrows run through
+const NODE_H = 78, ROW_GAP = 14;  // fixed node height keeps rows aligned across columns
+const HEAD_H = 52;                // space for the phase name above each column
+
+// Order matters: it is the order of the legend and of the progress bar.
+const STATUSES = {
+  "done":             { label: "Done",            colour: "var(--done)" },
+  "running":          { label: "Running",         colour: "var(--running)" },
+  "next":             { label: "Next",            colour: "var(--next)" },
+  "needs-user":       { label: "Needs you",       colour: "var(--needs-user)" },
+  "pending":          { label: "Pending",         colour: "#c9c8c2" },
+  "skipped-in-trial": { label: "Skipped in trial", colour: "#a8a8a2" },
+  "cloud-only":       { label: "Cloud only",      colour: "var(--cloud)" },
+};
+// Steps with these statuses are not part of the trial, so they are left out
+// of "x of y trial steps done".
+const NOT_IN_TRIAL = new Set(["skipped-in-trial", "cloud-only"]);
+const NEEDS_REASON = NOT_IN_TRIAL;
+
+// The kind of work each step does, so a reader can tell at a glance whether
+// a step fetches data, reshapes it, labels it or analyses it. One fixed list,
+// so every step uses the same words; status.js gives each step one key.
+const ACTIVITIES = {
+  "setup":   { label: "Setting up",  meaning: "Prepares accounts, tools or folders. No data is read or changed." },
+  "pull":    { label: "Pulling data", meaning: "Fetches data from outside, i.e. from WRDS or a public website, onto our own machine." },
+  "process": { label: "Processing",  meaning: "Cleans, cuts or joins data we already have, so a later step can use it." },
+  "label-human": { label: "Hand labelling", meaning: "A person reads snippets and gives each one an AI stage by hand, following the labelling guide. These labels are the answer key the computer is scored against." },
+  "label-llm":   { label: "LLM labelling",  meaning: "An LLM (large language model) reads snippets and gives each one an AI stage. No person is involved while it runs." },
+  "label-rule":  { label: "Rule labelling", meaning: "A simple script gives each snippet an AI stage by looking for fixed keywords. No person and no LLM. It is the bar the LLM has to beat." },
+  "check":   { label: "Checking",    meaning: "Measures how accurate or how fast an earlier step is." },
+  "analyse": { label: "Analysing",   meaning: "Runs the statistics that answer one of the research questions." },
+  "write":   { label: "Writing up",  meaning: "Turns results into the paper, charts, code release or demo." },
+};
+
+const LEVELS = [
+  { key: "eli5",      name: "ELI5",      hint: "everyday comparison" },
+  { key: "plain",     name: "Plain",     hint: "what, in, out, why" },
+  { key: "technical", name: "Technical", hint: "tools, paths, settings" },
+];
+
+// ---------------------------------------------------------------------------
+// State that survives a reload, so a redraw does not lose the reader's place
+// ---------------------------------------------------------------------------
+
+let data = null;                  // the last TRIAL_STATUS that loaded and passed checks
+let selected = null;              // { kind: "step", n } or { kind: "phase", id }
+let level = 0;                    // index into LEVELS
+let lastGoodLoad = null;          // Date of the last successful reload
+let lastError = "";
+
+const $ = (id) => document.getElementById(id);
+
+// Escape text from status.js before putting it in the page, then turn
+// `backticks` into <code>. Escaping first means a stray "<" can never
+// become HTML.
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function rich(s) { return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>"); }
+
+function fmtDate(s) {
+  if (!s) return "";
+  const d = new Date(s.length === 10 ? s + "T00:00" : s);
+  if (isNaN(d)) return s;   // show the raw text rather than hide a malformed date
+  const opts = { day: "numeric", month: "short" };
+  if (s.length > 10) Object.assign(opts, { hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleString("en-GB", opts);
+}
+
+// ---------------------------------------------------------------------------
+// Loading: add a new <script> tag each time, with ?t= so the browser cannot
+// serve a cached copy. The old tag is removed once the new one has run.
+// ---------------------------------------------------------------------------
+
+function reload() {
+  const tag = document.createElement("script");
+  tag.src = "status.js?t=" + Date.now();
+  // Clear the global first: if the new file has a syntax error, the global
+  // stays undefined and we report that, instead of silently redrawing the
+  // previous data as if it were new.
+  window.TRIAL_STATUS = undefined;
+  tag.onload = () => {
+    tag.remove();
+    const fresh = window.TRIAL_STATUS;
+    if (!fresh || !Array.isArray(fresh.steps) || !Array.isArray(fresh.phases)) {
+      lastError = "status.js loaded but did not set window.TRIAL_STATUS with phases and steps (check it for a syntax error).";
+    } else {
+      data = fresh; lastGoodLoad = new Date(); lastError = "";
+    }
+    render();
+  };
+  tag.onerror = () => {
+    tag.remove();
+    lastError = "Could not load status.js. It must sit next to index.html.";
+    render();
+  };
+  document.head.appendChild(tag);
+}
+
+// ---------------------------------------------------------------------------
+// Checks: problems in status.js are shown on the page, never patched over.
+// ---------------------------------------------------------------------------
+
+function validate(d) {
+  const problems = [];
+  const phaseIds = new Set(d.phases.map((p) => p.id));
+  const nums = new Set(d.steps.map((s) => s.n));
+  for (const s of d.steps) {
+    if (!STATUSES[s.status]) problems.push(`Step ${s.n}: unknown status "${s.status}".`);
+    if (NEEDS_REASON.has(s.status) && !String(s.reason || "").trim())
+      problems.push(`Step ${s.n}: status "${s.status}" needs a reason.`);
+    if (!ACTIVITIES[s.activity]) problems.push(`Step ${s.n}: unknown activity "${s.activity}".`);
+    // A running step must say what it is doing right now, or "Running" alone
+    // leaves the reader guessing.
+    if (s.status === "running" && !String(s.doing || "").trim())
+      problems.push(`Step ${s.n}: status "running" needs a "doing" sentence.`);
+    if (!phaseIds.has(s.phase)) problems.push(`Step ${s.n}: unknown phase "${s.phase}".`);
+    for (const dep of s.depends_on || [])
+      if (!nums.has(dep)) problems.push(`Step ${s.n}: depends on Step ${dep}, which does not exist.`);
+  }
+  return problems;
+}
+
+// ---------------------------------------------------------------------------
+// Layout: one column per phase in plan order, steps stacked by number.
+// ---------------------------------------------------------------------------
+
+function layout(d) {
+  const pos = new Map();   // step number -> { x, y, col, row }
+  d.phases.forEach((p, col) => {
+    d.steps.filter((s) => s.phase === p.id).sort((a, b) => a.n - b.n).forEach((s, row) => {
+      pos.set(s.n, { x: col * (COL_W + COL_GAP), y: HEAD_H + row * (NODE_H + ROW_GAP), col, row });
+    });
+  });
+  return pos;
+}
+
+// Arrow path from prerequisite a to dependent step b. The arrowhead is
+// drawn separately (arrowHead below) at the end of the path.
+// Every edge flows out of a node's right side or bottom, never its left, so
+// the eye can follow it in reading order:
+// - Different columns: an S-curve from a's right edge into b's left edge.
+// - Same column, next row: a short straight drop from a's bottom to b's top.
+// - Same column, further down: leave a's right edge low, bow out into the
+//   gap between columns, and come back into b's right edge high, pointing
+//   left. Using different heights for leaving and entering keeps a loop that
+//   ends at a node apart from one that starts there.
+// Returns the path and the direction of travel at its end, for the arrowhead.
+function edgePath(a, b) {
+  const TIP = 2;   // leave a hair of space between the arrow tip and the node border
+  if (a.col !== b.col) {
+    const x1 = a.x + COL_W, y1 = a.y + NODE_H / 2, x2 = b.x - TIP, y2 = b.y + NODE_H / 2;
+    const dx = Math.max(30, (x2 - x1) * 0.45);
+    return { d: `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`, end: [x2, y2], dir: "right" };
+  }
+  if (b.row === a.row + 1) {
+    const x = a.x + COL_W / 2, y2 = b.y - TIP;
+    return { d: `M${x},${a.y + NODE_H} L${x},${y2}`, end: [x, y2], dir: "down" };
+  }
+  const x = a.x + COL_W, y1 = a.y + NODE_H * 0.72, y2 = b.y + NODE_H * 0.28, x2 = x + TIP;
+  const bulge = Math.min(COL_GAP - 14, 18 + 6 * (b.row - a.row));
+  return { d: `M${x},${y1} C${x + bulge},${y1} ${x + bulge},${y2} ${x2},${y2}`, end: [x2, y2], dir: "left" };
+}
+
+// Filled triangle whose tip sits exactly on the end of an edge. Drawn as its
+// own shape instead of an SVG <marker>, so its colour and size follow the
+// edge's class with plain CSS and stay the same at any stroke width.
+function arrowHead([x, y], dir, cls) {
+  const L = 9, W = 4.5;   // length along the edge and half-width across it
+  const pts = { right: [[x, y], [x - L, y - W], [x - L, y + W]],
+                left:  [[x, y], [x + L, y - W], [x + L, y + W]],
+                down:  [[x, y], [x - W, y - L], [x + W, y - L]] }[dir];
+  return `<polygon class="${cls}" points="${pts.map((p) => p.join(",")).join(" ")}"/>`;
+}
+
+// What the selected step n is connected to, split by direction and distance.
+// up1:   steps n waits on directly (its depends_on list).
+// down1: steps that list n in their own depends_on.
+// up, down: the whole chain in each direction, including the direct ones.
+// The diagram shows direct neighbours strongly, because they answer the two
+// questions a reader has ("what does this need first?" and "what does this
+// unlock?"). The rest of the chain is shown faintly, so the reach of a step
+// is visible without competing with its direct links.
+function related(d, n) {
+  const byN = new Map(d.steps.map((s) => [s.n, s]));
+  const up = new Set(), down = new Set();
+  const walkUp = (k) => (byN.get(k)?.depends_on || []).forEach((p) => { if (!up.has(p)) { up.add(p); walkUp(p); } });
+  const walkDown = (k) => d.steps.forEach((s) => { if ((s.depends_on || []).includes(k) && !down.has(s.n)) { down.add(s.n); walkDown(s.n); } });
+  walkUp(n); walkDown(n);
+  const up1 = new Set(byN.get(n)?.depends_on || []);
+  const down1 = new Set(d.steps.filter((s) => (s.depends_on || []).includes(n)).map((s) => s.n));
+  return { up, down, up1, down1 };
+}
+
+// Which way a step relates to the focused one: "up1", "up2", "down1",
+// "down2" or "" (unrelated). A step can't be both up and down, because the
+// plan has no cycles.
+function relClass(rel, n) {
+  if (!rel) return "";
+  if (rel.up1.has(n)) return "up1";
+  if (rel.down1.has(n)) return "down1";
+  if (rel.up.has(n)) return "up2";
+  if (rel.down.has(n)) return "down2";
+  return "";
+}
+
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
+
+function render() {
+  renderMeta();
+  if (!data) return;
+  const problems = validate(data);
+  $("errors").innerHTML = problems.map(esc).join("<br>");
+  renderSummary();
+  renderDiagram();
+  renderPanel();
+}
+
+function renderMeta() {
+  const m = $("meta");
+  const checked = new Date().toLocaleTimeString("en-GB");
+  if (lastError) {
+    m.className = "meta stale";
+    m.textContent = lastError + (data ? ` Showing the version from ${lastGoodLoad.toLocaleTimeString("en-GB")}.` : "");
+  } else if (data) {
+    m.className = "meta";
+    m.textContent = `Updated ${fmtDate(data.updated)} · checked ${checked}`;
+    m.title = "The page re-reads status.js every 15 seconds.";
+  }
+}
+
+function renderSummary() {
+  const counts = {};
+  for (const k of Object.keys(STATUSES)) counts[k] = 0;
+  for (const s of data.steps) if (counts[s.status] !== undefined) counts[s.status]++;
+  const inTrial = data.steps.filter((s) => !NOT_IN_TRIAL.has(s.status)).length;
+  $("progress").innerHTML = `${counts.done}<small>of ${inTrial} trial steps done</small>`;
+  // Progress bar shows only steps in the trial, coloured by status.
+  $("bar").innerHTML = Object.entries(STATUSES)
+    .filter(([k]) => !NOT_IN_TRIAL.has(k) && counts[k])
+    .map(([k, v]) => `<span title="${v.label}: ${counts[k]}" style="width:${(100 * counts[k]) / inTrial}%;background:${v.colour}"></span>`)
+    .join("");
+  $("now").innerHTML = rich(data.now);
+  $("legend").innerHTML = Object.entries(STATUSES).map(([k, v]) =>
+    `<span><i style="background:${v.colour}"></i>${v.label} <b>${counts[k]}</b></span>`).join("");
+}
+
+function renderDiagram() {
+  const canvas = $("canvas");
+  const pos = layout(data);
+  const byN = new Map(data.steps.map((s) => [s.n, s]));
+  const rows = Math.max(...data.phases.map((p) => data.steps.filter((s) => s.phase === p.id).length));
+  const W = data.phases.length * (COL_W + COL_GAP) - COL_GAP;
+  const H = HEAD_H + rows * (NODE_H + ROW_GAP);
+  canvas.style.width = W + "px"; canvas.style.height = H + "px";
+
+  // Redraw from scratch: at 39 elements this is instant, and it means the
+  // page always matches status.js exactly, with no leftover nodes.
+  canvas.querySelectorAll(".node, .phase-head, .rel-tag").forEach((el) => el.remove());
+
+  const focusN = selected?.kind === "step" ? selected.n : null;
+  const rel = focusN != null ? related(data, focusN) : null;
+  canvas.classList.toggle("canvas-focus", focusN != null);
+
+  // Phase headers.
+  data.phases.forEach((p, col) => {
+    const steps = data.steps.filter((s) => s.phase === p.id);
+    const trial = steps.filter((s) => !NOT_IN_TRIAL.has(s.status));
+    const done = trial.filter((s) => s.status === "done").length;
+    const el = document.createElement("div");
+    el.className = "phase-head" + (selected?.kind === "phase" && selected.id === p.id ? " sel" : "");
+    el.style.left = col * (COL_W + COL_GAP) + "px"; el.style.top = "0px";
+    el.innerHTML = `<div class="pn">${col + 1}. ${esc(p.name)}</div>
+      <div class="pc">${trial.length ? `${done} of ${trial.length} trial steps done` : "Not in the trial"}</div>`;
+    el.onclick = () => select({ kind: "phase", id: p.id });
+    canvas.appendChild(el);
+  });
+
+  // Step nodes.
+  for (const s of data.steps) {
+    const p = pos.get(s.n); if (!p) continue;
+    const el = document.createElement("div");
+    const st = STATUSES[s.status];
+    const rc = relClass(rel, s.n);
+    el.className = `node s-${s.status}` + (focusN === s.n ? " sel" : "") + (rc ? " " + rc : "");
+    el.style.left = p.x + "px"; el.style.top = p.y + "px"; el.style.height = NODE_H + "px";
+    el.tabIndex = 0;
+    el.setAttribute("role", "button");
+    el.setAttribute("aria-label", `Step ${s.n}, ${s.title}, ${st ? st.label : s.status}`);
+    let sub = "";
+    if (s.status === "running" && s.doing) sub = "<b>Now:</b> " + rich(s.doing);
+    else if (s.result) sub = rich(s.result) + (s.finished ? ` (${fmtDate(s.finished)})` : "");
+    else if (s.reason) sub = (NOT_IN_TRIAL.has(s.status) ? "Skipped: " : "Trial differs: ") + rich(s.reason);
+    const missing = NEEDS_REASON.has(s.status) && !String(s.reason || "").trim();
+    // Direct neighbours get a tag in words, so the meaning does not rest on
+    // colour alone.
+    if (rc === "up1" || rc === "down1") {
+      const tag = document.createElement("div");
+      tag.className = "rel-tag " + (rc === "up1" ? "up" : "down");
+      tag.textContent = rc === "up1" ? `Needed first by Step ${focusN}` : `Unlocked by Step ${focusN}`;
+      tag.style.left = p.x + 10 + "px"; tag.style.top = p.y - 8 + "px";
+      canvas.appendChild(tag);
+    }
+    el.innerHTML = `<div class="top"><span class="num">Step ${s.n}${ACTIVITIES[s.activity] ? ` <span class="act">· ${ACTIVITIES[s.activity].label}</span>` : ""}</span>
+        <span class="badge b-${st ? s.status : "unknown"}">${st ? st.label : esc(s.status)}</span></div>
+      <div class="ttl">${esc(s.title)}</div>
+      ${missing ? `<div class="warn">Reason missing in status.js</div>` : `<div class="res">${sub}</div>`}`;
+    el.onclick = () => select({ kind: "step", n: s.n });
+    el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select({ kind: "step", n: s.n }); } };
+    canvas.appendChild(el);
+  }
+
+  // Arrows, drawn in the SVG under the nodes.
+  const svg = $("edges");
+  svg.setAttribute("width", W); svg.setAttribute("height", H);
+  svg.classList.toggle("focus", focusN != null);
+  // Each edge is classed by how it relates to the selected step:
+  // up1/down1 touch the selected step directly; up2/down2 are further along
+  // its chain. Drawn in order of importance (others first, direct links
+  // last) so the direct links sit on top where edges cross.
+  const layers = { "": "", up2: "", down2: "", up1: "", down1: "" };
+  for (const s of data.steps) {
+    for (const dep of s.depends_on || []) {
+      const a = pos.get(dep), b = pos.get(s.n); if (!a || !b) continue;
+      let cls = "";
+      if (rel) {
+        if (s.n === focusN) cls = "up1";
+        else if (dep === focusN) cls = "down1";
+        else if (rel.up.has(s.n) && rel.up.has(dep)) cls = "up2";
+        else if (rel.down.has(s.n) && rel.down.has(dep)) cls = "down2";
+      }
+      const skipped = NOT_IN_TRIAL.has(byN.get(dep)?.status) || NOT_IN_TRIAL.has(s.status);
+      const { d, end, dir } = edgePath(a, b);
+      const tip = `Step ${dep} → Step ${s.n}: Step ${s.n} needs Step ${dep} done first`;
+      layers[cls] += `<g><path d="${d}" class="e ${cls} ${skipped ? "to-skipped" : ""}"/>
+        ${arrowHead(end, dir, `e e-tip ${cls}`)}
+        <path d="${d}" class="hit ${cls ? "on" : ""}"><title>${tip}</title></path></g>`;
+    }
+  }
+  svg.innerHTML = Object.values(layers).join("");
+  renderFocusKey(focusN, rel);
+}
+
+// One line under the status legend that says what the colours mean for the
+// selected step, with the counts, so the reader does not have to guess.
+function renderFocusKey(n, rel) {
+  const box = $("focus-key");
+  box.classList.toggle("on", n != null);
+  if (n == null) { box.innerHTML = ""; return; }
+  const line = (c, op = 1) => `<svg width="30" height="10"><path d="M0,5 L21,5" stroke="${c}" stroke-width="2.4" opacity="${op}"/><polygon points="30,5 21,0.5 21,9.5" fill="${c}" opacity="${op}"/></svg>`;
+  const more = (all, direct) => all.size - direct.size;
+  // Name the steps, so a neighbour hidden behind the panel or off the right
+  // edge of the diagram is still identified.
+  const list = (set) => "Step" + (set.size === 1 ? " " : "s ") + [...set].sort((a, b) => a - b).join(", ");
+  box.innerHTML = `<b>Step ${n} selected.</b>
+    <span class="fk">${line("var(--up)")}Needed first: ${rel.up1.size ? list(rel.up1) : "none, it can start straight away"}</span>
+    <span class="fk">${line("var(--down)")}Unlocked next: ${rel.down1.size ? list(rel.down1) : "none, nothing waits on it"}</span>
+    <span class="fk">${line("var(--up)", .45)}${line("var(--down)", .45)}Faded: ${more(rel.up, rel.up1)} earlier and ${more(rel.down, rel.down1)} later steps further along the chain. Arrows point from a step to the step that needs it.</span>`;
+}
+
+function renderPanel() {
+  if (!selected) { document.body.classList.remove("panel-open"); return; }
+  document.body.classList.add("panel-open");
+  const byN = new Map(data.steps.map((s) => [s.n, s]));
+  // facts: short lines above the explanation (status, reason, result).
+  // more: longer material below it (decisions, waits on, leads to).
+  let item, kicker, title, facts = "", more = "";
+
+  if (selected.kind === "phase") {
+    item = data.phases.find((p) => p.id === selected.id);
+    if (!item) { selected = null; return renderPanel(); }
+    const idx = data.phases.indexOf(item);
+    const steps = data.steps.filter((s) => s.phase === item.id).sort((a, b) => a.n - b.n);
+    kicker = `Phase ${idx + 1} of ${data.phases.length}`;
+    title = item.name;
+    more = `<div><span class="k">Steps </span>${steps.map(chip).join("")}</div>`;
+  } else {
+    item = byN.get(selected.n);
+    if (!item) { selected = null; return renderPanel(); }
+    const phase = data.phases.find((p) => p.id === item.phase);
+    const st = STATUSES[item.status];
+    const leadsTo = data.steps.filter((s) => (s.depends_on || []).includes(item.n));
+    kicker = `${phase ? phase.name : item.phase} · Step ${item.n} of ${data.steps.length}`;
+    title = esc(item.title);
+    facts = `<div><span class="badge b-${st ? item.status : "unknown"}">${st ? st.label : esc(item.status)}</span></div>`;
+    const act = ACTIVITIES[item.activity];
+    if (act) facts += `<div><span class="k">Kind of work: </span><b>${act.label}.</b> ${act.meaning}</div>`;
+    if (item.status === "running" && item.doing) facts += `<div><span class="k">Doing right now: </span>${rich(item.doing)}</div>`;
+    if (item.reason) facts += `<div><span class="k">${item.status === "cloud-only" ? "Why it only runs in the cloud: " : NOT_IN_TRIAL.has(item.status) ? "Why it is skipped in the trial: " : "How the trial differs from the full cloud run: "}</span>${rich(item.reason)}</div>`;
+    if (item.result) facts += `<div><span class="k">Result: </span>${rich(item.result)}${item.finished ? ` <span class="k">(finished ${fmtDate(item.finished)})</span>` : ""}</div>`;
+    more += renderDecisions(item.decisions);
+    more += `<div><span class="k">Waits on </span>${(item.depends_on || []).length ? item.depends_on.map((n) => chip(byN.get(n) || { n })).join("") : "nothing"}</div>`;
+    more += `<div><span class="k">Leads to </span>${leadsTo.length ? leadsTo.map(chip).join("") : "nothing"}</div>`;
+    if (phase) more += `<div><span class="chip" data-phase="${esc(phase.id)}">About the ${esc(phase.name)} phase</span></div>`;
+  }
+
+  $("p-kicker").textContent = kicker;
+  $("p-title").innerHTML = title;
+  $("p-facts").innerHTML = facts;
+  $("p-more").innerHTML = more;
+  for (const box of [$("p-facts"), $("p-more")]) {
+    box.querySelectorAll("[data-n]").forEach((c) => (c.onclick = () => select({ kind: "step", n: +c.dataset.n })));
+    box.querySelectorAll("[data-phase]").forEach((c) => (c.onclick = () => select({ kind: "phase", id: c.dataset.phase })));
+  }
+
+  $("tabs").innerHTML = LEVELS.map((l, i) =>
+    `<button class="tab ${i === level ? "on" : ""}" data-i="${i}">${i + 1}. ${l.name}<small>${l.hint}</small></button>`).join("");
+  $("tabs").querySelectorAll(".tab").forEach((t) => (t.onclick = () => setLevel(+t.dataset.i)));
+
+  const text = item[LEVELS[level].key];
+  $("p-body").className = "p-body l" + (level + 1);
+  $("p-body").innerHTML = text ? rich(text) : `<span class="k" style="color:var(--needs-user)">No ${LEVELS[level].name} text in status.js yet.</span>`;
+  $("lvl-up").disabled = level === 0;
+  $("lvl-down").disabled = level === LEVELS.length - 1;
+}
+
+// "Decisions made": each choice with why it was made and what it costs.
+// Open items (open: true) are issues still to be decided, tagged so they
+// can't be mistaken for settled choices.
+function renderDecisions(list) {
+  if (!Array.isArray(list) || !list.length) return "";
+  const items = list.map((d) => `<li class="dec${d.open ? " open" : ""}">
+      <div class="dec-what">${d.open ? `<span class="open-tag">Open</span>` : ""}${rich(d.what)}</div>
+      ${d.why ? `<div><span class="k">Why: </span>${rich(d.why)}</div>` : ""}
+      ${d.tradeoff ? `<div><span class="k">${d.open ? "Still to decide: " : "Cost or alternative: "}</span>${rich(d.tradeoff)}</div>` : ""}
+    </li>`).join("");
+  return `<div class="decisions"><div class="dec-head">Decisions made (${list.length})</div><ol>${items}</ol></div>`;
+}
+
+function chip(s) {
+  const st = STATUSES[s.status];
+  return `<span class="chip" data-n="${s.n}" title="${st ? st.label : ""}" style="border-left:3px solid ${st ? st.colour : "var(--line)"}">${s.n}${s.title ? ". " + esc(s.title) : ""}</span>`;
+}
+
+// ---------------------------------------------------------------------------
+// Interaction
+// ---------------------------------------------------------------------------
+
+// A new selection starts at the top of the panel. The 15-second reload calls
+// render() directly, not select(), so it never moves the reader's scroll.
+function select(sel) { selected = sel; render(); $("p-scroll").scrollTop = 0; }
+// Changing level keeps the reader at the start of the new text: if they had
+// scrolled past the tabs, jump back so the tabs sit at the top.
+function setLevel(i) {
+  level = Math.max(0, Math.min(LEVELS.length - 1, i));
+  renderPanel();
+  const sc = $("p-scroll");
+  const tabsTop = document.querySelector(".p-explain").getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop;
+  if (sc.scrollTop > tabsTop) sc.scrollTop = tabsTop;
+}
+function stepBy(delta) {
+  if (!data) return;
+  const ns = data.steps.map((s) => s.n).sort((a, b) => a - b);
+  if (selected?.kind !== "step") { select({ kind: "step", n: ns[delta > 0 ? 0 : ns.length - 1] }); return; }
+  const i = ns.indexOf(selected.n) + delta;
+  if (i >= 0 && i < ns.length) select({ kind: "step", n: ns[i] });
+}
+
+$("p-close").onclick = () => select(null);
+$("lvl-up").onclick = () => setLevel(level - 1);
+$("lvl-down").onclick = () => setLevel(level + 1);
+document.addEventListener("keydown", (e) => {
+  if (!selected) return;
+  // Up and down move between explanation levels, so they must not also scroll.
+  if (e.key === "ArrowUp") { e.preventDefault(); setLevel(level - 1); }
+  else if (e.key === "ArrowDown") { e.preventDefault(); setLevel(level + 1); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); stepBy(-1); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); stepBy(1); }
+  else if (e.key === "Escape") select(null);
+});
+
+// ---------------------------------------------------------------------------
+// Resizable panel. The width lives in the CSS variable --panel-w, which both
+// the panel and the margins that make room for it read. It is saved in
+// localStorage so it survives page refreshes; the 15-second reload only
+// re-reads status.js, so it never touches the width.
+// ---------------------------------------------------------------------------
+
+const PANEL_MIN = 360, PANEL_MAX_SHARE = 0.85, PANEL_KEY_STEP = 40;
+const PANEL_STORE_KEY = "trialDashboard.panelWidth";
+
+function clampPanel(w) {
+  const max = Math.max(PANEL_MIN, Math.floor(window.innerWidth * PANEL_MAX_SHARE));
+  return Math.min(max, Math.max(PANEL_MIN, Math.round(w)));
+}
+// The width the reader chose. Kept apart from the shown width so that
+// shrinking the window and growing it again returns to the chosen width.
+let chosenPanelWidth = null;
+function currentPanelWidth() { return $("panel").getBoundingClientRect().width; }
+function setPanelWidth(w, save) {
+  const px = clampPanel(w);
+  if (save !== null) chosenPanelWidth = px;
+  document.documentElement.style.setProperty("--panel-w", px + "px");
+  $("resizer").setAttribute("aria-valuenow", px);
+  // Storage can fail (private mode, disabled storage, file:// rules). Then
+  // the width simply is not remembered; the panel keeps working.
+  if (save) { try { localStorage.setItem(PANEL_STORE_KEY, String(px)); } catch (_) {} }
+}
+(function restorePanelWidth() {
+  let saved = null;
+  try { saved = parseInt(localStorage.getItem(PANEL_STORE_KEY), 10); } catch (_) {}
+  if (Number.isFinite(saved)) setPanelWidth(saved, false);  // otherwise keep the CSS default
+  else chosenPanelWidth = currentPanelWidth();
+})();
+
+(function wireResizer() {
+  const handle = $("resizer");
+  handle.setAttribute("aria-valuemin", PANEL_MIN);
+  // Pointer capture keeps the drag going even when the pointer leaves the
+  // thin handle, which it does on any quick movement.
+  handle.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    handle.setPointerCapture(e.pointerId);
+    document.body.classList.add("resizing");
+  });
+  handle.addEventListener("pointermove", (e) => {
+    if (!handle.hasPointerCapture(e.pointerId)) return;
+    setPanelWidth(window.innerWidth - e.clientX, false);   // panel is pinned to the right edge
+  });
+  const end = (e) => {
+    if (!handle.hasPointerCapture(e.pointerId)) return;
+    handle.releasePointerCapture(e.pointerId);
+    document.body.classList.remove("resizing");
+    setPanelWidth(currentPanelWidth(), true);              // save once, at the end of the drag
+  };
+  handle.addEventListener("pointerup", end);
+  handle.addEventListener("pointercancel", end);
+  // Left widens and right narrows, matching the direction the edge moves.
+  // stopPropagation keeps the page-level handler from also moving to the
+  // previous or next step.
+  handle.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault(); e.stopPropagation();
+    setPanelWidth(currentPanelWidth() + (e.key === "ArrowLeft" ? PANEL_KEY_STEP : -PANEL_KEY_STEP), true);
+  });
+  // Keep the panel inside the new limits when the window is resized,
+  // without overwriting the saved width.
+  window.addEventListener("resize", () => {
+    handle.setAttribute("aria-valuemax", Math.floor(window.innerWidth * PANEL_MAX_SHARE));
+    setPanelWidth(chosenPanelWidth ?? currentPanelWidth(), null);   // null: clamp only, keep the choice
+  });
+  handle.setAttribute("aria-valuemax", Math.floor(window.innerWidth * PANEL_MAX_SHARE));
+  handle.setAttribute("aria-valuenow", Math.round(currentPanelWidth()));
+})();
+
+reload();
+setInterval(reload, RELOAD_MS);
+</script>
+</body>
+</html>

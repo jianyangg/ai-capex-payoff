@@ -25,3 +25,6 @@ __pycache__/
 # Airflow runs from its own environment and keeps its database and logs here (Step 27).
 airflow_venv/
 airflow_home/
+
+# Result tables are group totals of at least 5 firms (checked by each analysis script), so they are public.
+!results/*.csv
