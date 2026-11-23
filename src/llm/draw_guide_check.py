@@ -10,9 +10,8 @@ no model can agree with us, so this check comes before any LLM labelling.
 Which units: only SEC units, because filings are public and the file goes in
 the repo, while call text is WRDS data and may not. Two units per calendar
 year 2022 to 2026, so the check covers both early talk about AI and the later
-years when real use shows up. Only units that contain an AI term are drawn:
-a unit made only of a neighbouring paragraph has nothing to judge, and would
-make agreement look better than it is.
+years when real use shows up. Every unit already contains an AI term, since
+build_units.py drops pieces that don't.
 
 It writes labeling/guide_check_10.csv with blank stage, use_type and evidence
 columns. Each labeller saves a copy named guide_check_10_<initials>.csv.
@@ -25,7 +24,6 @@ import pandas as pd
 from src.common.config import load_config
 from src.common.paths import data_path, read_parquet
 from src.llm.build_units import SOURCE_SEC, year_of
-from src.spark.extract_ai_passages import AI_ANYCASE, AI_CASED
 
 CHECK_YEARS = range(2022, 2027)
 UNITS_PER_YEAR = 2
@@ -37,14 +35,9 @@ FILING_COLUMNS = ["accession", "company_name", "form", "filed_date"]
 LABEL_COLUMNS = ["stage", "use_type", "evidence"]
 
 
-def mentions_ai(text: str) -> bool:
-    """True if the text has an AI term, using the same patterns as the Spark extract."""
-    return bool(AI_CASED.search(text) or AI_ANYCASE.search(text))
-
-
 def draw_check_units(units: pd.DataFrame, seed: int) -> pd.DataFrame:
-    """Pick UNITS_PER_YEAR random AI-mentioning SEC units from each year in CHECK_YEARS."""
-    sec = units[(units.source == SOURCE_SEC) & units.text.map(mentions_ai)]
+    """Pick UNITS_PER_YEAR random SEC units from each year in CHECK_YEARS."""
+    sec = units[units.source == SOURCE_SEC]
     sec = sec.assign(year=year_of(sec.quarter).astype(int))  # "2024Q3" gives 2024
     in_years = sec[sec.year.isin(CHECK_YEARS)]
     drawn = in_years.groupby("year").sample(n=UNITS_PER_YEAR, random_state=seed)

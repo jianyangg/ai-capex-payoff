@@ -17,7 +17,7 @@ Each unit gets a stage, a use type and the evidence sentence. A firm-quarter's f
 
 | Stage | Definition | Example wording |
 |---|---|---|
-| `none` | The unit has no text about artificial intelligence at all. This happens when "AI" means something else, or when a unit is a neighbouring paragraph split off from the AI sentence. | A paragraph only about cybersecurity incidents. |
+| `none` | The unit has no text about artificial intelligence at all. This happens when the AI term in it means something else, e.g. a name or an abbreviation for something other than artificial intelligence. | A paragraph only about cybersecurity incidents. |
 | `talks` | The firm mentions AI as a trend, a risk, a plan or an intention, or talks about other companies' AI. Nothing concrete the firm itself is doing now. Risk-factor boilerplate goes here. | "AI may disrupt our industry." "We intend to explore AI." |
 | `testing` | The firm itself runs a pilot, trial, proof of concept, prototype or limited rollout, or has an AI product in development that is not yet generally available. | "We are piloting an AI assistant with select customers." |
 | `using` | The firm itself has AI in production: used in its own operations, or sold in a product that customers can buy now. | "Our AI claims tool processed 40% of claims this quarter." |
@@ -57,7 +57,7 @@ All quotes are from SEC filings in the trial sample, so they are public text. Th
 | Zoom 10-Q, `035005_2025Q4_sec_6` | "Earlier this year, we launched several products and enhancements, including new agentic AI offerings that drive productivity and collaboration" | `using`, `product` | Launched and on sale. |
 | Baker Hughes 10-K, `032106_2021Q1_sec_0` | "We are delivering existing technology to oil and gas customers and collaborating on new AI applications specific for oil and gas outcomes." | `using`, `product` | AI technology delivered to customers now. The "collaborating on new AI applications" part would only be `testing`, and rule 1 takes the higher stage. |
 | Merit Medical 10-K, `021777_2026Q1_sec_0` | "We have integrated AI into our some of our product development activities and into our business operations generally." | `using`, `internal` | In use in the firm's own work. The typo "our some of our" is in the filing. |
-| Guardant Health 10-K, `034102_2026Q1_sec_8` | "We currently utilize, and expect to increasingly rely on, artificial intelligence (AI) in our operations and certain of our products" | `using`, `both` | Names both operations and products. |
+| Guardant Health 10-K, `034102_2026Q1_sec_7` | "We currently utilize, and expect to increasingly rely on, artificial intelligence (AI) in our operations and certain of our products" | `using`, `both` | Names both operations and products. |
 
 ## Hard cases and the decision taken
 
@@ -65,7 +65,7 @@ Each entry is a case met in real units, with the decision. Add to this list when
 
 1. **A plain-word trap.** "trial" in Thermo Fisher's "clinical services trials" means drug trials, and "pilot" in NVIDIA's "AI can drive the car itself as a pilot" means a driver. Neither is a pilot of AI. Decision: rule 3.
 2. **A risk factor that admits use.** "We use AI in our business, and challenges with properly managing its use could result in harm to our brands" (Coty 10-K, `012151_2024Q3_sec_1`). Decision: `using`, `internal`. The sentence states plainly that the firm uses AI now, and rule 1 needs only one explicit sentence. **Open, see below.**
-3. **A risk sentence that assumes use.** "our use of artificial intelligence may result in increased claims of infringement" (PepsiCo 10-K, `008479_2025Q1_sec_5`). Decision: `talks`. The sentence is about a possible risk, and it never says what PepsiCo uses AI for, or that it does yet.
+3. **A risk sentence that assumes use.** "our use of artificial intelligence may result in increased claims of infringement" (PepsiCo 10-K, `008479_2025Q1_sec_4`). Decision: `talks`. The sentence is about a possible risk, and it never says what PepsiCo uses AI for, or that it does yet.
 4. **A trial offered to customers.** "a new trial for Zoom AI (Meeting Summary and Team Chat Compose)" (Zoom 10-Q, `035005_2023Q3_sec_1`). Decision: `testing`, `product`. A trial is a limited rollout, not general availability.
 5. **Customers' pilots in a seller's marketing.** "Processes take AI from a collection of disconnected pilots to an enterprise-wide capability" (Appian 10-K, `031236_2025Q1_sec_1`). Decision: the pilots are the customers', so they do not make Appian `testing` (rule 4). Label by what the unit says Appian itself offers.
 
@@ -73,7 +73,7 @@ Each entry is a case met in real units, with the decision. Add to this list when
 
 These two cases change how many firms count as `using`, so the team should settle them before Step 15, not one labeller alone.
 
-1. **Does a bare "we use AI" count as `using`?** Since 2024 many risk-factor sections add one line saying the firm uses AI, without saying what for. Hard case 2 above (Coty) and "We are evaluating and increasingly utilizing artificial intelligence ("AI") across our business" (Moog 10-K, `007549_2026Q4_sec_3`) are examples.
+1. **Does a bare "we use AI" count as `using`?** Since 2024 many risk-factor sections add one line saying the firm uses AI, without saying what for. Hard case 2 above (Coty) and "We are evaluating and increasingly utilizing artificial intelligence ("AI") across our business" (Moog 10-K, `007549_2026Q4_sec_2`) are examples.
    - Count it (the current rule): it follows the stage definitions literally. The risk is that a one-line legal disclosure moves a firm to `using`, which would make adoption look higher and the hype gap (share at `talks` or above minus share at `using`) look smaller.
    - Require a named purpose or tool for `using` (e.g. "in product development", "a claims tool"), and label a bare claim `talks`: this measures real adoption better. The cost is one more judgement call for labellers and the LLM.
    - I recommend requiring a named purpose, because the paper's Q2 asks whether firms really adopt AI, and a one-line disclosure is weak evidence of that.

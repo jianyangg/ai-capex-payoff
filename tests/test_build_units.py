@@ -34,7 +34,7 @@ FIRMS = sample_firm_ciks(STUDY_FIRMS, SAMPLE_FIRMS)
 
 # Three sentences of 13, 13 and 14 characters (trailing whitespace included),
 # with a line break inside, as real turns have. Two fit within SMALL_CAP.
-LONG_TURN = "We tested AI. It went well.\nWe now use it."
+LONG_TURN = "We tested AI. It went well.\nWe now use AI."
 
 
 def filings(*rows: tuple[int, str, str, int]) -> pd.DataFrame:
@@ -107,8 +107,8 @@ def test_quarter_is_the_calendar_quarter_of_the_date() -> None:
 def test_filings_are_grouped_by_the_quarter_they_were_filed_in() -> None:
     units, _ = sec_only(
         sec_passages(
-            (CIK_A, "acc-1", "2023-12-31", 0, "late December"),
-            (CIK_A, "acc-2", "2024-01-02", 0, "early January"),
+            (CIK_A, "acc-1", "2023-12-31", 0, "AI late December"),
+            (CIK_A, "acc-2", "2024-01-02", 0, "AI early January"),
         ),
         filings((CIK_A, "acc-1", "2023-12-31", 1), (CIK_A, "acc-2", "2024-01-02", 1)),
     )
@@ -121,7 +121,7 @@ def test_filings_are_grouped_by_the_quarter_they_were_filed_in() -> None:
 def test_sentences_give_back_the_turn_exactly() -> None:
     parts = sentences(LONG_TURN)
 
-    assert parts == ["We tested AI. ", "It went well.\n", "We now use it."]
+    assert parts == ["We tested AI. ", "It went well.\n", "We now use AI."]
     assert SENTENCE_JOINER.join(parts) == LONG_TURN
 
 
@@ -130,7 +130,7 @@ def test_a_long_turn_is_split_at_sentence_ends_without_losing_text() -> None:
 
     pieces = turn_pieces(turns, SMALL_CAP)
 
-    assert pieces["text"].tolist() == ["We tested AI. It went well.\n", "We now use it."]
+    assert pieces["text"].tolist() == ["We tested AI. It went well.\n", "We now use AI."]
     assert pieces["piece"].tolist() == [0, 1]
     assert (pieces["text"].str.len() <= SMALL_CAP).all()
     assert not pieces["truncated"].any()
@@ -166,10 +166,10 @@ def test_sec_units_are_numbered_by_filing_date_then_accession_then_paragraph() -
     # Given shuffled: the later filing first, and paragraphs out of order.
     units, _ = sec_only(
         sec_passages(
-            (CIK_A, "acc-9", "2024-03-01", 0, "fourth"),
-            (CIK_A, "acc-2", "2024-02-01", 7, "third"),
-            (CIK_A, "acc-2", "2024-02-01", 3, "second"),
-            (CIK_A, "acc-1", "2024-02-01", 5, "first"),
+            (CIK_A, "acc-9", "2024-03-01", 0, "AI fourth"),
+            (CIK_A, "acc-2", "2024-02-01", 7, "AI third"),
+            (CIK_A, "acc-2", "2024-02-01", 3, "AI second"),
+            (CIK_A, "acc-1", "2024-02-01", 5, "AI first"),
         ),
         filings(
             (CIK_A, "acc-1", "2024-02-01", 1),
@@ -177,7 +177,7 @@ def test_sec_units_are_numbered_by_filing_date_then_accession_then_paragraph() -
             (CIK_A, "acc-9", "2024-03-01", 1),
         ),
     )
-    assert units["text"].tolist() == ["first", "second", "third", "fourth"]
+    assert units["text"].tolist() == ["AI first", "AI second", "AI third", "AI fourth"]
     assert units["unit_id"].tolist() == [f"{FIRM_A}_2024Q1_sec_{n}" for n in range(4)]
 
 
@@ -188,17 +188,17 @@ def test_call_units_are_numbered_by_call_date_then_keydevid_then_turn_then_piece
         (FIRM_A, 5, 50, "2024-03-15"),
     )
     turns = call_turns(
-        calls, (50, 1, "last."), (200, 1, "third."), (100, 9, LONG_TURN), (100, 2, "first.")
+        calls, (50, 1, "AI last."), (200, 1, "AI third."), (100, 9, LONG_TURN), (100, 2, "AI first.")
     )
 
     units, _ = calls_only(calls, turns, SMALL_CAP)
 
     assert units["text"].tolist() == [
-        "first.",
+        "AI first.",
         "We tested AI. It went well.\n",
-        "We now use it.",
-        "third.",
-        "last.",
+        "We now use AI.",
+        "AI third.",
+        "AI last.",
     ]
     assert units["unit_id"].tolist() == [f"{FIRM_A}_2024Q1_call_{n}" for n in range(5)]
 
@@ -208,10 +208,10 @@ def test_call_units_are_numbered_by_call_date_then_keydevid_then_turn_then_piece
 
 def test_unit_ids_are_unique_and_do_not_depend_on_row_order() -> None:
     passages = sec_passages(
-        (CIK_A, "acc-1", "2024-02-01", 0, "one"),
-        (CIK_A, "acc-1", "2024-02-01", 8, "two"),
-        (CIK_B, "acc-2", "2024-02-01", 0, "three"),
-        (CIK_A, "acc-3", "2024-05-01", 0, "four"),
+        (CIK_A, "acc-1", "2024-02-01", 0, "AI one"),
+        (CIK_A, "acc-1", "2024-02-01", 8, "AI two"),
+        (CIK_B, "acc-2", "2024-02-01", 0, "AI three"),
+        (CIK_A, "acc-3", "2024-05-01", 0, "AI four"),
     )
     counts = filings(
         (CIK_A, "acc-1", "2024-02-01", 2),
@@ -344,3 +344,28 @@ def test_only_the_sample_firms_get_units() -> None:
     )
     assert units.empty
     assert firm_quarters["gvkey"].tolist() == [FIRM_A]
+
+
+# ---------------------------------------------------------- units need AI
+
+
+def test_a_piece_without_an_ai_term_is_dropped() -> None:
+    # The second piece of this turn holds only a neighbouring sentence.
+    turn = "We tested AI. It went well.\nSales grew a lot."
+    calls = call_list((FIRM_A, 10, 100, "2024-02-01"))
+
+    units, firm_quarters = calls_only(calls, call_turns(calls, (100, 1, turn)), SMALL_CAP)
+
+    assert units["text"].tolist() == ["We tested AI. It went well.\n"]
+    assert units["unit_id"].tolist() == [f"{FIRM_A}_2024Q1_call_0"]
+    assert firm_quarters["n_units"].tolist() == [1]
+
+
+def test_a_quarter_whose_passages_lack_ai_terms_becomes_prefilled_none() -> None:
+    _, firm_quarters = sec_only(
+        sec_passages((CIK_A, "acc-1", "2024-02-01", 0, "Only a neighbouring paragraph.")),
+        filings((CIK_A, "acc-1", "2024-02-01", 1)),
+    )
+    row = by_key(firm_quarters)[(FIRM_A, "2024Q1", "sec")]
+    assert row["n_units"] == 0
+    assert row["stage_prefilled"] == STAGE_NONE

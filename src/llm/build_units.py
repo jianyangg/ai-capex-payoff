@@ -16,6 +16,14 @@ Why units and not one document per firm-quarter: a firm-quarter's AI text is
 often far longer than the LLM should read in one request, so a capped
 document dropped its later text, which is often the most concrete evidence
 ("we now run this model in production"). Labelling every unit loses nothing.
+
+A unit must itself mention AI. Splitting a long Spark window or a long call
+turn can leave a piece that holds only neighbouring sentences, with no AI
+term in it (1,671 of 11,644 units in the trial). Such a piece has nothing
+for the LLM to judge, so it is dropped: it would only cost an LLM request,
+and in the Step 18 accuracy sample it would add easy cases that make the
+LLM look better than it is. Dropping it never changes a firm-quarter's
+stage, because the piece holding the AI sentence is still there.
 Step 20 then gives each firm-quarter the highest stage found among its units,
 which is the labelling rule "pick the highest stage with explicit evidence".
 
@@ -54,7 +62,7 @@ from src.common.paths import data_path, read_parquet, read_parquet_files, write_
 from src.ingest.sec_download import ANY
 from src.ingest.wrds_calls import month_path
 from src.ingest.wrds_pull import pull_path
-from src.spark.extract_ai_passages import filing_counts_path, passages_path
+from src.spark.extract_ai_passages import filing_counts_path, mentions_ai, passages_path
 
 SOURCE_SEC = "sec"
 SOURCE_CALL = "call"
@@ -280,11 +288,26 @@ def firm_quarter_counts(firm_quarters: pd.DataFrame, units: pd.DataFrame) -> pd.
     return counted
 
 
+def with_ai_term(units: pd.DataFrame) -> pd.DataFrame:
+    """Keep only the units whose own text has an AI term (see the module docstring).
+
+    Uses the same patterns as the Spark extract and the WRDS call pull, so
+    "mentions AI" means one thing everywhere in the project.
+    """
+    # astype(bool): on a source with no units, map() returns an empty column of
+    # type object, which pandas would read as a list of column names to keep.
+    return units[units["text"].map(mentions_ai).astype(bool)]
+
+
 def source_tables(
     firm_quarters: pd.DataFrame, units: pd.DataFrame, source: str
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Number one source's units and count them per firm-quarter."""
-    units = units.assign(source=source)
+    """Number one source's units and count them per firm-quarter.
+
+    Units without an AI term are dropped before numbering, so the ids of a
+    firm-quarter run 0, 1, 2, ... with no gaps.
+    """
+    units = with_ai_term(units).assign(source=source)
     units = units.assign(unit_id=unit_ids(units))
     counted = firm_quarter_counts(firm_quarters, units).assign(source=source)
     return units, counted
@@ -377,8 +400,11 @@ def call_split_counts(units: pd.DataFrame) -> dict[str, int]:
     }
 
 
-def print_summary(units: pd.DataFrame, firm_quarters: pd.DataFrame, char_cap: int) -> None:
+def print_summary(
+    units: pd.DataFrame, firm_quarters: pd.DataFrame, char_cap: int, n_dropped: int
+) -> None:
     print(f"Units: {len(units):,} (cap {char_cap:,} characters each)")
+    print(f"Pieces dropped for having no AI term of their own: {n_dropped:,}")
     print("\nUnits by year and source (one LLM request each):")
     print(units_by_year(units).to_string())
     print("\nUnit sizes in characters:")
@@ -421,7 +447,8 @@ def main() -> None:
     )
 
     units, firm_quarters = build_units(sec, calls)
-    print_summary(units, firm_quarters, char_cap)
+    n_candidates = len(sec[1]) + len(calls[1])
+    print_summary(units, firm_quarters, char_cap, n_candidates - len(units))
     write_parquet(units, data_path(cfg, "derived", "units.parquet"))
     write_parquet(firm_quarters, data_path(cfg, "derived", "firm_quarters.parquet"))
 
