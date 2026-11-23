@@ -31,7 +31,7 @@ def test_drafts_attach_by_unit_id_and_missing_drafts_stay_blank(tmp_path) -> Non
         [{"unit_id": "u1", "stage": "using", "use_type": "internal", "evidence": "We use AI.", "why": "x"}]
     ).to_csv(drafts, index=False)
 
-    units = load_units(write_sheet(tmp_path), drafts)
+    units = load_units([write_sheet(tmp_path)], [drafts])
 
     assert units[0]["draft_stage"] == "using"
     assert units[1]["draft_stage"] == ""
@@ -44,11 +44,11 @@ def test_a_draft_for_a_unit_not_in_the_sheet_is_refused(tmp_path) -> None:
     ).to_csv(drafts, index=False)
 
     with pytest.raises(AssertionError, match="u9"):
-        load_units(write_sheet(tmp_path), drafts)
+        load_units([write_sheet(tmp_path)], [drafts])
 
 
 def test_filing_text_cannot_end_the_script_early(tmp_path) -> None:
-    page = render(load_units(write_sheet(tmp_path), None), "sheet")
+    page = render(load_units([write_sheet(tmp_path)], []), "sheet")
 
     script = re.search(r"const DATA = (.*);\n", page).group(1)
     assert "<" not in script and ">" not in script

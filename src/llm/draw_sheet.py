@@ -10,7 +10,13 @@ Each hand-labelled set the plan needs is a "sheet" in SHEETS below:
 - dev_50          Step 15: 50 units with known labels, used to tune the LLM
                   prompt and to pick its worked examples. Never used to
                   report accuracy, since a prompt tuned on them looks good on
-                  them.
+                  them;
+- dev_testing_10  Step 15 top-up: 10 units that use pilot or prototype words.
+                  The random dev_50 had no `testing` unit (measured: only 45 of
+                  4,357 SEC units from 2022 to 2026 use such words), so the
+                  prompt would have no testing example to learn from. These
+                  are chosen by keyword, so they are tuning examples only and
+                  never stand for the whole population.
 
 Only SEC units are drawn, because filings are public and the sheets go in
 the repo, while call text is WRDS data and may not. Each sheet takes the same
@@ -24,7 +30,9 @@ columns, the input that label_form.py turns into a form.
 """
 
 import argparse
+import re
 from pathlib import Path
+from typing import NamedTuple
 
 import pandas as pd
 
@@ -34,11 +42,27 @@ from src.llm.build_units import SOURCE_SEC, year_of
 
 LABELING_DIR = Path("labeling")
 
-# Sheet name -> (calendar years covered, units drawn per year). The order is
-# the order the plan draws them in; each sheet excludes the ones before it.
+# Words that describe a pilot, prototype or limited release. They pick the
+# top-up sheet; they decide no label.
+TESTING_WORDS = re.compile(
+    r"\b(?:pilot(?:s|ing|ed)?|prototypes?|beta|proof[- ]of[- ]concept|preview|"
+    r"early access|experiment(?:s|ing|al)?|limited release)\b",
+    re.IGNORECASE,
+)
+
+
+class Sheet(NamedTuple):
+    years: range  # calendar years covered
+    per_year: int  # units drawn from each year
+    pattern: re.Pattern | None = None  # if set, only units whose text matches
+
+
+# The order is the order the plan draws them in; each sheet excludes the
+# units of the sheets before it.
 SHEETS = {
-    "guide_check_10": (range(2022, 2027), 2),
-    "dev_50": (range(2022, 2027), 10),
+    "guide_check_10": Sheet(range(2022, 2027), 2),
+    "dev_50": Sheet(range(2022, 2027), 10),
+    "dev_testing_10": Sheet(range(2022, 2027), 2, TESTING_WORDS),
 }
 
 # Shown to the labeller so they know which filing a unit comes from.
@@ -57,14 +81,14 @@ def earlier_unit_ids(name: str) -> set[str]:
     return {uid for sheet in earlier for uid in pd.read_csv(sheet_path(sheet))["unit_id"]}
 
 
-def draw_units(
-    units: pd.DataFrame, years: range, per_year: int, exclude: set[str], seed: int
-) -> pd.DataFrame:
-    """Pick `per_year` random SEC units from each year in `years`, skipping `exclude`."""
+def draw_units(units: pd.DataFrame, sheet: Sheet, exclude: set[str], seed: int) -> pd.DataFrame:
+    """Pick sheet.per_year random SEC units from each year of the sheet, skipping `exclude`."""
     sec = units[(units.source == SOURCE_SEC) & ~units.unit_id.isin(exclude)]
+    if sheet.pattern is not None:
+        sec = sec[sec.text.str.contains(sheet.pattern)]
     sec = sec.assign(year=year_of(sec.quarter).astype(int))  # "2024Q3" gives 2024
-    in_years = sec[sec.year.isin(years)]
-    drawn = in_years.groupby("year").sample(n=per_year, random_state=seed)
+    in_years = sec[sec.year.isin(sheet.years)]
+    drawn = in_years.groupby("year").sample(n=sheet.per_year, random_state=seed)
     return drawn.sort_values("unit_id")
 
 
@@ -72,13 +96,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("sheet", choices=list(SHEETS))
     name = parser.parse_args().sheet
-    years, per_year = SHEETS[name]
 
     cfg = load_config()
     units = read_parquet(data_path(cfg, "derived", "units.parquet"))
     filings = read_parquet(data_path(cfg, "raw", "sec_filing_list.parquet"), columns=FILING_COLUMNS)
 
-    drawn = draw_units(units, years, per_year, earlier_unit_ids(name), cfg.sample.random_seed)
+    drawn = draw_units(units, SHEETS[name], earlier_unit_ids(name), cfg.sample.random_seed)
     drawn = drawn.merge(filings, on="accession", validate="many_to_one")
     sheet = drawn[["unit_id", *FILING_COLUMNS[1:], "text"]].assign(**dict.fromkeys(LABEL_COLUMNS, ""))
     sheet.to_csv(sheet_path(name), index=False)

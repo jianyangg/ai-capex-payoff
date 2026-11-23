@@ -1,7 +1,7 @@
 """Turn a labelling sheet into a one-page form for hand labelling (Steps 14, 15, 18).
 
-Run with:  python -m src.llm.label_form labeling/guide_check_10.csv
-           [--drafts labeling/guide_check_10_drafts.csv]
+Run with:  python -m src.llm.label_form labeling/dev_50.csv labeling/dev_testing_10.csv
+           [--drafts labeling/dev_50_drafts.csv labeling/dev_testing_10_drafts.csv]
 
 A sheet is a CSV with unit_id, company_name, form, filed_date and text, such
 as the ones draw_sheet.py writes. Filling in a 4,000-character text
@@ -43,8 +43,18 @@ DRAFT_COLUMNS = ["unit_id", "stage", "use_type", "evidence", "why"]
 # open decision in labeling_guide.md gets an entry, e.g.
 #   {"id": "bare_use", "question": "Does a bare 'we use AI' count as using?",
 #    "options": ["No", "Yes"]}
-# and is deleted once settled. None is open now.
-GUIDE_QUESTIONS: list[dict] = []
+# and is deleted once settled.
+GUIDE_QUESTIONS = [
+    {
+        "id": "ai_model_sold",
+        "question": "Hard case 10: is a named AI model or AI service the firm built and sells "
+        "(e.g. Gemini on Vertex AI) using, product?",
+        "options": [
+            "Yes: the firm's own AI does the work for its customers (recommended)",
+            "No: treat it like chips and cloud capacity (rule 4), so talks",
+        ],
+    }
+]
 
 TEMPLATE_PATH = Path(__file__).with_name("label_form_template.html")
 FORM_DATA_MARKER = "__FORM_DATA__"
@@ -63,11 +73,15 @@ def script_safe_json(data: dict) -> str:
     return text.translate(str.maketrans(SCRIPT_UNSAFE))
 
 
-def load_units(sheet: Path, drafts: Path | None) -> list[dict]:
-    """Read the sheet, attach any drafts by unit_id, and return one dict per unit."""
-    units = pd.read_csv(sheet, usecols=SHEET_COLUMNS, dtype=str)
-    if drafts is not None:
-        draft_rows = pd.read_csv(drafts, usecols=DRAFT_COLUMNS, dtype=str)
+def read_csvs(paths: list[Path], columns: list[str]) -> pd.DataFrame:
+    return pd.concat([pd.read_csv(p, usecols=columns, dtype=str) for p in paths], ignore_index=True)
+
+
+def load_units(sheets: list[Path], drafts: list[Path]) -> list[dict]:
+    """Read the sheets (one form can cover several), attach any drafts by unit_id, one dict per unit."""
+    units = read_csvs(sheets, SHEET_COLUMNS)
+    if drafts:
+        draft_rows = read_csvs(drafts, DRAFT_COLUMNS)
         # A draft for a unit missing from the sheet means the two files are out of step.
         unknown = set(draft_rows["unit_id"]) - set(units["unit_id"])
         assert not unknown, f"drafts for units not in the sheet: {sorted(unknown)}"
@@ -97,13 +111,15 @@ def render(units: list[dict], title: str) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("sheet", type=Path, help="CSV of units to label")
-    parser.add_argument("--drafts", type=Path, help="CSV of draft labels to prefill")
+    parser.add_argument("sheets", type=Path, nargs="+", help="CSVs of units to label")
+    parser.add_argument("--drafts", type=Path, nargs="*", default=[], help="CSVs of draft labels")
     args = parser.parse_args()
 
-    units = load_units(args.sheet, args.drafts)
-    output = args.sheet.with_name(f"{args.sheet.stem}_form.html")
-    output.write_text(render(units, args.sheet.stem))
+    units = load_units(args.sheets, args.drafts)
+    # The form is named after the first sheet, e.g. dev_50_form.html.
+    first = args.sheets[0]
+    output = first.with_name(f"{first.stem}_form.html")
+    output.write_text(render(units, first.stem))
     print(f"Wrote a form for {len(units)} units to {output}")
 
 
