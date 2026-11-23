@@ -21,3 +21,7 @@ __pycache__/
 
 # Hand-built from SEC filings and company IR pages only (no WRDS data), so it belongs in the repo.
 !data_public/*.csv
+
+# Airflow runs from its own environment and keeps its database and logs here (Step 27).
+airflow_venv/
+airflow_home/
