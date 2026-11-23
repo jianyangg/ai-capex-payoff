@@ -19,6 +19,8 @@ it a value. `config/trial.yaml` gives both, `config/cloud.yaml` gives null
 for both, and the script itself has no "am I on a cluster?" branch.
 """
 
+import sys
+
 from pyspark.sql import SparkSession
 
 from src.common.config import Config
@@ -37,6 +39,13 @@ def spark_session(cfg: Config, app_name: str) -> SparkSession:
     )
     if cfg.spark.master is not None:
         builder = builder.master(cfg.spark.master)
+        # The executors' Python workers run on this same machine, so make them
+        # use this script's own Python (the project's .venv). Without this,
+        # Spark starts whichever `python3` comes first on PATH: under Airflow
+        # that is Airflow's own environment, which has no pandas, and every
+        # pandas UDF fails. On a cluster the workers are other machines where
+        # this path does not exist, so there the cluster's setting is kept.
+        builder = builder.config("spark.pyspark.python", sys.executable)
     if cfg.spark.driver_memory is not None:
         # Only takes effect because the Java process has not started yet:
         # in a plain `python` run, getOrCreate() below is what starts it.
