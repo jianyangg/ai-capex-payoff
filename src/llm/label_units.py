@@ -64,10 +64,10 @@ from src.llm.labels import STAGES, USE_TYPES, use_type_fits_stage
 from src.llm.prompt import (
     EVIDENCE_MAX_CHARS,
     LABEL_FIELDS,
-    WORKED_EXAMPLE_IDS,
     Prompt,
     build_prompt,
     read_dev_set,
+    units_shown_in_prompt,
 )
 
 # A unit is asked at most this many times: the first try and one retry.
@@ -514,15 +514,16 @@ def speed_report(stats: RunStats, n_all_units: int) -> str:
     )
 
 
-def compare_with_humans(labels: pd.DataFrame, dev_set: pd.DataFrame) -> pd.DataFrame:
+def compare_with_humans(labels: pd.DataFrame, dev_set: pd.DataFrame, shown: set[str]) -> pd.DataFrame:
     """Put each development unit's human label next to the model's.
 
-    The worked examples are left out: the model was shown their answers in
-    the prompt, so getting them right proves nothing. A unit that ended as
-    an error keeps a row, with NO_LABEL as the model's stage and use type, so
-    it counts as a disagreement instead of quietly dropping out of the score.
+    The units in `shown` are left out: the model can read their answers in
+    the prompt (worked examples, hard cases cited by id), so getting them
+    right proves nothing. A unit that ended as an error keeps a row, with
+    NO_LABEL as the model's stage and use type, so it counts as a
+    disagreement instead of quietly dropping out of the score.
     """
-    human = dev_set[~dev_set["unit_id"].isin(WORKED_EXAMPLE_IDS)]
+    human = dev_set[~dev_set["unit_id"].isin(shown)]
     model = labels[["unit_id", *LABEL_FIELDS]].fillna({"stage": NO_LABEL, "use_type": NO_LABEL})
     return human[["unit_id", "stage", "use_type"]].merge(
         model, on="unit_id", validate="one_to_one", suffixes=("_human", "_model")
@@ -558,13 +559,13 @@ def disagreements(pairs: pd.DataFrame) -> pd.DataFrame:
     return pairs[differs]
 
 
-def dev_report(labels: pd.DataFrame, dev_set: pd.DataFrame) -> str:
-    """Return the full text report of a --dev run."""
-    pairs = compare_with_humans(labels, dev_set)
+def dev_report(labels: pd.DataFrame, dev_set: pd.DataFrame, shown: set[str]) -> str:
+    """Return the full text report of a --dev run; `shown` are the units the prompt answers."""
+    pairs = compare_with_humans(labels, dev_set, shown)
     scores = dev_scores(pairs)
     lines = [
         f"Development units labelled: {len(labels)}, of which errors: {labels['error'].notna().sum()}",
-        f"Scored: the {len(pairs)} units that are not worked examples in the prompt.",
+        f"Scored: the {len(pairs)} units whose answer is not in the prompt.",
         f"Stage accuracy:     {scores['stage_accuracy']:.1%}",
         f"Stage Cohen's kappa: {scores['stage_kappa']:.3f}",
         f"Use type agreement: {scores['use_type_agreement']:.1%}",
@@ -638,7 +639,7 @@ def main() -> None:
         units, folder = dev_units(dev_set), dev_labels_folder(cfg, labeller_name, prompt)
         # partial fixes dev_report's second argument, so both reports are
         # called the same way below: report(labels).
-        report = partial(dev_report, dev_set=dev_set)
+        report = partial(dev_report, dev_set=dev_set, shown=units_shown_in_prompt(prompt.system, dev_set))
     else:
         units = read_parquet(units_path, columns=["unit_id", "text", "source"])
         # iloc[:None] keeps every row, so no --limit means all of the source's units.

@@ -33,7 +33,11 @@ GUIDE_PATH = PROJECT_ROOT / "labeling" / "labeling_guide.md"
 DEV_SET_PATH = PROJECT_ROOT / "labeling" / "dev_set.csv"
 
 # The guide sections the model must follow, in the order they appear in the guide.
-GUIDE_SECTIONS = ["Stages", "Use type", "Rules"]
+# "Hard cases and the decision taken" holds the team's rulings on the cases the
+# rules alone leave open (selling AI chips, a bare "we use AI", a named AI model
+# the firm sells, ...). Without it the model guessed those cases, and on the
+# development set both models labelled such `talks` units `using`.
+GUIDE_SECTIONS = ["Stages", "Use type", "Rules", "Hard cases and the decision taken"]
 
 # The development-set units shown to the model as worked examples, with the
 # labels a person gave them. Between them they show every stage the model
@@ -182,6 +186,18 @@ def prompt_version(system: str, schema: dict) -> str:
     """
     fingerprint = hashlib.sha256((system + json.dumps(schema, sort_keys=True)).encode())
     return fingerprint.hexdigest()[:PROMPT_VERSION_LENGTH]
+
+
+def units_shown_in_prompt(system: str, dev_set: pd.DataFrame) -> set[str]:
+    """Return the development units whose answer the model can read in its prompt.
+
+    These are the worked examples, plus any unit the guide's hard cases cite
+    by id together with its decision. Scoring the model on them would measure
+    whether it can copy an answer, not whether it can label, so the --dev
+    report leaves them out.
+    """
+    cited = {unit_id for unit_id in dev_set["unit_id"] if unit_id in system}
+    return cited | set(WORKED_EXAMPLE_IDS)
 
 
 def read_dev_set(path: Path = DEV_SET_PATH) -> pd.DataFrame:

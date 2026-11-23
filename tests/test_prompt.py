@@ -14,6 +14,7 @@ from src.llm.prompt import (
     prompt_version,
     read_dev_set,
     system_prompt,
+    units_shown_in_prompt,
 )
 
 GUIDE = GUIDE_PATH.read_text()
@@ -21,7 +22,8 @@ DEV_SET = read_dev_set()
 
 SMALL_GUIDE = (
     "# Title\n\n## Stages\n\nstage text\n\n## Use type\n\nuse text\n\n"
-    "## Other\n\nskip me\n\n## Rules\n\n1. rule one\n"
+    "## Other\n\nskip me\n\n## Rules\n\n1. rule one\n\n"
+    "## Hard cases and the decision taken\n\n1. case one\n"
 )
 SMALL_DEV_SET = pd.DataFrame(
     {
@@ -36,8 +38,9 @@ SMALL_DEV_SET = pd.DataFrame(
 
 def test_guide_section_stops_at_the_next_heading() -> None:
     assert guide_section(SMALL_GUIDE, "Stages") == "## Stages\n\nstage text"
-    # The last section runs to the end of the file.
     assert guide_section(SMALL_GUIDE, "Rules") == "## Rules\n\n1. rule one"
+    # The last section runs to the end of the file.
+    assert guide_section(SMALL_GUIDE, "Hard cases and the decision taken").endswith("1. case one")
 
 
 def test_prompt_holds_the_guide_sections_word_for_word() -> None:
@@ -49,8 +52,9 @@ def test_prompt_holds_the_guide_sections_word_for_word() -> None:
     # Spot checks that each section was cut whole, down to its last line.
     assert "| `na` | For `none` and `talks`, where there is no use to classify. |" in system
     assert "make adoption look higher than it is." in system
-    # The guide's later sections are for people, not for the prompt.
-    assert "## Hard cases" not in system
+    assert "Rule 5 lowers the stage only when the AI itself is in the future." in system
+    # The guide's other sections are for people, not for the prompt.
+    assert "## Agreement check" not in system and "## Worked examples from our filings" not in system
 
 
 def test_prompt_follows_an_edit_to_the_guide() -> None:
@@ -112,3 +116,12 @@ def test_prompt_version_changes_with_the_prompt_or_the_schema() -> None:
     wider_schema = {**schema, "required": []}
     assert version != prompt_version("some prompt", wider_schema)
     assert build_prompt().version == build_prompt().version
+
+
+def test_units_the_prompt_answers_are_the_worked_examples_and_the_cited_hard_cases() -> None:
+    # A hard case that cites a development unit by id gives its answer away,
+    # just as a worked example does, so neither may be scored.
+    shown = units_shown_in_prompt(build_prompt().system, DEV_SET)
+    assert set(WORKED_EXAMPLE_IDS) <= shown
+    assert "170617_2023Q4_sec_11" in shown  # hard case 10's unnamed AI technology
+    assert shown < set(DEV_SET["unit_id"])

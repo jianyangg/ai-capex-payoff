@@ -330,6 +330,8 @@ def labels_table(*rows: tuple[str, str | None, str | None]) -> pd.DataFrame:
 
 
 EXAMPLE_ID = WORKED_EXAMPLE_IDS[0]
+# The units whose answer the prompt gives away; the --dev report leaves them out.
+SHOWN = {EXAMPLE_ID}
 HUMAN = pd.DataFrame(
     {
         "unit_id": ["d1", "d2", "d3", "d4", EXAMPLE_ID],
@@ -347,7 +349,7 @@ MODEL = labels_table(
 
 
 def test_dev_scores_leave_out_worked_examples_and_count_errors_as_wrong() -> None:
-    pairs = compare_with_humans(MODEL, HUMAN)
+    pairs = compare_with_humans(MODEL, HUMAN, SHOWN)
     assert sorted(pairs["unit_id"]) == ["d1", "d2", "d3", "d4"]
     assert pairs.set_index("unit_id").loc["d4", "stage_model"] == NO_LABEL
 
@@ -362,15 +364,15 @@ def test_dev_scores_leave_out_worked_examples_and_count_errors_as_wrong() -> Non
 
 def test_perfect_and_chance_agreement_give_kappa_one_and_zero() -> None:
     human = pd.DataFrame({"unit_id": ["a", "b"], "stage": ["talks", "using"], "use_type": ["na", "both"]})
-    same = compare_with_humans(labels_table(("a", "talks", "na"), ("b", "using", "both")), human)
+    same = compare_with_humans(labels_table(("a", "talks", "na"), ("b", "using", "both")), human, SHOWN)
     assert dev_scores(same)["stage_kappa"] == 1
     # A model that says `talks` every time is half right here, by luck alone.
-    always_talks = compare_with_humans(labels_table(("a", "talks", "na"), ("b", "talks", "na")), human)
+    always_talks = compare_with_humans(labels_table(("a", "talks", "na"), ("b", "talks", "na")), human, SHOWN)
     assert dev_scores(always_talks) == {"stage_accuracy": 0.5, "stage_kappa": 0, "use_type_agreement": 0.5}
 
 
 def test_confusion_table_lists_every_stage_in_guide_order() -> None:
-    table = stage_confusion(compare_with_humans(MODEL, HUMAN))
+    table = stage_confusion(compare_with_humans(MODEL, HUMAN, SHOWN))
     assert list(table.index) == ["none", "talks", "testing", "using"]
     assert list(table.columns) == ["none", "talks", "testing", "using", NO_LABEL]
     assert table.loc["talks", "using"] == 1 and table.loc["using", NO_LABEL] == 1
@@ -378,7 +380,7 @@ def test_confusion_table_lists_every_stage_in_guide_order() -> None:
 
 
 def test_dev_report_lists_each_disagreement_with_the_model_evidence() -> None:
-    report = dev_report(MODEL, HUMAN)
+    report = dev_report(MODEL, HUMAN, SHOWN)
     assert "Development units labelled: 5, of which errors: 1" in report
     assert "Stage accuracy:     50.0%" in report
     # Evidence was found for d1, d3 and the example, not for d2; d4 has none.
