@@ -40,17 +40,11 @@ SHEET_COLUMNS = ["unit_id", "company_name", "form", "filed_date", "text"]
 DRAFT_COLUMNS = ["unit_id", "stage", "use_type", "evidence", "why"]
 
 # Questions about the guide itself, asked once at the top of the form. Each
-# open decision in labeling_guide.md gets an entry; delete it once settled.
-GUIDE_QUESTIONS = [
-    {
-        "id": "bare_use",
-        "question": 'Does a bare "we use AI", with no purpose or tool named, count as using?',
-        "options": [
-            "No: using needs a named purpose or tool (recommended)",
-            "Yes: any plain statement of use counts",
-        ],
-    }
-]
+# open decision in labeling_guide.md gets an entry, e.g.
+#   {"id": "bare_use", "question": "Does a bare 'we use AI' count as using?",
+#    "options": ["No", "Yes"]}
+# and is deleted once settled. None is open now.
+GUIDE_QUESTIONS: list[dict] = []
 
 TEMPLATE_PATH = Path(__file__).with_name("label_form_template.html")
 FORM_DATA_MARKER = "__FORM_DATA__"
