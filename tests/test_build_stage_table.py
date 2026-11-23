@@ -88,7 +88,7 @@ def test_check_labels_stops_on_a_missing_label_or_mixed_prompts() -> None:
         check_labels(units, mixed)
 
 
-def test_public_shares_are_blanked_below_the_firm_minimum() -> None:
+def test_public_rows_below_the_firm_minimum_are_left_out() -> None:
     n_big = MIN_FIRMS_PER_PUBLIC_CELL
     gvkeys = [str(i) for i in range(n_big + 1)]
     stages = pd.DataFrame(
@@ -102,4 +102,4 @@ def test_public_shares_are_blanked_below_the_firm_minimum() -> None:
     exposure = pd.DataFrame({"gvkey": gvkeys, "naics4": ["5112"] * n_big + ["5221"]})
     shares = industry_quarter_shares(stages, exposure).set_index("sector")
     assert shares.loc["51", "share_using"] == pytest.approx(1 / n_big)
-    assert pd.isna(shares.loc["52", "share_using"]) and shares.loc["52", "n_firms"] == 1
+    assert "52" not in shares.index  # one firm: the whole row, count included, is left out

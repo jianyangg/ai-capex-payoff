@@ -27,8 +27,8 @@ It writes:
   stage_sec, stage_call, stage and first_using_quarter. Private: it is built
   on WRDS call text and firm identifiers.
 - results/stage_by_industry_quarter.csv: per 2-digit NAICS sector and
-  quarter, the number of firms and the share at each stage. A share over
-  fewer than MIN_FIRMS_PER_PUBLIC_CELL firms is blanked (licence rule), so
+  quarter, the number of firms and the share at each stage. A share with
+  fewer than MIN_FIRMS_PER_PUBLIC_CELL firms is left out (licence rule), so
   this file may be shared.
 
 It prints counts and shares only, never a firm.
@@ -123,8 +123,10 @@ def combine_sources(stages: pd.DataFrame) -> pd.DataFrame:
 def industry_quarter_shares(stages: pd.DataFrame, exposure: pd.DataFrame) -> pd.DataFrame:
     """Return, per sector and quarter, the number of firms and the share at each stage.
 
-    Firm-quarters with an unknown stage are left out of both. Shares over
-    fewer than MIN_FIRMS_PER_PUBLIC_CELL firms are blanked.
+    Firm-quarters with an unknown stage are left out of both. A sector-quarter
+    with fewer than MIN_FIRMS_PER_PUBLIC_CELL firms is dropped whole, its firm
+    count too: even a count of 1 or 2 points at specific firms. The file holds
+    no totals, so a dropped row cannot be worked out from the others.
     """
     sectors = exposure[["gvkey", "naics4"]].assign(sector=exposure["naics4"].str[:SECTOR_DIGITS])
     known = stages.dropna(subset=["stage"]).merge(sectors[["gvkey", "sector"]], on="gvkey")
@@ -133,8 +135,8 @@ def industry_quarter_shares(stages: pd.DataFrame, exposure: pd.DataFrame) -> pd.
     )
     n_firms = counts.sum(axis="columns")
     shares = counts.div(n_firms, axis="index").add_prefix("share_")
-    shares = shares.where(n_firms >= MIN_FIRMS_PER_PUBLIC_CELL, axis="index")
-    return shares.assign(n_firms=n_firms).reset_index()
+    big_enough = n_firms >= MIN_FIRMS_PER_PUBLIC_CELL
+    return shares.assign(n_firms=n_firms)[big_enough].reset_index()
 
 
 def print_checks(stages: pd.DataFrame) -> None:
