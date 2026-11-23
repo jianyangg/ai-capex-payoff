@@ -53,7 +53,11 @@ llm:
       base_url: https://api.openai.com/v1
       model: gpt-6-luna
       api_key_env: OPENAI_API_KEY_2     # the variable's name; the key itself is never in a file
-      max_concurrent_requests: 8        # well inside the API's per-minute limits
+      # The account allows 2,000,000 tokens a minute. A request is about 5,900
+      # tokens (the prompt with its worked examples, the unit and the reply),
+      # and each of these slots finishes about one request a second. 8 slots
+      # used about 2.6 million a minute and hit the limit; 5 use about 1.6 million.
+      max_concurrent_requests: 5
       # The model rejects temperature 0 ("only the default (1) value is
       # supported"), so the field is left out and the model uses its own.
       temperature: null

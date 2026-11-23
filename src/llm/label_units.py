@@ -73,6 +73,13 @@ from src.llm.prompt import (
 # A unit is asked at most this many times: the first try and one retry.
 MAX_ATTEMPTS = 2
 
+# How often the OpenAI client re-sends a request the server turned away for
+# being busy (HTTP 429 rate limit, 5xx), waiting longer each time and as long
+# as the server asks. The default is 2, and a burst over the hosted API's
+# tokens-per-minute limit outlasted that and stopped a whole run. This is not
+# MAX_ATTEMPTS above, which re-asks after a reply that is not a valid label.
+API_MAX_RETRIES = 5
+
 # Ollama and vLLM ask for no key, but the OpenAI client refuses to start without one.
 UNUSED_API_KEY = "not-needed"
 
@@ -206,7 +213,7 @@ def openai_ask(labeller: LabellerConfig, schema: dict) -> Ask:
     - extra_body: the labeller's request_extras, the fields that servers
       spell differently, such as the one that turns off thinking mode.
     """
-    client = AsyncOpenAI(base_url=labeller.base_url, api_key=api_key(labeller))
+    client = AsyncOpenAI(base_url=labeller.base_url, api_key=api_key(labeller), max_retries=API_MAX_RETRIES)
     response_format = {
         "type": "json_schema",
         "json_schema": {"name": "label", "schema": schema, "strict": True},
