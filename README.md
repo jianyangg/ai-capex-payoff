@@ -12,7 +12,7 @@ The same code runs in two places, and only a settings file changes between them.
 
 ## Where the project stands
 
-The laptop trial finished on 23 Nov 2026, and the full cloud run has not started. Every number in this README comes from the trial, so it may change in the full run. Each chart checks its own title against the data, so a chart whose finding no longer holds stops with an error instead of printing an out-of-date title.
+The laptop trial finished on 23 Nov 2026, and the full cloud run has not started. The preliminary results of the trial are summarised under [Preliminary results](#preliminary-results-trial-run) at the end of this README, with charts in `results/figures/` and tables in `results/`. Every number in this README comes from the trial, so it may change in the full run. Each chart checks its own title against the data, so a chart whose finding no longer holds stops with an error instead of printing an out-of-date title.
 
 | Date | Milestone | Status |
 |---|---|---|
@@ -197,9 +197,9 @@ The web page at http://localhost:8080 shows the pipeline `capex_pipeline`, which
 
 The trial run on 23 Nov 2026 passed all 14 processing and analysis steps and skipped the 7 download steps on purpose (screenshot: `results/figures/airflow_trial_run.jpg`).
 
-## Results of the trial run
+## Preliminary results (trial run)
 
-These are trial results on 106 companies. The full run may change them.
+These are preliminary results from the trial run on 106 companies, and the full run may change them. Each finding links to its chart in `results/figures/` (PNG, with a PDF beside it). The numbers behind every chart are in the tables in `results/`, listed with the script that writes them in step 7 above.
 
 | Question | Finding | Figure |
 |---|---|---|
