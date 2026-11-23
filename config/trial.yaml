@@ -28,7 +28,12 @@ spark:
 llm:
   base_url: http://localhost:11434/v1   # Ollama's OpenAI-compatible endpoint
   model: qwen3:8b-q8_0
-  context_length: 16384             # tokens the model can read in one request
+  # Tokens the model can read in one request. The longest request is about
+  # 3,900 tokens: a 9,800-character system prompt (about 2,500 tokens), the
+  # longest unit (4,000 characters, about 1,000 tokens) and the 400-token reply.
+  # 8,192 leaves twice that, and uses less memory than a larger window: on the
+  # 16 GB laptop a 16,384 window took 10 GB and pushed the machine into swap.
+  context_length: 8192
   temperature: 0                    # 0 = always pick the most likely token, so labels are repeatable
   max_concurrent_requests: 4        # requests in flight at once
   # Longest labelling unit, in characters (about 1,000 tokens): one SEC passage
@@ -52,7 +57,7 @@ llm:
   # One Ollama setting cannot go in a request: the context window. Ollama's
   # OpenAI endpoint ignores num_ctx and defaults to 4,096 tokens, cutting
   # longer prompts without an error. Start the server with
-  #   OLLAMA_CONTEXT_LENGTH=16384 ollama serve
+  #   OLLAMA_CONTEXT_LENGTH=8192 ollama serve
   # (the number is context_length above). label_units.py checks it at start.
   request_extras:
     reasoning_effort: none

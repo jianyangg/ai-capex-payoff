@@ -94,7 +94,7 @@ def test_both_runs_ask_for_labels_the_same_way() -> None:
     trial, cloud = (load_config(path).llm for path in CONFIG_FILES)
     # A different window, reply limit or temperature would make trial labels
     # and cloud labels incomparable.
-    assert trial.context_length == cloud.context_length == 16384
+    assert trial.context_length == cloud.context_length == 8192
     assert trial.max_completion_tokens == cloud.max_completion_tokens
     assert trial.temperature == cloud.temperature == 0
     assert cloud.model == "Qwen/Qwen3-8B"

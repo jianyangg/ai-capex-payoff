@@ -27,7 +27,12 @@ spark:
 llm:
   base_url: http://localhost:8000/v1    # vLLM's OpenAI-compatible endpoint inside the Colab runtime
   model: Qwen/Qwen3-8B
-  context_length: 16384             # tokens the model can read in one request
+  # Tokens the model can read in one request. The longest request is about
+  # 3,900 tokens: a 9,800-character system prompt (about 2,500 tokens), the
+  # longest unit (4,000 characters, about 1,000 tokens) and the 400-token reply.
+  # 8,192 leaves twice that, and uses less memory than a larger window: on the
+  # 16 GB laptop a 16,384 window took 10 GB and pushed the machine into swap.
+  context_length: 8192
   temperature: 0                    # 0 = always pick the most likely token, so labels are repeatable
   max_concurrent_requests: 32       # vLLM batches concurrent requests on the GPU
   # Longest labelling unit, in characters (about 1,000 tokens): one SEC passage
@@ -48,7 +53,7 @@ llm:
   # tokens of reasoning before each label.
   #
   # The context window is a vLLM start-up flag, not a request field:
-  #   vllm serve Qwen/Qwen3-8B --max-model-len 16384
+  #   vllm serve Qwen/Qwen3-8B --max-model-len 8192
   # (the number is context_length above). label_units.py checks it at start.
   request_extras:
     chat_template_kwargs:
