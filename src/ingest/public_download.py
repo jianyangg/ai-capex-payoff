@@ -1,4 +1,4 @@
-"""Download the public files that Step 9 (the AI exposure score) needs.
+"""Download the public files that Step 9 (the AI exposure score) and Step 22 need.
 
 Run with:  python -m src.ingest.public_download
 
@@ -47,10 +47,17 @@ FELTEN_URL = (
 CONCORDANCE_FILE = "2017_to_2022_NAICS.xlsx"
 CONCORDANCE_URL = "https://www.census.gov/naics/concordances/2017_to_2022_NAICS.xlsx"
 
+# FRED (Federal Reserve Bank of St. Louis): the daily 10-year Treasury yield,
+# for Step 22's interest-rate adjustment. FRED adds a row every trading day,
+# so unlike the files above this one grows; earlier values do not change.
+DGS10_FILE = "DGS10.csv"
+DGS10_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10"
+
 PUBLIC_FILES = {
     ELOUNDOU_FILE: ELOUNDOU_URL,
     FELTEN_FILE: FELTEN_URL,
     CONCORDANCE_FILE: CONCORDANCE_URL,
+    DGS10_FILE: DGS10_URL,
 }
 
 # Give up if the server sends nothing for this long, so a stuck connection

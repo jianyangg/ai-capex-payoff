@@ -83,13 +83,15 @@ where indfmt = %(indfmt)s and datafmt = %(datafmt)s
 # datadate is the last day of the fiscal quarter and rdq the day the results
 # were announced. capxy is capital spending added up since the start of the
 # fiscal year; src/analysis/panel.py turns it into a per-quarter figure.
+# cshoq is the firm's total common shares in millions, every share class
+# included, listed or not; Step 22 needs it for market value.
 FUNDQ_SQL = (
     """
 select gvkey, datadate, fyearq, fqtr, rdq,
        saleq::float8 as saleq, oibdpq::float8 as oibdpq, niq::float8 as niq,
        atq::float8 as atq, cogsq::float8 as cogsq, xsgaq::float8 as xsgaq,
        cheq::float8 as cheq, dlttq::float8 as dlttq, dlcq::float8 as dlcq,
-       capxy::float8 as capxy
+       capxy::float8 as capxy, cshoq::float8 as cshoq
 from comp.fundq
 """
     + FUNDAMENTALS_ROWS_SQL
@@ -98,9 +100,12 @@ from comp.fundq
 
 # Employee counts (emp, in thousands) are only reported once a year, so they
 # come from the annual table together with that year's sales.
+# oancf (operating cash flow) and capx (capital spending) give Step 22 its
+# free-cash-flow margin, (oancf - capx) / sale.
 FUNDA_SQL = (
     """
-select gvkey, datadate, fyear, emp::float8 as emp, sale::float8 as sale
+select gvkey, datadate, fyear, emp::float8 as emp, sale::float8 as sale,
+       oancf::float8 as oancf, capx::float8 as capx
 from comp.funda
 """
     + FUNDAMENTALS_ROWS_SQL
