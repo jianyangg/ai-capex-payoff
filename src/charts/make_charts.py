@@ -22,6 +22,7 @@ below does four things, in this order:
     q2_robustness      the same answer under every alternative choice
     q2_adoption        share of firms using AI, by exposure group
     q2_talk_vs_use     firms that mention AI against firms that use it, by sector
+    q2_usage_effect    do firms that use AI do better than firms that do not?
     q3_reactions       stock, CDS and bond reactions to surprise capex
     sys_spark_scaling  Spark speedup by workers        (cloud run only)
     sys_llm_runs       labelling speed and cost        (cloud run only)
@@ -77,6 +78,16 @@ CONFIDENCE = 0.95
 # Outcomes are stored as shares or log differences; charts show them in points (x 100).
 POINTS = 100
 QUARTERS_PER_YEAR = 4
+# Talk vs use: a sector gets a panel only if it reaches this many firms in some quarter.
+# With 5 to 9 firms one firm moves a line by 10 to 20 points, too noisy for a paper figure.
+MIN_FIRMS_PER_SECTOR_PANEL = 10
+# Step 25's adopter definitions in plain words, in the order the chart lists them.
+ADOPTION_LABELS = {
+    "using by 2024 Q4": "Using AI by 2024 Q4 (main)",
+    "using in at least 2 quarters by 2024 Q4": "Using AI in 2+ quarters by 2024 Q4",
+    "share of quarters using, 2022 Q4 to 2024 Q4": "Share of quarters using AI (all vs none)",
+}
+MAIN_ADOPTION_LABEL = ADOPTION_LABELS["using by 2024 Q4"]
 # The event-study line goes after this period: 2022 Q3, or fiscal 2022 for annual outcomes.
 LAST_PERIOD_BEFORE = -1
 # Step 24's robustness variants in plain words (score_dv: GPT-4's ratings in
@@ -197,14 +208,16 @@ def chart_required_path() -> Drawn:
     figure = forms.line_chart(
         paths, x="year", y="middle", series="anchor", end_labels=end_labels, band=("lowest", "highest"),
         log_y=True, y_ticks=round_log_ticks(paths["lowest"].min(), paths["highest"].max()),
-        y_format=format_millions_usd, y_label="AI revenue required per year (log scale)",
+        y_format=format_millions_usd, y_label="AI revenue required per year\n(dollars of each year, log scale)",
         title=f"Today's share prices need roughly {money_range(final['lowest'].min(), final['highest'].max())} "
               f"a year of AI revenue by {AI_LAST_EXPLICIT_YEAR} (middle cases: "
               f"{money_range(final['middle'].min(), final['middle'].max())})",
         note=f"Lines: {MIDDLE_RATE:.0%} discount rate and {MIDDLE_MARGIN:.0%} AI profit margin. Shaded: discount "
              f"rates of {percent_range(rates.min(), rates.max())} and margins of "
              f"{percent_range(margins.min(), margins.max())}. Microsoft, Alphabet, Amazon, Meta and Oracle "
-             "combined, from market values and company filings. The true starting point lies between the two: "
+             "combined, from market values and company filings. Amounts are in each year's own dollars (nominal), "
+             f"so they are higher than the inflation-adjusted {AI_LAST_EXPLICIT_YEAR} figures in the level check. "
+             "The true starting point lies between the two: "
              "reported AI revenue leaves some out, all cloud revenue counts too much. On a log scale a straight "
              "line is steady percentage growth.",
     )
@@ -456,6 +469,10 @@ def chart_talk_vs_use() -> Drawn:
     shares = ["share_talks_or_above", "share_using"]
     gap = with_quarters(read_result("q2_hype_gap.csv", ["sector", "quarter", "n_firms", *shares],
                                     dtype={"sector": str}))
+    largest = gap.groupby("sector")["n_firms"].max()
+    small_sectors = largest[largest < MIN_FIRMS_PER_SECTOR_PANEL].index
+    gap = gap[~gap["sector"].isin(small_sectors)]
+    print(f"q2_talk_vs_use: {len(small_sectors)} sector(s) left out (never {MIN_FIRMS_PER_SECTOR_PANEL} firms)")
     average = trailing_average(gap, "sector", shares)
     # "Mention but do not use" in the latest quarter, for the sectors that
     # still have enough firms then (a sector's line can stop earlier).
@@ -477,9 +494,38 @@ def chart_talk_vs_use() -> Drawn:
         note="Share of each sector's firms whose filings or calls mention AI at all, and the share that describe "
              "it in regular use (labels by a language model; 4-quarter averages). The shaded gap is firms that "
              "talk about AI or test it without using it. A line breaks where a quarter had fewer than "
-             f"{MIN_FIRMS_PER_PUBLIC_CELL} firms. With few firms per sector, one firm moves a line a long way.",
+             f"{MIN_FIRMS_PER_PUBLIC_CELL} firms. Only sectors with at least {MIN_FIRMS_PER_SECTOR_PANEL} firms "
+             "are shown; even so, one firm moves a line by several points.",
     )
     return Drawn(figure, counted=[(gap, ["n_firms"])])
+
+
+def chart_usage_effect() -> Drawn:
+    """Chart G2: firms that use AI against firms that do not, per outcome and adopter definition."""
+    table = read_result("q2_usage_association.csv", ["outcome", "variant", "b", "ci_low", "ci_high",
+                                                     "n_firms_using", "n_firms_not_using"])
+    unnamed = set(table["variant"]) - set(ADOPTION_LABELS)
+    if unnamed:
+        raise KeyError(f"no plain-words label for adopter definition(s) {sorted(unnamed)}: add them to ADOPTION_LABELS")
+    table = table.assign(variant=table["variant"].map(ADOPTION_LABELS),
+                         **{column: table[column] * POINTS for column in ["b", "ci_low", "ci_high"]})
+    require_finding(((table["ci_low"] < 0) & (table["ci_high"] > 0)).all(),
+                    "no adopter definition shows a difference that can be told apart from zero")
+    main = table[table["variant"] == MAIN_ADOPTION_LABEL]
+    figure = forms.forest(
+        table, row="variant", estimate="b", low="ci_low", high="ci_high", panel="outcome",
+        panel_titles={outcome.name: OUTCOME_TEXT[outcome.name].title for outcome in OUTCOMES},
+        row_order=list(ADOPTION_LABELS.values()), highlight={MAIN_ADOPTION_LABEL},
+        title="Firms that use AI did no better after ChatGPT than firms that do not, however 'using' is defined",
+        note="Dots: how much more each outcome changed after ChatGPT (average after minus average before) for "
+             "firms whose filings or calls describe AI in regular use, than for firms that do not, with the "
+             "industry exposure group held fixed. Lines: 95% intervals, cluster-robust by industry. "
+             f"{int(main['n_firms_using'].max())} firms using AI and {int(main['n_firms_not_using'].max())} not, "
+             "all still reporting in 2024 Q4. The last row compares firms using AI in every quarter from 2022 Q4 "
+             "to 2024 Q4 with firms using it in none. This shows a link, not a cause: stronger firms can afford "
+             "AI sooner, and firms that disclose more get labelled as using it more often.",
+    )
+    return Drawn(figure, counted=[(table, ["n_firms_using", "n_firms_not_using"])])
 
 
 # ============================================================ Q3
@@ -576,6 +622,7 @@ CHARTS = [
     Chart("q2_robustness", chart_robustness),
     Chart("q2_adoption", chart_adoption),
     Chart("q2_talk_vs_use", chart_talk_vs_use),
+    Chart("q2_usage_effect", chart_usage_effect),
     Chart("q3_reactions", chart_reactions),
     Chart("sys_spark_scaling", chart_spark_scaling, waits_for=SPARK_SCALING_FILE),
     Chart("sys_llm_runs", chart_llm_runs, waits_for=LLM_RUNS_FILE),

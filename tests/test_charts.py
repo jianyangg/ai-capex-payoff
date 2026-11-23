@@ -233,3 +233,23 @@ def test_trailing_average_needs_four_quarters_in_a_row() -> None:
     average = make_charts.trailing_average(table, "group", ["share"]).set_index("quarter")["share"]
     assert average[pd.Period("2024Q4", freq="Q")] == pytest.approx(0.3)
     assert average.drop(pd.Period("2024Q4", freq="Q")).isna().all()  # every other window has a gap
+
+
+def write_usage_results(folder, ci_low: float) -> None:
+    """Made-up Step 25 association table in the schema q2_usage.py writes."""
+    outcomes = [outcome.name for outcome in make_charts.OUTCOMES]
+    variants = list(make_charts.ADOPTION_LABELS)
+    pd.DataFrame({"outcome": np.repeat(outcomes, len(variants)), "variant": variants * len(outcomes),
+                  "b": 0.01, "ci_low": ci_low, "ci_high": 0.05, "n_firms_using": 40,
+                  "n_firms_not_using": 30}).to_csv(folder / "q2_usage_association.csv", index=False)
+
+
+def test_usage_effect_chart_draws_and_guards_its_title(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(make_charts, "RESULTS_DIR", tmp_path)
+    write_usage_results(tmp_path, ci_low=-0.03)
+    drawn = make_charts.chart_usage_effect()
+    assert len(drawn.figure.axes) >= len(make_charts.OUTCOMES)
+
+    write_usage_results(tmp_path, ci_low=0.001)  # adopters now clearly ahead: "did no better" is wrong
+    with pytest.raises(FindingChanged):
+        make_charts.chart_usage_effect()

@@ -56,6 +56,10 @@ YEARS_BETWEEN_TICKS = 2
 PANEL_ROW_ASPECT = 0.27
 ROW_ASPECT = 0.045
 ROWS_BASE_ASPECT = 0.16
+# forest: the height is sized as if there were at least this many rows. The title, panel titles
+# and note take a fixed share of the figure, so with 3 rows the plot shrank until the row labels
+# overlapped; a few rows then simply sit further apart.
+MIN_FOREST_ROWS = 6
 # Share of a panel's grid cell that its plot area (and so its title) can use;
 # the rest goes to tick labels and the space between panels.
 PANEL_TITLE_WIDTH = 0.8
@@ -362,7 +366,7 @@ def forest(data: pd.DataFrame, *, row: str, estimate: str, low: str, high: str, 
     estimate for is simply left empty there.
     """
     position = {name: index for index, name in enumerate(row_order)}
-    aspect = ROWS_BASE_ASPECT + ROW_ASPECT * len(row_order)
+    aspect = ROWS_BASE_ASPECT + ROW_ASPECT * max(len(row_order), MIN_FOREST_ROWS)
     fig, axes = panel_grid(len(panel_titles), len(panel_titles), aspect, sharey=True)
     for ax, (key, title_text) in zip(axes, panel_titles.items()):
         ax.axvline(0, color=theme.TEXT_SECONDARY, linewidth=theme.HAIRLINE)
