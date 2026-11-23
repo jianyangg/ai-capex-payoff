@@ -1,0 +1,387 @@
+"""Q2: do firms in AI-exposed industries pull ahead after ChatGPT? (Step 24)
+
+Run with:  python -m src.analysis.q2_event_study
+(after `python -m src.analysis.panel`)
+
+An EVENT STUDY compares two groups quarter by quarter around one event, here
+ChatGPT's release (30 Nov 2022, so 2022 Q4 is quarter 0). The two groups are
+the firms in the most AI-exposed third of industries (high_ai) and in the
+least exposed third (low_ai); the middle third is left out so the contrast
+is sharp. The model is
+
+  y(firm i, quarter t) = firm effect + quarter effect
+                         + sum over k of beta_k x [i is high_ai] x [t is k quarters from 2022 Q4] + error
+
+- The firm effect absorbs each firm's own normal level (a software firm's
+  margin is always higher than a grocer's).
+- The quarter effect absorbs whatever hit every firm that quarter (COVID,
+  interest rates).
+- beta_k is how much more high_ai firms changed than low_ai firms, k
+  quarters from ChatGPT, relative to quarter -1 (2022 Q3), which is left out
+  as the reference. Every firm gets the same event date, so this standard
+  "two-way fixed effects" model is the right one.
+
+Sample rules (decided by an independent methods review, 23 Nov 2026):
+- A firm counts for the quarters it reports. Keeping only firms that report
+  in every quarter would keep only survivors, and failing firms have falling
+  margins. A firm needs MIN_QUARTERS_BEFORE quarters before 2022 Q4 and
+  MIN_QUARTERS_AFTER from it on, or its change cannot be measured.
+- The sample ends in 2026 Q2: later quarters are only partly reported, by
+  early reporters, which are not typical firms.
+- Operating margin is bounded to [-1, 1] (losses at most as large as
+  sales). One fixed pair of limits for every quarter cannot create a
+  before/after difference, and no firm is dropped. The panel's 1st/99th
+  percentile clip is not enough here: about a fifth of firms go below
+  -100%, so the 1st percentile itself lies far below it.
+- Revenue per employee is used as its logarithm, because the raw ratio is
+  very skewed. It is an annual figure, so it is analysed by fiscal year.
+
+Inference: errors are clustered by industry (4-digit NAICS), because exposure
+is assigned by industry. With only a few dozen industries, ordinary
+clustered errors are too small, so the summary number also gets a wild
+cluster bootstrap p-value. The pre-trend check is a single linear pre-period
+slope, not a joint test of 14 coefficients, which rejects too often with
+this few clusters.
+
+It writes results/q2_main.csv, results/q2_robustness.csv,
+results/q2_event_coefficients.csv and one event-study plot per outcome in
+results/figures/. It prints coefficients and counts only, never a firm.
+"""
+
+from dataclasses import dataclass, field
+from collections.abc import Callable
+
+import matplotlib
+
+matplotlib.use("Agg")  # draw to files only; no window
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import pyfixest as pf
+from scipy import stats
+
+from src.analysis.exposure import NAICS4_LENGTH
+from src.analysis.q1_reverse_dcf import RESULTS_DIR
+from src.common.config import load_config
+from src.common.paths import data_path, read_parquet
+from src.ingest.wrds_pull import pull_path
+from src.llm.build_stage_table import MIN_FIRMS_PER_PUBLIC_CELL
+
+EVENT_QUARTER = pd.Period("2022Q4", freq="Q")
+LAST_QUARTER = pd.Period("2026Q2", freq="Q")
+REFERENCE_PERIOD = -1  # 2022 Q3 (or fiscal 2022 for annual outcomes)
+EVENT_FISCAL_YEAR = 2023  # the first fiscal year that is mostly after ChatGPT
+MIN_QUARTERS_BEFORE = 4
+MIN_QUARTERS_AFTER = 1
+MARGIN_BOUNDS = (-1.0, 1.0)
+HIGH, LOW = "high_ai", "low_ai"
+TECH_SECTOR = "45"  # GICS sector code of information technology
+ROBUSTNESS_START = pd.Period("2021Q3", freq="Q")  # drops the COVID quarters
+
+BOOTSTRAP_REPS = 9_999
+BOOTSTRAP_SEED = 6893
+# Smallest detectable effect at 5% significance and 80% power, using t
+# critical values with (clusters - 1) degrees of freedom, the usual
+# small-cluster correction (2.8 is the large-sample version).
+SIGNIFICANCE, POWER = 0.05, 0.80
+CONFIDENCE_Z = 1.96
+
+FIGURES_DIR = RESULTS_DIR / "figures"
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """One outcome and the time unit it is analysed in."""
+
+    name: str
+    label: str
+    annual: bool = False
+
+
+OUTCOMES = [
+    Outcome("operating_margin_bounded", "Operating margin (bounded to ±100%)"),
+    Outcome("log_revenue_per_employee", "Log revenue per employee", annual=True),
+    Outcome("forecast_revision", "Analyst forecast revisions (share up − share down)"),
+]
+
+
+# ================================================================ sample
+
+
+def prepare(panel: pd.DataFrame, firms: pd.DataFrame, sp500: set[str]) -> pd.DataFrame:
+    """Add the outcome versions, event time and the firm facts the robustness runs need."""
+    # The panel stores quarters as text ("2023Q1"); Periods allow arithmetic.
+    quarter = pd.PeriodIndex(panel["quarter"].astype(str), freq="Q")
+    data = panel.assign(
+        quarter=quarter,
+        # pyfixest needs explicit string dtypes for fixed-effect and cluster columns.
+        gvkey=panel["gvkey"].astype("string"),
+
+        operating_margin_bounded=panel["operating_margin_unclipped"].clip(*MARGIN_BOUNDS),
+        log_revenue_per_employee=np.log(panel["revenue_per_employee"]),
+        rel_q=[(q - EVENT_QUARTER).n for q in quarter],
+        rel_year=panel["fyearq"] - EVENT_FISCAL_YEAR,
+        in_sp500=panel["gvkey"].isin(sp500),
+    )
+    # The cluster is the industry whose exposure score the firm got: the
+    # first 4 digits of its NAICS code, or the whole code when Compustat
+    # only has 3 digits (exposure.py scores those by the 3-digit industry).
+    facts = firms[["gvkey", "gsector", "naics"]].astype({"gvkey": "string"})
+    facts = facts.assign(industry=facts["naics"].str[:NAICS4_LENGTH].astype("string"))
+    data = data.merge(facts[["gvkey", "gsector", "industry"]], on="gvkey", how="left", validate="many_to_one")
+    return data[data["quarter"] <= LAST_QUARTER]
+
+
+def two_groups(data: pd.DataFrame, group_column: str = "group") -> pd.DataFrame:
+    """Keep the high and low groups only, with high_ai as 0/1."""
+    kept = data[data[group_column].isin([HIGH, LOW])]
+    return kept.assign(high_ai=(kept[group_column] == HIGH).astype(int))
+
+
+def measurable_firms(data: pd.DataFrame, outcome: str) -> pd.DataFrame:
+    """Rows with the outcome, of firms with enough quarters before and after ChatGPT."""
+    rows = data.dropna(subset=[outcome])
+    before = rows[rows["rel_q"] < 0].groupby("gvkey").size()
+    after = rows[rows["rel_q"] >= 0].groupby("gvkey").size()
+    keep = before[before >= MIN_QUARTERS_BEFORE].index.intersection(after[after >= MIN_QUARTERS_AFTER].index)
+    return rows[rows["gvkey"].isin(keep)]
+
+
+def annual_rows(data: pd.DataFrame, outcome: str) -> pd.DataFrame:
+    """One row per firm and fiscal year: the panel repeats annual values in every quarter."""
+    columns = ["gvkey", "fyearq", "rel_year", "high_ai", "industry", outcome]
+    # Extra columns some robustness runs use (a continuous score), when present.
+    columns += [c for c in ["score_std"] if c in data]
+    return data.drop_duplicates(["gvkey", "fyearq"])[columns]
+
+
+# ================================================================ models
+
+
+def event_time_column(outcome: Outcome) -> tuple[str, str]:
+    """(event-time column, time fixed-effect column) for the outcome's time unit."""
+    return ("rel_year", "fyearq") if outcome.annual else ("rel_q", "quarter")
+
+
+def model_rows(data: pd.DataFrame, outcome: Outcome) -> pd.DataFrame:
+    """The regression rows, with firm, period and industry as integer codes.
+
+    pyfixest's wild bootstrap fails on text-typed fixed-effect and cluster
+    columns, so each is replaced by a number (firm_id, time_id, cluster_id);
+    the codes carry no meaning beyond "same value, same group".
+    """
+    rows = measurable_firms(data, outcome.name)
+    rows = annual_rows(rows, outcome.name) if outcome.annual else rows
+    _, time = event_time_column(outcome)
+    return rows.assign(
+        firm_id=pd.factorize(rows["gvkey"])[0],
+        time_id=pd.factorize(rows[time].astype(str))[0],
+        cluster_id=pd.factorize(rows["industry"])[0],
+    )
+
+
+def event_study(rows: pd.DataFrame, outcome: Outcome) -> pd.DataFrame:
+    """beta_k with 95% intervals, one row per event period k."""
+    event, time = event_time_column(outcome)
+    fit = pf.feols(
+        f"{outcome.name} ~ i({event}, high_ai, ref={REFERENCE_PERIOD}) | firm_id + time_id",
+        data=rows, vcov={"CRV1": "cluster_id"},
+    )
+    table = fit.tidy().reset_index()
+    # pyfixest names each term like "rel_q::-3:high_ai"; the number is k.
+    table["k"] = table["Coefficient"].str.extract(rf"{event}::(-?\d+)")[0].astype(int)
+    return table.rename(columns={"Estimate": "beta", "Std. Error": "se", "2.5%": "ci_low", "97.5%": "ci_high"})[
+        ["k", "beta", "se", "ci_low", "ci_high"]
+    ].sort_values("k")
+
+
+@dataclass
+class Summary:
+    """The single "after ChatGPT" number for one outcome and sample."""
+
+    outcome: str
+    variant: str
+    effect: float
+    se: float
+    p_cluster: float
+    p_wild: float
+    mde: float
+    pre_slope: float
+    p_pre_slope_wild: float
+    n_firms_high: int
+    n_firms_low: int
+    n_clusters: int
+    n_rows: int
+
+
+def wild_p(fit, param: str) -> float:
+    """Wild cluster bootstrap p-value (null imposed, Rademacher weights) for one coefficient."""
+    return float(fit.wildboottest(param=param, reps=BOOTSTRAP_REPS, seed=BOOTSTRAP_SEED)["Pr(>|t|)"])
+
+
+def smallest_detectable_effect(se: float, n_clusters: int) -> float:
+    """The effect size the data would detect 80% of the time at the 5% level."""
+    degrees = n_clusters - 1
+    return (stats.t.ppf(1 - SIGNIFICANCE / 2, degrees) + stats.t.ppf(POWER, degrees)) * se
+
+
+def summarise(rows: pd.DataFrame, outcome: Outcome, variant: str, treatment: str = "high_ai") -> Summary:
+    """One "after" term, plus the linear pre-trend on the pre-period rows only.
+
+    `treatment` is high_ai (0/1) in the main run, or a continuous score in
+    the robustness run that uses the score itself.
+    """
+    event, time = event_time_column(outcome)
+    rows = rows.assign(after=(rows[event] >= 0).astype(int))
+    rows = rows.assign(after_x_treatment=rows["after"] * rows[treatment])
+    fit = pf.feols(f"{outcome.name} ~ after_x_treatment | firm_id + time_id", data=rows, vcov={"CRV1": "cluster_id"})
+    effect, se = fit.coef()["after_x_treatment"], fit.se()["after_x_treatment"]
+
+    # Pre-trend: before ChatGPT, did the treated firms already drift away?
+    # A slope in event time, interacted with treatment, on pre-period rows only.
+    pre = rows[rows[event] < 0]
+    pre = pre.assign(pre_slope=pre[event] * pre[treatment])
+    pre_fit = pf.feols(f"{outcome.name} ~ pre_slope | firm_id + time_id", data=pre, vcov={"CRV1": "cluster_id"})
+
+    n_clusters = rows["industry"].nunique()
+    # With the 0/1 group, "high" is the high_ai group; with a continuous score
+    # (every scored firm, the middle third included), it is above the median.
+    is_high = rows["high_ai"] == 1 if treatment == "high_ai" else rows[treatment] > rows[treatment].median()
+    return Summary(
+        outcome=outcome.name, variant=variant, effect=float(effect), se=float(se),
+        p_cluster=float(fit.pvalue()["after_x_treatment"]), p_wild=wild_p(fit, "after_x_treatment"),
+        mde=float(smallest_detectable_effect(se, n_clusters)),
+        pre_slope=float(pre_fit.coef()["pre_slope"]), p_pre_slope_wild=wild_p(pre_fit, "pre_slope"),
+        n_firms_high=int(rows.loc[is_high, "gvkey"].nunique()), n_firms_low=int(rows.loc[~is_high, "gvkey"].nunique()),
+        n_clusters=int(n_clusters), n_rows=len(rows),
+    )
+
+
+# ============================================================ robustness
+
+
+def regroup_by(score: str) -> Callable[[pd.DataFrame], pd.DataFrame]:
+    """A variant that forms high and low thirds from another exposure score."""
+
+    def apply(data: pd.DataFrame) -> pd.DataFrame:
+        firms = data.drop_duplicates("gvkey").dropna(subset=[score])
+        thirds = pd.qcut(firms[score], q=3, labels=[LOW, "mid", HIGH]).astype(object)
+        return two_groups(data.merge(firms[["gvkey"]].assign(alt_group=thirds.values), on="gvkey"), "alt_group")
+
+    return apply
+
+
+def balanced(data: pd.DataFrame) -> pd.DataFrame:
+    """Only firms present in every quarter of the sample."""
+    n_quarters = data["quarter"].nunique()
+    full = data.groupby("gvkey")["quarter"].nunique()
+    return data[data["gvkey"].isin(full[full == n_quarters].index)]
+
+
+def no_deep_losses_before(data: pd.DataFrame) -> pd.DataFrame:
+    """Drop firms whose margin was below -100% in any quarter BEFORE ChatGPT.
+
+    Only pre-period values choose the firms, so the choice cannot depend on
+    what happened after ChatGPT.
+    """
+    before = data[data["rel_q"] < 0]
+    deep = before.loc[before["operating_margin_unclipped"] < MARGIN_BOUNDS[0], "gvkey"].unique()
+    return data[~data["gvkey"].isin(deep)]
+
+
+@dataclass
+class Variant:
+    name: str
+    select: Callable[[pd.DataFrame], pd.DataFrame] = field(default=lambda data: two_groups(data))
+    treatment: str = "high_ai"
+    margin_column: str | None = None  # replaces the main margin definition
+
+
+VARIANTS = [
+    Variant("continuous score (standardised)", lambda d: d.dropna(subset=["score"]).assign(
+        high_ai=(d["group"] == HIGH).astype(int),
+        score_std=(d["score"] - d["score"].mean()) / d["score"].std()), treatment="score_std"),
+    Variant("groups by score_dv", regroup_by("score_dv")),
+    Variant("groups by score_felten", regroup_by("score_felten")),
+    Variant("S&P 500 firms only", lambda d: two_groups(d[d["in_sp500"]])),
+    Variant("excluding technology sector", lambda d: two_groups(d[d["gsector"] != TECH_SECTOR])),
+    Variant("starting 2021 Q3", lambda d: two_groups(d[d["quarter"] >= ROBUSTNESS_START])),
+    Variant("balanced panel", lambda d: balanced(two_groups(d))),
+    Variant("margin clipped at 1st/99th percentile", margin_column="operating_margin"),
+    Variant("no deep losses before ChatGPT", lambda d: no_deep_losses_before(two_groups(d))),
+]
+
+
+def run_variant(data: pd.DataFrame, variant: Variant, outcome: Outcome) -> Summary | None:
+    """The summary number for one variant, or None if a group has too few firms to report."""
+    selected = variant.select(data)
+    if variant.margin_column and outcome.name == "operating_margin_bounded":
+        selected = selected.assign(operating_margin_bounded=selected[variant.margin_column])
+    elif variant.margin_column:
+        return None  # the margin variant only concerns the margin
+    rows = model_rows(selected, outcome)
+    summary = summarise(rows, outcome, variant.name, variant.treatment)
+    if min(summary.n_firms_high, summary.n_firms_low) < MIN_FIRMS_PER_PUBLIC_CELL:
+        return None
+    return summary
+
+
+# ================================================================ output
+
+
+def plot_event_study(coefficients: pd.DataFrame, outcome: Outcome) -> None:
+    fig, ax = plt.subplots(figsize=(8, 4.5))
+    ax.axhline(0, color="#999999", linewidth=0.8)
+    ax.axvline(-0.5, color="#555555", linewidth=1, linestyle="--")
+    ax.errorbar(coefficients["k"], coefficients["beta"],
+                yerr=[coefficients["beta"] - coefficients["ci_low"], coefficients["ci_high"] - coefficients["beta"]],
+                fmt="o", color="#0072B2", ecolor="#0072B2", elinewidth=1, capsize=2, markersize=4)
+    ax.plot([REFERENCE_PERIOD], [0], "o", color="#0072B2", markerfacecolor="white", markersize=5)
+    unit = "fiscal years" if outcome.annual else "quarters"
+    ax.set_xlabel(f"{unit.capitalize()} from ChatGPT's release (0 = {'fiscal 2023' if outcome.annual else '2022 Q4'})")
+    ax.set_ylabel(f"High-AI minus low-AI, vs {unit[:-1]} -1")
+    ax.set_title(f"{outcome.label}: high-AI firms vs low-AI firms around ChatGPT", loc="left")
+    ax.spines[["top", "right"]].set_visible(False)
+    fig.text(0.01, 0.01, "Dots: difference relative to the period before ChatGPT (hollow). Bars: 95% intervals, "
+             "errors clustered by industry.", fontsize=7.5, color="#555555")
+    fig.tight_layout(rect=(0, 0.03, 1, 1))
+    for suffix in ("png", "pdf"):
+        fig.savefig(FIGURES_DIR / f"q2_event_{outcome.name}.{suffix}", dpi=200)
+    plt.close(fig)
+
+
+def main() -> None:
+    cfg = load_config()
+    panel = read_parquet(data_path(cfg, "derived", "panel.parquet"))
+    firms = read_parquet(pull_path(cfg, "study_firms"))
+    sp500 = set(read_parquet(pull_path(cfg, "sp500_2022"))["gvkey"])
+    data = prepare(panel, firms, sp500)
+    main_sample = two_groups(data)
+
+    FIGURES_DIR.mkdir(parents=True, exist_ok=True)
+    main_rows, coefficient_tables, robustness = [], [], []
+    for outcome in OUTCOMES:
+        rows = model_rows(main_sample, outcome)
+        coefficients = event_study(rows, outcome).assign(outcome=outcome.name)
+        coefficient_tables.append(coefficients)
+        plot_event_study(coefficients, outcome)
+        main_rows.append(summarise(rows, outcome, "main"))
+        for variant in VARIANTS:
+            summary = run_variant(data, variant, outcome)
+            if summary is not None:
+                robustness.append(summary)
+
+    main_table = pd.DataFrame([vars(s) for s in main_rows])
+    robustness_table = pd.DataFrame([vars(s) for s in robustness])
+    main_table.to_csv(RESULTS_DIR / "q2_main.csv", index=False)
+    robustness_table.to_csv(RESULTS_DIR / "q2_robustness.csv", index=False)
+    pd.concat(coefficient_tables).to_csv(RESULTS_DIR / "q2_event_coefficients.csv", index=False)
+
+    columns = ["outcome", "variant", "effect", "se", "p_cluster", "p_wild", "mde", "pre_slope",
+               "p_pre_slope_wild", "n_firms_high", "n_firms_low", "n_clusters"]
+    print(main_table[columns].round(4).to_string(index=False))
+    print(robustness_table[columns].round(4).to_string(index=False))
+
+
+if __name__ == "__main__":
+    main()

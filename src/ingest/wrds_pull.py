@@ -7,6 +7,7 @@ Each pull is one query. Its result is saved as <data_root>/wrds/<name>.parquet:
 
 - fundq           quarterly company results (sales, operating income, ...);
 - funda           annual sales and employee counts;
+- sales_history   yearly sales of EVERY Compustat firm since 1980 (Step 23);
 - ibes_link       which IBES ticker belongs to which gvkey (gvkey is
                   Compustat's permanent company id; IBES, the analyst-forecast
                   database, has its own tickers);
@@ -112,6 +113,25 @@ from comp.funda
     + "order by gvkey, datadate"
 )
 
+# Step 23 asks how often ANY large company has grown as fast as Q1 requires,
+# so this pull is not limited to the sample firms: it covers every firm in
+# Compustat's North American annual file, 1980 to 2025. It reads three
+# columns only, about a few hundred thousand rows. curcd = 'USD' keeps
+# Canadian firms that report in Canadian dollars out of a US-dollar series.
+SALES_HISTORY_FIRST_YEAR = 1980
+SALES_HISTORY_LAST_YEAR = 2025
+REPORTING_CURRENCY = "USD"
+SALES_HISTORY_SQL = """
+select gvkey, fyear, sale::float8 as sale
+from comp.funda
+where indfmt = %(indfmt)s and datafmt = %(datafmt)s
+  and popsrc = %(popsrc)s and consol = %(consol)s
+  and curcd = %(curcd)s
+  and fyear between %(first_year)s and %(last_year)s
+  and sale is not null
+order by gvkey, fyear
+"""
+
 # comp.security has one row per share class, and ibtic is that share class's
 # ticker in IBES. `distinct` because two share classes of one firm often
 # carry the same IBES ticker.
@@ -204,6 +224,16 @@ def pull_funda(conn: Connection, cfg: Config, sample: pd.DataFrame) -> pd.DataFr
     return query(conn, FUNDA_SQL, fundamentals_params(cfg, sample))
 
 
+def pull_sales_history(conn: Connection, cfg: Config, sample: pd.DataFrame) -> pd.DataFrame:
+    """Yearly sales of every Compustat firm, 1980-2025 (Step 23). Ignores the sample on purpose."""
+    return query(
+        conn,
+        SALES_HISTORY_SQL,
+        COMPUSTAT_FILTERS
+        | {"curcd": REPORTING_CURRENCY, "first_year": SALES_HISTORY_FIRST_YEAR, "last_year": SALES_HISTORY_LAST_YEAR},
+    )
+
+
 def pull_ibes_link(conn: Connection, cfg: Config, sample: pd.DataFrame) -> pd.DataFrame:
     """The IBES ticker(s) of every sample firm."""
     return query(conn, IBES_LINK_SQL, {"gvkeys": gvkey_list(sample)})
@@ -271,6 +301,7 @@ class Pull:
 PULLS: dict[str, Pull] = {
     "fundq": Pull(pull_fundq, firm_column="gvkey", date_column="datadate"),
     "funda": Pull(pull_funda, firm_column="gvkey", date_column="datadate"),
+    "sales_history": Pull(pull_sales_history, firm_column="gvkey", date_column="fyear"),
     "ibes_link": Pull(pull_ibes_link, firm_column="gvkey", date_column=None),
     "ibes_revisions": Pull(pull_ibes_revisions, firm_column="ticker", date_column="statpers"),
     "prices_q1": Pull(pull_prices_q1, firm_column="gvkey", date_column="datadate"),

@@ -206,8 +206,12 @@ def clip_outcomes(panel: pd.DataFrame) -> pd.DataFrame:
     outcome means a value is treated the same whenever it occurs, so
     clipping cannot itself create a difference between before and after
     ChatGPT.
+
+    The unclipped operating margin is kept as operating_margin_unclipped,
+    because Step 24's main run bounds it to fixed limits instead (see
+    q2_event_study.py); the 1st percentile can itself lie far below -100%.
     """
-    clipped = panel.copy()
+    clipped = panel.assign(operating_margin_unclipped=panel["operating_margin"])
     for outcome in OUTCOMES:
         low, high = panel[outcome].quantile([LOWER_CLIP_QUANTILE, UPPER_CLIP_QUANTILE])
         clipped[outcome] = panel[outcome].clip(low, high)

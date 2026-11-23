@@ -1,4 +1,4 @@
-"""Download the public files that Step 9 (the AI exposure score) and Step 22 need.
+"""Download the public files that Step 9 (the AI exposure score), Step 22 and Step 23 need.
 
 Run with:  python -m src.ingest.public_download
 
@@ -53,11 +53,17 @@ CONCORDANCE_URL = "https://www.census.gov/naics/concordances/2017_to_2022_NAICS.
 DGS10_FILE = "DGS10.csv"
 DGS10_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10"
 
+# FRED: the monthly US consumer price index, to turn Step 23's historical
+# sales into 2025 dollars. It grows the same way as DGS10.
+CPI_FILE = "CPIAUCSL.csv"
+CPI_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCSL"
+
 PUBLIC_FILES = {
     ELOUNDOU_FILE: ELOUNDOU_URL,
     FELTEN_FILE: FELTEN_URL,
     CONCORDANCE_FILE: CONCORDANCE_URL,
     DGS10_FILE: DGS10_URL,
+    CPI_FILE: CPI_URL,
 }
 
 # Give up if the server sends nothing for this long, so a stuck connection

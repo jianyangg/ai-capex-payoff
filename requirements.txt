@@ -25,6 +25,8 @@ openai==3.57.0
 scipy==1.17.1
 statsmodels==0.15.0
 pyfixest==0.70.0
+# Wild cluster bootstrap p-values for pyfixest (Step 24: few industry clusters)
+wildboottest==0.3.2
 scikit-learn==1.9.1
 matplotlib==3.11.2
 
