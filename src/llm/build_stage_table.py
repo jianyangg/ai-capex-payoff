@@ -142,9 +142,12 @@ def industry_quarter_shares(stages: pd.DataFrame, exposure: pd.DataFrame) -> pd.
 def print_checks(stages: pd.DataFrame) -> None:
     """Print counts and shares over all firms only."""
     print(f"Firm-quarters: {len(stages):,}, firms: {stages['gvkey'].nunique():,}")
-    for column in ["stage_sec", "stage_call", "stage"]:
-        counts = stages[column].value_counts(dropna=False).reindex([*STAGES, None], fill_value=0)
-        print(f"{column}: " + ", ".join(f"{stage or 'unknown/no document'} {n:,}" for stage, n in counts.items()))
+    # An empty stage_sec or stage_call means no document of that kind, or a
+    # failed unit; an empty `stage` always means a failed unit.
+    empty_names = {"stage_sec": "no filing or failed", "stage_call": "no call or failed", "stage": "unknown (failed unit)"}
+    for column, empty_name in empty_names.items():
+        counts = stages[column].fillna(empty_name).value_counts().reindex([*STAGES, empty_name], fill_value=0)
+        print(f"{column}: " + ", ".join(f"{stage} {n:,}" for stage, n in counts.items()))
     year = stages["quarter"].str[:4]
     share_using = (stages["stage"] == USING).groupby(year).mean()
     print("Share of firm-quarters at `using`, by year:")
