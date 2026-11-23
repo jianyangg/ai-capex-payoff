@@ -37,6 +37,8 @@ PROJECT_DIR = Path(__file__).resolve().parents[1]
 PYTHON = PROJECT_DIR / ".venv" / "bin" / "python"
 WAIT_RETRY_MINUTES = 30
 WAIT_HOURS = 24
+SPARK_RETRIES = 1
+SPARK_RETRY_MINUTES = 2
 # A BashOperator task that exits with this code is marked "skipped", not failed.
 SKIP_EXIT_CODE = 99
 # Prefix of every download task: exit as skipped when the run says not to refresh.
@@ -89,7 +91,14 @@ with DAG(
     sec_download = ingest("sec_download", "src.ingest.sec_download")
 
     # --- Processing ---------------------------------------------------------
-    spark = task("spark_extract", "src.spark.extract_ai_passages")
+    # One retry: on the laptop, Spark's hand-off of data to its Python workers
+    # once failed with "No buffer space available" (macOS briefly running out
+    # of network buffers) and passed unchanged on the next try. The script
+    # rewrites its output whole, so running it twice is safe.
+    spark = task(
+        "spark_extract", "src.spark.extract_ai_passages",
+        retries=SPARK_RETRIES, retry_delay=pendulum.duration(minutes=SPARK_RETRY_MINUTES),
+    )
     exposure = task("exposure", "src.analysis.exposure")
     panel = task("panel", "src.analysis.panel")
     units = task("build_units", "src.llm.build_units")
