@@ -71,26 +71,28 @@ llm:
         reasoning_effort: none
       may_receive_wrds: false           # a hosted model: never WRDS text
       check_context_window: false       # a hosted API has no window setting to get wrong
-    # Earnings calls are WRDS text, so they stay on Qwen3-8B on this laptop.
+    # Earnings calls are WRDS text, so they stay on Qwen3-8B inside our Colab
+    # runtime. The laptop has no GPU fast enough (Ollama there managed about
+    # 0.13 units a second against vLLM's 2.4 on a Colab L4), so the trial runs
+    # this labeller in notebooks/label_calls_colab.ipynb, the same as the cloud run.
     call:
-      base_url: http://localhost:11434/v1   # Ollama's OpenAI-compatible endpoint
-      model: qwen3:8b-q8_0
-      api_key_env: null                 # Ollama asks for no key
-      max_concurrent_requests: 4
+      base_url: http://localhost:8000/v1    # vLLM's OpenAI-compatible endpoint inside the Colab runtime
+      model: Qwen/Qwen3-8B
+      api_key_env: null                 # our own vLLM server asks for no key
+      max_concurrent_requests: 32       # vLLM batches concurrent requests on the GPU
       temperature: 0                    # 0 = always pick the most likely token, so labels are repeatable
-      max_tokens_field: max_tokens      # Ollama ignores max_completion_tokens
-      # On Ollama, reasoning_effort "none" turns off Qwen3's thinking mode,
-      # which would otherwise write hundreds of tokens of reasoning before
-      # each label.
+      max_tokens_field: max_tokens      # vLLM accepts both names
+      # On vLLM, Qwen3's thinking mode is a switch of the chat template, so
+      # this turns it off. It would otherwise write hundreds of tokens of
+      # reasoning before each label.
       #
-      # One Ollama setting cannot go in a request: the context window. Ollama's
-      # OpenAI endpoint ignores num_ctx and defaults to 4,096 tokens, cutting
-      # longer prompts without an error. Start the server with
-      #   OLLAMA_CONTEXT_LENGTH=8192 ollama serve
+      # The context window is a vLLM start-up flag, not a request field:
+      #   vllm serve Qwen/Qwen3-8B --max-model-len 8192
       # (the number is context_length above). check_context_window checks it.
       request_extras:
-        reasoning_effort: none
-      may_receive_wrds: true            # runs on this laptop: WRDS text never leaves it
+        chat_template_kwargs:
+          enable_thinking: false
+      may_receive_wrds: true            # runs inside our own runtime: WRDS text never leaves it
       check_context_window: true
 
 sec:

@@ -100,11 +100,11 @@ def test_both_runs_ask_for_labels_the_same_way() -> None:
     # The SEC labeller is the same hosted model in both runs.
     assert trial.labeller("sec") == cloud.labeller("sec")
     assert trial.labeller("sec").model == "gpt-6-luna"
+    # The call labeller is Qwen3-8B on vLLM in Colab in both runs, at
+    # temperature 0 so labels are repeatable, with thinking mode turned off.
+    assert trial.labeller("call") == cloud.labeller("call")
     assert cloud.labeller("call").model == "Qwen/Qwen3-8B"
-    # Qwen labels call units at temperature 0 in both runs, so they are repeatable.
-    assert trial.labeller("call").temperature == cloud.labeller("call").temperature == 0
-    # Each server has its own way to turn off Qwen3's thinking mode.
-    assert trial.labeller("call").request_extras == {"reasoning_effort": "none"}
+    assert cloud.labeller("call").temperature == 0
     assert cloud.labeller("call").request_extras == {"chat_template_kwargs": {"enable_thinking": False}}
 
 
