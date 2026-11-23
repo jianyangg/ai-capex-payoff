@@ -44,17 +44,14 @@ Method choices (independent methods review, 23 Nov 2026):
 - Leverage comes from the quarter BEFORE the one being announced, whose
   balance sheet is not yet public on day d.
 
-It writes results/q3_reactions.csv and results/figures/q3_reactions.png/.pdf.
-It prints and saves regression results over at least
-MIN_FIRMS_PER_PUBLIC_CELL firms only, never one firm's reaction.
+It writes results/q3_reactions.csv; src/charts/make_charts.py draws it. Each
+row carries the events and firms its own slope rests on (the light and the
+heavy borrowers' rows count only their own), and a row resting on fewer than
+MIN_FIRMS_PER_PUBLIC_CELL firms is left out. Never one firm's reaction.
 """
 
 from dataclasses import dataclass
 
-import matplotlib
-
-matplotlib.use("Agg")  # draw to files only; no window
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import pyfixest as pf
@@ -76,8 +73,7 @@ MIN_CONTROLS = 5
 # A bond trade further than this many trading days from the window is not "around" the event.
 BOND_GAP_DAYS = 3
 WINDOW_BEFORE, WINDOW_AFTER = 1, 1  # trading days: d-1 to d+1
-HEAVY, LIGHT, ALL = "heavy borrowers", "light borrowers", "all events"
-FIGURES_DIR = RESULTS_DIR / "figures"
+HEAVY, LIGHT, ALL, DIFFERENCE = "heavy borrowers", "light borrowers", "all events", "heavy minus light"
 
 
 # ============================================================ calendar
@@ -225,7 +221,23 @@ class Slope:
     n_firms: int
 
 
-TERMS = {ALL: "all events", LIGHT: "light borrowers", HEAVY: "heavy borrowers", "difference": "heavy minus light"}
+def term_counts(rows: pd.DataFrame) -> dict[str, dict[str, int]]:
+    """Per slope: the number of events and of distinct firms it rests on.
+
+    Leverage is measured at each event, so one firm can be a light borrower
+    at one announcement and a heavy one at another; it then counts in both.
+    The difference compares the two groups, so it is only as broad as the
+    smaller one: it gets that group's firm count, and is left out with it.
+    """
+
+    def counts(events: pd.DataFrame) -> dict[str, int]:
+        return {"n_events": len(events), "n_firms": events["gvkey"].nunique()}
+
+    light, heavy = counts(rows[rows["heavy"] == 0]), counts(rows[rows["heavy"] == 1])
+    return {
+        ALL: counts(rows), LIGHT: light, HEAVY: heavy,
+        DIFFERENCE: {"n_events": len(rows), "n_firms": min(light["n_firms"], heavy["n_firms"])},
+    }
 
 
 def wild_p(fit, param: str) -> float:
@@ -237,8 +249,8 @@ def regress(data: pd.DataFrame, reaction: str, variant: str, surprise: str = "su
 
     Model 2 is reaction ~ surprise + heavy + surprise x heavy: the surprise
     coefficient is the light borrowers' slope, the interaction is how much
-    steeper the heavy borrowers' is. Errors are clustered by firm. Returns
-    nothing if fewer than MIN_FIRMS_PER_PUBLIC_CELL firms have the reaction.
+    steeper the heavy borrowers' is. Errors are clustered by firm. A slope
+    resting on fewer than MIN_FIRMS_PER_PUBLIC_CELL firms is not returned.
     """
     rows = data.dropna(subset=[reaction, surprise, "heavy"])
     n_firms = rows["gvkey"].nunique()
@@ -247,7 +259,7 @@ def regress(data: pd.DataFrame, reaction: str, variant: str, surprise: str = "su
     # pyfixest's wild bootstrap needs a numeric cluster column.
     rows = rows.assign(firm_id=pd.factorize(rows["gvkey"])[0], x=rows[surprise])
     rows = rows.assign(x_heavy=rows["x"] * rows["heavy"])
-    counts = {"n_events": len(rows), "n_firms": n_firms}
+    counts = term_counts(rows)
 
     # 95% intervals from the t distribution with (clusters - 1) degrees of
     # freedom, matching the p-values; with ~20 firms it is wider than 1.96.
@@ -255,7 +267,7 @@ def regress(data: pd.DataFrame, reaction: str, variant: str, surprise: str = "su
 
     def slope(name: str, estimate: float, se: float, p_cluster: float, p_wild: float) -> Slope:
         return Slope(reaction, variant, name, float(estimate), float(estimate - critical * se),
-                     float(estimate + critical * se), float(p_cluster), p_wild, **counts)
+                     float(estimate + critical * se), float(p_cluster), p_wild, **counts[name])
 
     simple = pf.feols(f"{reaction} ~ x", data=rows, vcov={"CRV1": "firm_id"})
     both = pf.feols(f"{reaction} ~ x + heavy + x_heavy", data=rows, vcov={"CRV1": "firm_id"})
@@ -267,39 +279,13 @@ def regress(data: pd.DataFrame, reaction: str, variant: str, surprise: str = "su
     heavy_slope = coef["x"] + coef["x_heavy"]
     # Same small-sample t distribution (clusters - 1 degrees of freedom) as the other p-values.
     heavy_p = 2 * stats.t.sf(abs(heavy_slope / heavy_se), n_firms - 1)
-    return [
-        slope(TERMS[ALL], simple.coef()["x"], simple.se()["x"], simple.pvalue()["x"], wild_p(simple, "x")),
-        slope(TERMS[LIGHT], coef["x"], se["x"], p["x"], wild_p(both, "x")),
-        slope(TERMS[HEAVY], heavy_slope, heavy_se, heavy_p, float("nan")),
-        slope(TERMS["difference"], coef["x_heavy"], se["x_heavy"], p["x_heavy"], wild_p(both, "x_heavy")),
+    slopes = [
+        slope(ALL, simple.coef()["x"], simple.se()["x"], simple.pvalue()["x"], wild_p(simple, "x")),
+        slope(LIGHT, coef["x"], se["x"], p["x"], wild_p(both, "x")),
+        slope(HEAVY, heavy_slope, heavy_se, heavy_p, float("nan")),
+        slope(DIFFERENCE, coef["x_heavy"], se["x_heavy"], p["x_heavy"], wild_p(both, "x_heavy")),
     ]
-
-
-def plot_slopes(table: pd.DataFrame) -> None:
-    """Main-run slopes for light and heavy borrowers, one panel per reaction."""
-    labels = {"stock_pct": "Stock (% excess return)", "cds_bp": "CDS spread (bp)", "bond_pct": "Bond price (%)"}
-    colours = {TERMS[LIGHT]: "#0072B2", TERMS[HEAVY]: "#D55E00"}
-    main = table[(table["variant"] == "main") & table["term"].isin(colours)]
-    reactions = [r for r in labels if r in set(main["reaction"])]
-    fig, axes = plt.subplots(1, len(reactions), figsize=(3.2 * len(reactions), 3.8))
-    for ax, reaction in zip(np.atleast_1d(axes), reactions):
-        rows = main[main["reaction"] == reaction].set_index("term").reindex(list(colours))
-        for x, (term, row) in enumerate(rows.iterrows()):
-            ax.errorbar(x, row["slope"], yerr=[[row["slope"] - row["ci_low"]], [row["ci_high"] - row["slope"]]],
-                        fmt="o", color=colours[term], ecolor=colours[term], elinewidth=1, capsize=3, markersize=7)
-        ax.axhline(0, color="#999999", linewidth=0.8)
-        ax.set_xticks(range(len(rows)), ["Light", "Heavy"])
-        ax.set_xlim(-0.6, len(rows) - 0.4)
-        ax.set_title(labels[reaction], fontsize=10)
-        ax.spines[["top", "right"]].set_visible(False)
-    np.atleast_1d(axes)[0].set_ylabel("Reaction per +100% capex surprise")
-    fig.suptitle("Market reactions to builders spending more than expected, by borrowing", x=0.01, ha="left")
-    fig.text(0.01, 0.01, "Dots: slope of the reaction on the capex surprise. Bars: 95% intervals, errors "
-             "clustered by firm. Heavy = debt/assets above the median.", fontsize=7.5, color="#555555")
-    fig.tight_layout(rect=(0, 0.04, 1, 0.95))
-    for suffix in ("png", "pdf"):
-        fig.savefig(FIGURES_DIR / f"q3_reactions.{suffix}", dpi=200)
-    plt.close(fig)
+    return [s for s in slopes if s.n_firms >= MIN_FIRMS_PER_PUBLIC_CELL]
 
 
 def clean_events(events: pd.DataFrame, calendar: pd.DatetimeIndex) -> pd.DataFrame:
@@ -348,8 +334,6 @@ def main() -> None:
     slopes += regress(data, "cds_log", "log CDS change")
     table = pd.DataFrame([vars(s) for s in slopes])
     table.to_csv(RESULTS_DIR / "q3_reactions.csv", index=False)
-    FIGURES_DIR.mkdir(parents=True, exist_ok=True)
-    plot_slopes(table)
     print(f"Events: {len(raw_events):,} pulled, {len(events):,} kept from {events['gvkey'].nunique()} firms; "
           f"with a reaction: stock {reactions['stock_pct'].notna().sum()}, CDS {reactions['cds_bp'].notna().sum()}, "
           f"bond {reactions['bond_pct'].notna().sum()}")

@@ -3,7 +3,9 @@
 import pandas as pd
 import pytest
 
-from src.analysis.q3_lenders import MIN_ANALYSTS, busy_firms, clean_events, leverage_at_events
+from src.analysis.q3_lenders import (
+    ALL, DIFFERENCE, HEAVY, LIGHT, MIN_ANALYSTS, busy_firms, clean_events, leverage_at_events, term_counts,
+)
 
 
 def test_one_event_per_firm_quarter_with_enough_analysts() -> None:
@@ -31,3 +33,13 @@ def test_leverage_comes_from_the_quarter_before_the_announced_one() -> None:
 def test_builders_with_news_nearby_are_not_controls() -> None:
     events = pd.DataFrame({"gvkey": ["1", "2", "3"], "position": [10, 12, 20]})
     assert busy_firms(events, 10, reach=2) == {"1", "2"}
+
+
+def test_light_and_heavy_slopes_count_their_own_firms() -> None:
+    # Firm 1 is light at one announcement and heavy at another, so it counts in both groups.
+    rows = pd.DataFrame({"gvkey": ["1", "1", "2", "3"], "heavy": [0.0, 1.0, 0.0, 1.0]})
+    counts = term_counts(rows)
+    assert counts[ALL] == {"n_events": 4, "n_firms": 3}
+    assert counts[LIGHT] == {"n_events": 2, "n_firms": 2} == counts[HEAVY]
+    # The difference is only as broad as the smaller group.
+    assert counts[DIFFERENCE] == {"n_events": 4, "n_firms": 2}

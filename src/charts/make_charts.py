@@ -1,0 +1,612 @@
+"""Draw every figure of the paper from the result tables (Step 28).
+
+Run with:  python -m src.charts.make_charts            (all charts)
+           python -m src.charts.make_charts q1_base_rate q3_reactions   (only these)
+(after the Step 22 to 26 analysis scripts have written results/*.csv)
+
+This is the only project-specific chart file. Each `chart_...` function
+below does four things, in this order:
+
+1. reads one or two tables from results/ (group totals only, never a firm);
+2. works out the numbers its title states and CHECKS that the finding still
+   holds (`require_finding`). The trial run and the later cloud run use this
+   same code, so a title must never outlive the result it describes;
+3. calls a generic chart form from forms.py;
+4. returns the figure with the tables whose firm counts must pass the
+   licence rule (no mark resting on fewer than 5 firms) before it is saved.
+
+    q1_required_path   AI revenue today's share prices require, 2026 to 2035
+    q1_base_rate       has any comparable firm ever grown that fast?
+    q1_level_check     required 2035 revenue against the most five firms ever sold
+    q2_event_study     did AI-exposed firms pull ahead after ChatGPT?
+    q2_robustness      the same answer under every alternative choice
+    q2_adoption        share of firms using AI, by exposure group
+    q2_talk_vs_use     firms that mention AI against firms that use it, by sector
+    q3_reactions       stock, CDS and bond reactions to surprise capex
+    sys_spark_scaling  Spark speedup by workers        (cloud run only)
+    sys_llm_runs       labelling speed and cost        (cloud run only)
+
+Figures go to results/figures/<name>.png and .pdf.
+"""
+
+import argparse
+import statistics
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+from matplotlib.figure import Figure
+from scipy import stats
+
+from src.analysis.q1_reverse_dcf import (
+    AI_FIRST_YEAR, AI_LAST_EXPLICIT_YEAR, AI_MARGINS, DISCOUNT_RATES, HIGH, LOW, RESULTS_DIR,
+)
+from src.analysis.q2_event_study import (
+    EVENT_FISCAL_YEAR, EVENT_QUARTER, FIRM_COUNT_COLUMNS, OUTCOMES, POWER, REFERENCE_PERIOD,
+)
+from src.analysis.q2_event_study import HIGH as HIGH_AI
+from src.analysis.q2_event_study import LOW as LOW_AI
+from src.analysis.q3_lenders import ALL, DIFFERENCE, HEAVY, LIGHT
+from src.charts import forms, theme
+from src.charts.helpers import (
+    format_millions_usd, format_share, require_finding, round_log_ticks, save_figure,
+)
+from src.llm.build_stage_table import MIN_FIRMS_PER_PUBLIC_CELL, USING
+
+FIGURES_DIR = RESULTS_DIR / "figures"
+
+# ---- Q1
+MAIN_GROUP = "big5"
+GROUP_LABELS = {"big5": "Five builders", "big5_plus_nvda": "Five builders and Nvidia"}
+ANCHOR_LABELS = {LOW: "reported AI revenue", HIGH: "all cloud revenue"}
+ANCHOR_SHORT = {LOW: "low start", HIGH: "high start"}
+# The middle case of Step 22's sweep: the middle discount rate and the middle AI margin.
+MIDDLE_RATE, MIDDLE_MARGIN = statistics.median(DISCOUNT_RATES), statistics.median(AI_MARGINS)
+WINDOW_YEARS = AI_LAST_EXPLICIT_YEAR - AI_FIRST_YEAR
+# Width of a base-rate bar and spacing of the x ticks, in growth per year.
+LADDER_BAR_WIDTH = 0.03
+GROWTH_TICK_STEP = 0.10
+
+# ---- Q2
+MAIN_VARIANT = "main"
+MAIN_VARIANT_LABEL = "Main result"
+# Titles call an effect "not detected" only while its bootstrap p-value is above this.
+NOT_SIGNIFICANT_ABOVE = 0.10
+CONFIDENCE = 0.95
+# Outcomes are stored as shares or log differences; charts show them in points (x 100).
+POINTS = 100
+QUARTERS_PER_YEAR = 4
+# Step 24's robustness variants in plain words (score_dv: GPT-4's ratings in
+# Eloundou et al.; score_felten: Felten, Raj and Seamans' language-model score).
+VARIANT_LABELS = {
+    MAIN_VARIANT: MAIN_VARIANT_LABEL,
+    "continuous score (standardised)": "Exposure as a score, not groups (per s.d.)",
+    "groups by score_dv": "Groups from GPT-4's exposure ratings",
+    "groups by score_felten": "Groups from Felten et al.'s score",
+    "S&P 500 firms only": "S&P 500 firms only",
+    "excluding technology sector": "Without technology firms",
+    "starting 2021 Q3": "Starting in 2021 Q3 (after COVID)",
+    "balanced panel": "Only firms reporting every quarter",
+    "margin clipped at 1st/99th percentile": "Margin clipped at 1st/99th percentile",
+    "no deep losses before ChatGPT": "No deep losses before ChatGPT",
+}
+GROUP_LABELS_AI = {HIGH_AI: "AI-exposed industries", LOW_AI: "least AI-exposed industries"}
+# 2-digit NAICS sectors in plain words (manufacturing and retail are split across codes).
+SECTOR_NAMES = {
+    "11": "Farming, forestry, fishing", "21": "Mining, oil and gas", "22": "Utilities", "23": "Construction",
+    "31": "Manufacturing: food, textiles", "32": "Manufacturing: chemicals, paper, plastics",
+    "33": "Manufacturing: metals, machines, electronics", "42": "Wholesale",
+    "44": "Retail: cars, food, clothing", "45": "Retail: general and online", "48": "Transport",
+    "49": "Couriers and warehousing", "51": "Information (software, media, telecoms)",
+    "52": "Finance and insurance", "53": "Real estate and rental", "54": "Professional and technical services",
+    "55": "Company management", "56": "Administrative services", "61": "Education", "62": "Health care",
+    "71": "Arts and recreation", "72": "Hotels and restaurants", "81": "Other services",
+    "92": "Public administration", "99": "Unclassified",
+}
+
+# ---- Q3
+# Slopes are per unit of surprise (1.0 = capex 100% above forecast, which
+# never happens); charts show them per 10 points of surprise instead.
+SURPRISE_STEP = 0.10
+REACTION_LABELS = {
+    "stock_pct": "Share price, % (vs S&P 500)",
+    "cds_bp": "CDS spread, basis points",
+    "bond_pct": "Bond price, %",
+}
+REACTION_SHORT = {"stock_pct": "share price", "cds_bp": "CDS", "bond_pct": "bonds"}
+# Unit of each reaction, for the note's "at most ..." bounds.
+REACTION_UNITS = {"stock_pct": "%", "cds_bp": " basis points", "bond_pct": "%"}
+TERM_LABELS = {ALL: "All announcements", LIGHT: "Light borrowers", HEAVY: "Heavy borrowers",
+               DIFFERENCE: "Heavy minus light"}
+
+# ---- Systems (written by the cloud run only)
+SPARK_SCALING_FILE = "spark_scaling.csv"  # columns: workers, wall_seconds
+LLM_RUNS_FILE = "llm_runs.csv"  # columns: config, docs_per_hour, usd_per_1000_docs
+
+
+@dataclass(frozen=True)
+class Drawn:
+    """A finished figure and the tables whose firm counts the licence check must pass."""
+
+    figure: Figure
+    counted: Sequence[tuple[pd.DataFrame, Sequence[str]]]
+
+
+def read_result(file_name: str, columns: Sequence[str], **read_options) -> pd.DataFrame:
+    """Read results/<file_name>, stopping with a clear message if a needed column is not there."""
+    table = pd.read_csv(RESULTS_DIR / file_name, **read_options)
+    missing = [column for column in columns if column not in table.columns]
+    if missing:
+        raise KeyError(f"results/{file_name} has no column {missing}: rerun the analysis script that writes it")
+    return table
+
+
+def money_range(low_musd: float, high_musd: float) -> str:
+    return f"{format_millions_usd(low_musd)} to {format_millions_usd(high_musd)}"
+
+
+def percent_range(low: float, high: float) -> str:
+    """Two shares as one range of whole percentages: (0.43, 0.70) -> "43-70%"."""
+    return f"{low * POINTS:.0f}-{high:.0%}"
+
+
+def firm_range(counts: pd.Series) -> str:
+    """The smallest and largest firm count as text: "24-31 firms"."""
+    low, high = int(counts.min()), int(counts.max())
+    return f"{low} firms" if low == high else f"{low}-{high} firms"
+
+
+def is_middle_case(table: pd.DataFrame) -> pd.Series:
+    return np.isclose(table["discount_rate"], MIDDLE_RATE) & np.isclose(table["ai_margin"], MIDDLE_MARGIN)
+
+
+# ============================================================ Q1
+
+
+def chart_required_path() -> Drawn:
+    """Chart A: the AI revenue path today's prices require, from a low and a high starting point."""
+    years = list(range(AI_FIRST_YEAR, AI_LAST_EXPLICIT_YEAR + 1))
+    year_columns = [f"required_{year}" for year in years]
+    table = read_result("q1_required_path.csv", ["group", "anchor", "anchor_musd", *year_columns])
+    table = table[table["group"] == MAIN_GROUP]
+
+    # One row per starting point and year: the middle case, and the lowest
+    # and highest value over all discount-rate and margin cases.
+    paths = []
+    for anchor, cases in table.groupby("anchor"):
+        middle = cases.loc[is_middle_case(cases), year_columns].iloc[0]
+        paths.append(pd.DataFrame({"anchor": anchor, "year": years, "middle": middle.to_numpy(),
+                                   "lowest": cases[year_columns].min().to_numpy(),
+                                   "highest": cases[year_columns].max().to_numpy()}))
+    paths = pd.concat(paths)
+
+    final = paths[paths["year"] == AI_LAST_EXPLICIT_YEAR].set_index("anchor")
+    require_finding(final["lowest"].max() <= final["highest"].min(),
+                    f"the low and the high start lead to overlapping {AI_LAST_EXPLICIT_YEAR} ranges")
+    anchor_musd = table.groupby("anchor")["anchor_musd"].first()
+    end_labels = {
+        anchor: f"{format_millions_usd(final.loc[anchor, 'middle'])}\nfrom {ANCHOR_LABELS[anchor]}\n"
+                f"({format_millions_usd(anchor_musd[anchor])} in {AI_FIRST_YEAR})"
+        for anchor in (LOW, HIGH)
+    }
+    rates, margins = table["discount_rate"], table["ai_margin"]
+    figure = forms.line_chart(
+        paths, x="year", y="middle", series="anchor", end_labels=end_labels, band=("lowest", "highest"),
+        log_y=True, y_ticks=round_log_ticks(paths["lowest"].min(), paths["highest"].max()),
+        y_format=format_millions_usd, y_label="AI revenue required per year (log scale)",
+        title=f"Today's share prices need roughly {money_range(final['lowest'].min(), final['highest'].max())} "
+              f"a year of AI revenue by {AI_LAST_EXPLICIT_YEAR} (middle cases: "
+              f"{money_range(final['middle'].min(), final['middle'].max())})",
+        note=f"Lines: {MIDDLE_RATE:.0%} discount rate and {MIDDLE_MARGIN:.0%} AI profit margin. Shaded: discount "
+             f"rates of {percent_range(rates.min(), rates.max())} and margins of "
+             f"{percent_range(margins.min(), margins.max())}. Microsoft, Alphabet, Amazon, Meta and Oracle "
+             "combined, from market values and company filings. The true starting point lies between the two: "
+             "reported AI revenue leaves some out, all cloud revenue counts too much. On a log scale a straight "
+             "line is steady percentage growth.",
+    )
+    return Drawn(figure, counted=[])  # public market values and company reports only: no firm counts
+
+
+def chart_base_rate() -> Drawn:
+    """Chart B: how many comparable firms ever sustained each growth rate, against the rate required."""
+    required = read_result("q1_base_rate.csv", ["group", "anchor", "required_growth_real", "size_cutoff_musd",
+                                               "n_firms", "n_firms_achieving", "firm_share_upper_95"])
+    ladder = read_result("q1_base_rate_exceedance.csv",
+                         ["size_cutoff_musd", "real_growth_at_least", "n_firms_reaching", "n_firms"])
+    anchors = read_result("q1_required_path.csv", ["group", "anchor", "anchor_musd"])
+    required = required[required["group"] == MAIN_GROUP]
+    anchor_musd = anchors[anchors["group"] == MAIN_GROUP].groupby("anchor")["anchor_musd"].first()
+
+    require_finding((required["n_firms_achieving"] == 0).all(),
+                    "no comparable firm ever reached the required real growth, in any case")
+
+    bars, bands, panel_titles, bounds = [], {}, {}, []
+    for anchor in (LOW, HIGH):
+        cases = required[required["anchor"] == anchor]
+        cutoff, n_firms = cases["size_cutoff_musd"].iloc[0], int(cases["n_firms"].iloc[0])
+        rungs = ladder[np.isclose(ladder["size_cutoff_musd"], cutoff)]
+        # Licence: a count of 1 to 4 firms is not published; zero and 5 or more are.
+        publishable = (rungs["n_firms_reaching"] == 0) | (rungs["n_firms_reaching"] >= MIN_FIRMS_PER_PUBLIC_CELL)
+        if not publishable.all():
+            print(f"q1_base_rate: {(~publishable).sum()} bar(s) left out ({anchor} start, 1 to "
+                  f"{MIN_FIRMS_PER_PUBLIC_CELL - 1} firms)")
+        rungs = rungs[publishable]
+        bars.append(rungs.assign(
+            anchor=anchor, share=rungs["n_firms_reaching"] / rungs["n_firms"],
+            label=[f"{reaching:,}" for reaching in rungs["n_firms_reaching"]],
+        ))
+        lowest, highest = cases["required_growth_real"].min(), cases["required_growth_real"].max()
+        bands[anchor] = forms.Band(
+            lowest, highest, middle=cases.loc[is_middle_case(cases), "required_growth_real"].iloc[0],
+            text=f"Required: {percent_range(lowest, highest)} a year\n0 of {n_firms:,} firms ever reached it",
+        )
+        panel_titles[anchor] = (
+            f"Starting from {ANCHOR_LABELS[anchor]} ({format_millions_usd(anchor_musd[anchor])}): compared with "
+            f"the {n_firms:,} firms that ever had sales of {format_millions_usd(cutoff)} or more"
+        )
+        bounds.append(f"{cases['firm_share_upper_95'].iloc[0]:.1%} with {n_firms:,} firms")
+    bars = pd.concat(bars)
+
+    last_tick = np.ceil(required["required_growth_real"].max() / GROWTH_TICK_STEP) * GROWTH_TICK_STEP
+    figure = forms.threshold_bars(
+        bars, x="real_growth_at_least", height="share", bar_label="label", panel="anchor",
+        panel_titles=panel_titles, bands=bands, bar_width=LADDER_BAR_WIDTH,
+        x_ticks=np.arange(0, last_tick + GROWTH_TICK_STEP / 2, GROWTH_TICK_STEP),
+        x_format=format_share, y_format=format_share,
+        x_label=f"Sales growth per year after inflation, kept up for {WINDOW_YEARS} years (at least)",
+        y_label="Share of firms that ever\ndid it (number on bar)",
+        title="No firm of comparable size has ever kept up the growth today's share prices require",
+        note=f"Bars: US-listed firms since 1980 that ever grew at least this fast over {WINDOW_YEARS} years, "
+             "starting from sales at least half the AI starting point (2025 dollars). Orange: the growth in AI "
+             "revenue that today's prices require, across all discount-rate and margin cases; line: the middle "
+             "case. Zero firms does not prove it impossible: the true share could still be up to "
+             f"{' and '.join(bounds)} (95% bound).",
+    )
+    return Drawn(figure, counted=[(bars, ["n_firms"]), (required, ["n_firms"])])
+
+
+def chart_level_check() -> Drawn:
+    """Chart C: the required 2035 AI revenue against the most any five firms ever sold in a year."""
+    level = read_result("q1_base_rate_level.csv", ["group", "anchor", "min", "median", "max",
+                                                   "largest_five_firm_sales_musd", "largest_five_firm_year"])
+    record, record_year = level["largest_five_firm_sales_musd"].iloc[0], int(level["largest_five_firm_year"].iloc[0])
+    require_finding(((level["min"] < record) & (record < level["max"])).all(),
+                    "the record five-firm sales lie inside every required range (\"about as much\", not more or less)")
+    rows = level.assign(label=[f"{GROUP_LABELS[group]}, {ANCHOR_SHORT[anchor]}"
+                               for group, anchor in zip(level["group"], level["anchor"])])
+    figure = forms.range_rows(
+        rows, row="label", low="min", mid="median", high="max", reference=record,
+        reference_label=f"Record: {format_millions_usd(record)} ({record_year})",
+        x_format=format_millions_usd,
+        x_label=f"AI revenue required in {AI_LAST_EXPLICIT_YEAR}, in 2025 dollars",
+        title=f"By {AI_LAST_EXPLICIT_YEAR} the builders' AI revenue alone must be about as large as the biggest "
+              "five firms' total sales have ever been",
+        note="Dots: median over all discount-rate and margin cases; lines: lowest to highest case. Record: sum of "
+             "the five largest firms' real sales in one year. Five builders: Microsoft, Alphabet, Amazon, Meta, "
+             f"Oracle. Low start: {ANCHOR_LABELS[LOW]}; high start: {ANCHOR_LABELS[HIGH]}.",
+    )
+    # The record is a five-firm total by construction (q1_base_rate.LEVEL_FIRMS); the table has no firm counts.
+    return Drawn(figure, counted=[])
+
+
+# ============================================================ Q2
+
+
+@dataclass(frozen=True)
+class OutcomeText:
+    """How one Step 24 outcome is worded on charts."""
+
+    title: str
+    short: str
+    # Turns the high-AI group's average before ChatGPT into a phrase.
+    describe_level: Callable[[float], str]
+
+
+OUTCOME_TEXT = {
+    "operating_margin_bounded": OutcomeText(
+        "Operating margin\n(percentage points)", "margin", lambda mean: f"{mean:.0%}"),
+    # Sales are in US$ millions and employees in thousands, so the ratio is in
+    # US$ thousands; the mean of a log, undone with exp, is a geometric mean.
+    "log_revenue_per_employee": OutcomeText(
+        "Revenue per employee\n(%)", "revenue per employee", lambda mean: f"${np.exp(mean):,.0f}k"),
+    "forecast_revision": OutcomeText(
+        "Analyst forecast revisions\n(points)", "forecast revisions", lambda mean: f"{mean * POINTS:+.0f}"),
+}
+
+
+def main_results() -> pd.DataFrame:
+    """Step 24's one-number summary per outcome, indexed by outcome."""
+    main = read_result("q2_main.csv", ["outcome", "variant", "effect", "se", "p_wild", "mde", "p_pre_slope_wild",
+                                      "n_clusters", "pre_mean_high", *FIRM_COUNT_COLUMNS])
+    return main[main["variant"] == MAIN_VARIANT].set_index("outcome")
+
+
+def chart_event_study() -> Drawn:
+    """Chart D: high-AI minus low-AI firms, period by period around ChatGPT, for each outcome."""
+    coefficients = read_result("q2_event_coefficients.csv", ["k", "beta", "ci_low", "ci_high", "outcome",
+                                                            *FIRM_COUNT_COLUMNS])
+    main = main_results()
+    require_finding((main["p_wild"] > NOT_SIGNIFICANT_ABOVE).all(),
+                    f"no outcome's after-ChatGPT effect has a bootstrap p-value below {NOT_SIGNIFICANT_ABOVE}")
+
+    estimates = ["beta", "ci_low", "ci_high"]
+    scaled = coefficients.assign(**{column: coefficients[column] * POINTS for column in estimates})
+    panels = {}
+    for outcome in OUTCOMES:
+        text, result = OUTCOME_TEXT[outcome.name], main.loc[outcome.name]
+        panels[outcome.name] = forms.EventPanel(
+            title=text.title,
+            x_label=(f"Fiscal years from {EVENT_FISCAL_YEAR}" if outcome.annual
+                     else f"Quarters from {EVENT_QUARTER.year} Q{EVENT_QUARTER.quarter}"),
+            detectable=result["mde"] * POINTS,
+            corner_note=f"High-AI level before: {text.describe_level(result['pre_mean_high'])}",
+        )
+
+    def listed(column: str) -> str:
+        return ", ".join(f"{OUTCOME_TEXT[o.name].short} {main.loc[o.name, column]:.2f}" for o in OUTCOMES)
+
+    figure = forms.event_study(
+        scaled, period="k", estimate="beta", low="ci_low", high="ci_high", panel="outcome", panels=panels,
+        reference_period=REFERENCE_PERIOD, event_label="ChatGPT",
+        y_label="High-AI minus low-AI firms",
+        title="Firms in AI-exposed industries did not pull ahead after ChatGPT, as far as this sample can tell",
+        note="Dots: the gap between firms in the most and the least AI-exposed third of industries, relative to "
+             "the period before ChatGPT (hollow dot), with firm and period effects removed. Bars: 95% intervals, "
+             "cluster-robust by industry. Grey band: too small to detect (a true effect of this size would be "
+             f"missed more than {1 - POWER:.0%} of the time). P-values for the average gap after ChatGPT (wild "
+             f"cluster bootstrap): "
+             f"{listed('p_wild')}; for a trend before it: {listed('p_pre_slope_wild')}. "
+             f"{int(main[FIRM_COUNT_COLUMNS[0]].max())} high-AI and {int(main[FIRM_COUNT_COLUMNS[1]].max())} "
+             "low-AI firms.",
+    )
+    return Drawn(figure, counted=[(coefficients, FIRM_COUNT_COLUMNS), (main, FIRM_COUNT_COLUMNS)])
+
+
+def chart_robustness() -> Drawn:
+    """Chart E: the after-ChatGPT effect under the main choice and every alternative."""
+    columns = ["outcome", "variant", "effect", "se", "n_clusters", *FIRM_COUNT_COLUMNS]
+    table = pd.concat([read_result("q2_main.csv", columns), read_result("q2_robustness.csv", columns)])
+    unnamed = set(table["variant"]) - set(VARIANT_LABELS)
+    if unnamed:
+        raise KeyError(f"no plain-words label for robustness variant(s) {sorted(unnamed)}: add them to VARIANT_LABELS")
+    # 95% interval from the t distribution with (clusters - 1) degrees of
+    # freedom, the small-sample correction Step 24 uses everywhere.
+    half_width = stats.t.ppf(1 - (1 - CONFIDENCE) / 2, table["n_clusters"] - 1) * table["se"]
+    table = table.assign(
+        variant=table["variant"].map(VARIANT_LABELS),
+        effect=table["effect"] * POINTS,
+        ci_low=(table["effect"] - half_width) * POINTS, ci_high=(table["effect"] + half_width) * POINTS,
+    )
+    require_finding(((table["ci_low"] < 0) & (table["ci_high"] > 0)).all(),
+                    "every variant's 95% interval includes zero")
+    figure = forms.forest(
+        table, row="variant", estimate="effect", low="ci_low", high="ci_high", panel="outcome",
+        panel_titles={outcome.name: OUTCOME_TEXT[outcome.name].title for outcome in OUTCOMES},
+        row_order=list(dict.fromkeys(table["variant"])), highlight={MAIN_VARIANT_LABEL},
+        title="Every alternative way of running the comparison gives the same answer: no effect that can be "
+              "told apart from zero",
+        note="Dots: average gap between high-AI and low-AI firms after ChatGPT, relative to before; lines: 95% "
+             "intervals, cluster-robust by industry. Each row changes one choice of the main result (blue). "
+             "The exposure-score row is per one standard deviation (s.d.) of exposure, so its size is not "
+             "comparable with the others. A row is empty where the variant does not apply to that outcome.",
+    )
+    return Drawn(figure, counted=[(table, FIRM_COUNT_COLUMNS)])
+
+
+def trailing_average(table: pd.DataFrame, by: str, columns: Sequence[str]) -> pd.DataFrame:
+    """Per value of `by`: each quarter's average of `columns` over the latest four quarters.
+
+    First-quarter AI labels run high every year (the annual report is the
+    longest filing), so a single quarter mixes the trend with the season; a
+    four-quarter average always holds one of each quarter. A quarter is
+    left empty when any of its four is missing, so a gap in the data shows
+    as a gap in the line instead of an average over a shorter span.
+    """
+    smoothed = []
+    for key, rows in table.groupby(by):
+        every_quarter = pd.period_range(rows["quarter"].min(), rows["quarter"].max(), freq="Q")
+        rows = rows.set_index("quarter").reindex(every_quarter).rename_axis("quarter")
+        average = rows[list(columns)].rolling(QUARTERS_PER_YEAR, min_periods=QUARTERS_PER_YEAR).mean()
+        smoothed.append(average.assign(**{by: key}).reset_index())
+    smoothed = pd.concat(smoothed)
+    return smoothed.assign(date=smoothed["quarter"].dt.to_timestamp())
+
+
+def with_quarters(table: pd.DataFrame) -> pd.DataFrame:
+    """The table with its quarter text ("2023Q1") as a pandas Period, which allows date arithmetic."""
+    return table.assign(quarter=pd.PeriodIndex(table["quarter"], freq="Q"))
+
+
+def chart_adoption() -> Drawn:
+    """Chart F: the share of firms at the `using` stage, by exposure group."""
+    using = f"share_{USING}"
+    adoption = with_quarters(read_result("q2_adoption.csv", ["group", "quarter", using, "n_firms"]))
+    average = trailing_average(adoption, "group", [using]).dropna(subset=[using])
+    before = average[average["quarter"] == EVENT_QUARTER].set_index("group")[using]
+    latest = average[average["quarter"] == average["quarter"].max()].set_index("group")[using]
+    require_finding((latest > before).all(), "the share of firms using AI rose in both groups after ChatGPT")
+
+    end_labels = {}
+    for group in (HIGH_AI, LOW_AI):
+        counts = adoption.loc[adoption["group"] == group, "n_firms"]
+        end_labels[group] = f"{latest[group]:.0%}\n{GROUP_LABELS_AI[group]}\n({firm_range(counts)})"
+    figure = forms.line_chart(
+        average, x="date", y=using, series="group", end_labels=end_labels, y_format=format_share, zero_based=True,
+        y_label="Share of firms using AI (4-quarter average)",
+        events={EVENT_QUARTER.to_timestamp(): "ChatGPT"},
+        title=f"Since ChatGPT the share of firms using AI has risen from {before[HIGH_AI]:.0%} to "
+              f"{latest[HIGH_AI]:.0%} in AI-exposed industries and from {before[LOW_AI]:.0%} to "
+              f"{latest[LOW_AI]:.0%} in the least exposed",
+        note="A firm counts as using AI in a quarter when its SEC filings or earnings calls describe AI in "
+             "regular use, as read by a language model. Each point averages the latest four quarters, which "
+             "removes a first-quarter jump in the labels. Groups: firms in the most and the least AI-exposed "
+             "third of industries; the number of firms with a label changes from quarter to quarter.",
+    )
+    return Drawn(figure, counted=[(adoption, ["n_firms"])])
+
+
+def chart_talk_vs_use() -> Drawn:
+    """Chart G: per sector, firms that mention AI at all against firms that use it."""
+    shares = ["share_talks_or_above", "share_using"]
+    gap = with_quarters(read_result("q2_hype_gap.csv", ["sector", "quarter", "n_firms", *shares],
+                                    dtype={"sector": str}))
+    average = trailing_average(gap, "sector", shares)
+    # "Mention but do not use" in the latest quarter, for the sectors that
+    # still have enough firms then (a sector's line can stop earlier).
+    last_quarter = average["quarter"].max()
+    latest = average[average["quarter"] == last_quarter].dropna(subset=shares)
+    latest_gap = latest[shares[0]] - latest[shares[1]]
+    require_finding((latest_gap > 0).all(),
+                    f"in every sector with data in {last_quarter}, some firms mention AI without using it")
+
+    panel_titles = {
+        sector: f"{SECTOR_NAMES[sector]}\n({firm_range(rows['n_firms'])})" for sector, rows in gap.groupby("sector")
+    }
+    figure = forms.small_multiples(
+        average, x="date", lines={shares[0]: "Mention AI", shares[1]: "Use AI"}, panel="sector",
+        panel_titles=panel_titles, y_format=format_share, shade_between=True,
+        title=f"More firms talk about AI than use it: in the year to {last_quarter.year} Q{last_quarter.quarter} "
+              f"the gap was {latest_gap.min() * POINTS:.0f} to {latest_gap.max() * POINTS:.0f} in every 100 "
+              "firms, depending on the sector",
+        note="Share of each sector's firms whose filings or calls mention AI at all, and the share that describe "
+             "it in regular use (labels by a language model; 4-quarter averages). The shaded gap is firms that "
+             "talk about AI or test it without using it. A line breaks where a quarter had fewer than "
+             f"{MIN_FIRMS_PER_PUBLIC_CELL} firms. With few firms per sector, one firm moves a line a long way.",
+    )
+    return Drawn(figure, counted=[(gap, ["n_firms"])])
+
+
+# ============================================================ Q3
+
+
+def chart_reactions() -> Drawn:
+    """Chart H: how share prices, CDS spreads and bond prices move with surprise capex."""
+    slopes = read_result("q3_reactions.csv", ["reaction", "variant", "term", "slope", "ci_low", "ci_high",
+                                              "n_events", "n_firms"])
+    main = slopes[(slopes["variant"] == MAIN_VARIANT) & slopes["reaction"].isin(REACTION_LABELS)]
+    main = main.assign(**{column: main[column] * SURPRISE_STEP for column in ["slope", "ci_low", "ci_high"]},
+                       term=main["term"].map(TERM_LABELS))
+    require_finding(((main["ci_low"] < 0) & (main["ci_high"] > 0)).all(),
+                    "every reaction's 95% interval includes zero, for light and heavy borrowers alike")
+
+    every_event = main[main["term"] == TERM_LABELS[ALL]].set_index("reaction")
+    sample = "; ".join(f"{REACTION_SHORT[reaction]}: {int(row['n_events'])} announcements by "
+                       f"{int(row['n_firms'])} firms" for reaction, row in every_event.iterrows())
+    # How big a reaction the intervals still allow: the largest distance from
+    # zero of any interval edge, per reaction. This decides whether "no
+    # reaction" means "small for sure" or just "too noisy to tell".
+    widest = main.assign(edge=main[["ci_low", "ci_high"]].abs().max(axis="columns")).groupby("reaction")["edge"].max()
+    bounds = "; ".join(f"{REACTION_SHORT[reaction]} by at most {edge:.2g}{REACTION_UNITS[reaction]}"
+                       for reaction, edge in widest.items())
+    figure = forms.forest(
+        main, row="term", estimate="slope", low="ci_low", high="ci_high", panel="reaction",
+        panel_titles={r: label for r, label in REACTION_LABELS.items() if r in set(main["reaction"])},
+        row_order=list(TERM_LABELS.values()), highlight={TERM_LABELS[DIFFERENCE]},
+        title="Neither shareholders nor lenders visibly react when AI builders spend more than expected, and "
+              "heavy borrowers are treated no differently",
+        note=f"Dots: change over the two days around a capex announcement, per {SURPRISE_STEP * POINTS:.0f} "
+             "points of spending above the analysts' forecast; lines: 95% intervals, cluster-robust by firm. "
+             "Worried lenders would show as a CDS spread to the right of zero and a bond price to the left, "
+             "more so for heavy borrowers (debt over assets above the median); the last row tests that "
+             f"difference. Even at the edges of the intervals, a {SURPRISE_STEP * POINTS:.0f}-point surprise "
+             f"moves {bounds}. Sample: {sample}.",
+    )
+    return Drawn(figure, counted=[(main, ["n_firms"])])
+
+
+# ============================================================ systems
+
+
+def chart_spark_scaling() -> Drawn:
+    """Chart I(a): Spark run time with more workers, against the ideal."""
+    runs = read_result(SPARK_SCALING_FILE, ["workers", "wall_seconds"]).sort_values("workers")
+    fewest, most = runs.iloc[0], runs.iloc[-1]
+    speedup = fewest["wall_seconds"] / most["wall_seconds"]
+    figure = forms.speedup_chart(
+        runs, workers="workers", seconds="wall_seconds", measured_label=f"{speedup:.1f}x\nmeasured",
+        ideal_label=f"{most['workers'] / fewest['workers']:g}x\nideal", x_label="Spark workers",
+        y_label=f"Speed relative to {int(fewest['workers'])} worker(s)",
+        title=f"With {int(most['workers'])} workers the Spark passage extraction runs {speedup:.1f} times as fast "
+              f"as with {int(fewest['workers'])}",
+        note="Speed: run time with the fewest workers divided by run time with this many. Ideal: twice the "
+             "workers, half the time.",
+    )
+    return Drawn(figure, counted=[])  # run times, no firm data
+
+
+def chart_llm_runs() -> Drawn:
+    """Chart I(b): labelling speed and cost of each model setup, side by side."""
+    runs = read_result(LLM_RUNS_FILE, ["config", "docs_per_hour", "usd_per_1000_docs"])
+    fastest = runs.loc[runs["docs_per_hour"].idxmax()]
+    cheapest = runs.loc[runs["usd_per_1000_docs"].idxmin()]
+    figure = forms.paired_bars(
+        runs, row="config",
+        measures={"docs_per_hour": forms.Measure("Documents labelled per hour", "{:,.0f}".format),
+                  "usd_per_1000_docs": forms.Measure("Cost per 1,000 documents", "${:,.2f}".format)},
+        title=f"{fastest['config']} labels fastest ({fastest['docs_per_hour']:,.0f} documents an hour); "
+              f"{cheapest['config']} is cheapest (${cheapest['usd_per_1000_docs']:,.2f} per 1,000)",
+        note="One row per model setup, measured on the same documents.",
+    )
+    return Drawn(figure, counted=[])  # run times and prices, no firm data
+
+
+# ============================================================ run
+
+
+@dataclass(frozen=True)
+class Chart:
+    """One figure: its file name, the function that draws it, and (for cloud-only charts) the file it waits for."""
+
+    name: str
+    draw: Callable[[], Drawn]
+    waits_for: str | None = None
+
+
+CHARTS = [
+    Chart("q1_required_path", chart_required_path),
+    Chart("q1_base_rate", chart_base_rate),
+    Chart("q1_level_check", chart_level_check),
+    Chart("q2_event_study", chart_event_study),
+    Chart("q2_robustness", chart_robustness),
+    Chart("q2_adoption", chart_adoption),
+    Chart("q2_talk_vs_use", chart_talk_vs_use),
+    Chart("q3_reactions", chart_reactions),
+    Chart("sys_spark_scaling", chart_spark_scaling, waits_for=SPARK_SCALING_FILE),
+    Chart("sys_llm_runs", chart_llm_runs, waits_for=LLM_RUNS_FILE),
+]
+
+
+def remove_stale_figures() -> None:
+    """Delete PNG and PDF files in the figures folder that no current chart writes."""
+    current = {chart.name for chart in CHARTS}
+    for path in sorted(FIGURES_DIR.glob("*")):
+        if path.suffix in {".png", ".pdf"} and path.stem not in current:
+            path.unlink()
+            print(f"Removed {path.name}: no chart of that name any more")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("names", nargs="*", help="charts to draw (default: all)")
+    names = parser.parse_args().names
+    unknown = set(names) - {chart.name for chart in CHARTS}
+    if unknown:
+        parser.error(f"no chart called {sorted(unknown)}; choose from {[chart.name for chart in CHARTS]}")
+
+    theme.apply_theme()
+    for chart in CHARTS:
+        if names and chart.name not in names:
+            continue
+        if chart.waits_for and not (RESULTS_DIR / chart.waits_for).exists():
+            print(f"Skipped {chart.name}: results/{chart.waits_for} is written by the cloud run only")
+            continue
+        drawn = chart.draw()
+        png, _ = save_figure(drawn.figure, FIGURES_DIR, chart.name, drawn.counted, MIN_FIRMS_PER_PUBLIC_CELL)
+        print(f"Wrote {png} and .pdf")
+    if not names:
+        remove_stale_figures()
+
+
+if __name__ == "__main__":
+    main()

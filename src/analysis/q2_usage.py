@@ -23,16 +23,12 @@ its filings and calls, Step 20) in three ways:
 The outcomes are Step 24's: margin bounded to [-1, 1], log revenue per
 employee and analyst forecast revisions, up to 2026 Q2.
 
-It writes results/q2_usage.csv (item 2), results/q2_adoption.csv (item 1),
-results/q2_hype_gap.csv (item 3) and results/figures/q2_adoption.png/.pdf.
+It writes results/q2_usage.csv (item 2), results/q2_adoption.csv (item 1) and
+results/q2_hype_gap.csv (item 3); src/charts/make_charts.py draws them.
 Licence rule: every cell covers at least MIN_FIRMS_PER_PUBLIC_CELL firms;
 smaller cells are dropped whole, firm count included.
 """
 
-import matplotlib
-
-matplotlib.use("Agg")  # draw to files only; no window
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
@@ -46,10 +42,6 @@ from src.llm.labels import STAGES
 ADOPTION_DEADLINE = pd.Period("2024Q4", freq="Q")
 TALKS = "talks"
 ADOPTERS, TALKERS = "using by 2024 Q4", "never past talks"
-FIGURES_DIR = RESULTS_DIR / "figures"
-# Okabe-Ito colours, distinct for colour-blind readers.
-GROUP_COLOURS = {HIGH: "#0072B2", LOW: "#E69F00"}
-GROUP_LABELS = {HIGH: "High-AI-exposure industries", LOW: "Low-AI-exposure industries"}
 
 
 def known_stages(stages: pd.DataFrame) -> pd.DataFrame:
@@ -110,27 +102,6 @@ def hype_gap(stages: pd.DataFrame, sectors: pd.Series) -> pd.DataFrame:
     return table[table["n_firms"] >= MIN_FIRMS_PER_PUBLIC_CELL].reset_index()
 
 
-def plot_adoption(curve: pd.DataFrame) -> None:
-    fig, ax = plt.subplots(figsize=(8, 4.5))
-    for group in (HIGH, LOW):
-        rows = curve[curve["group"] == group]
-        ax.plot(rows["quarter"].dt.to_timestamp(), rows[f"share_{USING}"], color=GROUP_COLOURS[group],
-                linewidth=2, label=GROUP_LABELS[group])
-    ax.axvline(EVENT_QUARTER.to_timestamp(), color="#555555", linewidth=1, linestyle="--")
-    ax.set_ylabel("Share of firms at the `using` stage")
-    ax.set_xlabel("Quarter")
-    ax.yaxis.set_major_formatter(lambda value, _: f"{value:.0%}")
-    ax.set_title("Firms in AI-exposed industries report using AI more often", loc="left")
-    ax.spines[["top", "right"]].set_visible(False)
-    ax.legend(frameon=False, loc="upper left")
-    fig.text(0.01, 0.01, "Stage from each firm's SEC filings and earnings calls, labelled by an LLM. "
-             "Dashed line: ChatGPT's release (2022 Q4).", fontsize=7.5, color="#555555")
-    fig.tight_layout(rect=(0, 0.03, 1, 1))
-    for suffix in ("png", "pdf"):
-        fig.savefig(FIGURES_DIR / f"q2_adoption.{suffix}", dpi=200)
-    plt.close(fig)
-
-
 def main() -> None:
     cfg = load_config()
     stages = known_stages(read_parquet(data_path(cfg, "derived", "ai_stage.parquet")))
@@ -147,8 +118,6 @@ def main() -> None:
     gains = gains_by_adoption(panel, adoption_class(stages))
     gap = hype_gap(stages, firm_facts["naics4"].str[:SECTOR_DIGITS])
 
-    FIGURES_DIR.mkdir(parents=True, exist_ok=True)
-    plot_adoption(curve)
     gains.to_csv(RESULTS_DIR / "q2_usage.csv", index=False)
     curve.to_csv(RESULTS_DIR / "q2_adoption.csv", index=False)
     gap.to_csv(RESULTS_DIR / "q2_hype_gap.csv", index=False)

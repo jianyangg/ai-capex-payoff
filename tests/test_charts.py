@@ -1,0 +1,235 @@
+"""Checks of the chart code on small made-up tables (no project data is read).
+
+Three things are tested: every chart form draws, the two safety checks stop
+a bad chart (too few firms; a title the data no longer supports), and saving
+writes both file types.
+"""
+
+import numpy as np
+import pandas as pd
+import pytest
+from matplotlib import pyplot as plt
+from matplotlib.figure import Figure
+
+from src.analysis.q3_lenders import ALL, DIFFERENCE, HEAVY, LIGHT
+from src.charts import forms, make_charts, theme
+from src.charts.helpers import (
+    FindingChanged, TooFewFirms, check_min_count, format_millions_usd, require_finding, round_log_ticks,
+    save_figure, spread_apart,
+)
+
+MIN_FIRMS = 5
+TITLE, NOTE = "A made-up message", "A made-up note."
+
+
+@pytest.fixture(autouse=True)
+def themed():
+    """Every test draws with the project theme, and leaves no figure open."""
+    theme.apply_theme()
+    yield
+    plt.close("all")
+
+
+# ------------------------------------------------------------------ forms
+
+
+def test_line_chart_draws_two_series_with_a_band_on_a_log_axis() -> None:
+    years = [2026, 2027, 2028]
+    data = pd.DataFrame({"year": years * 2, "series": ["a"] * 3 + ["b"] * 3, "value": [1, 2, 4, 3, 4, 5.0]})
+    data = data.assign(low=data["value"] * 0.8, high=data["value"] * 1.2)
+    fig = forms.line_chart(data, x="year", y="value", series="series", end_labels={"a": "A\nfast", "b": "B"},
+                           band=("low", "high"), log_y=True, y_format="{:g}".format, y_label="Value",
+                           events={2027: "event"}, title=TITLE, note=NOTE)
+    assert isinstance(fig, Figure)
+
+
+def test_line_chart_refuses_more_series_than_distinct_colours() -> None:
+    names = [str(i) for i in range(len(theme.SERIES_COLOURS) + 1)]
+    data = pd.DataFrame({"x": [0] * len(names), "y": [1.0] * len(names), "series": names})
+    with pytest.raises(ValueError, match="colours"):
+        forms.line_chart(data, x="x", y="y", series="series", end_labels={name: name for name in names},
+                         y_format="{:g}".format, y_label="", title=TITLE, note=NOTE)
+
+
+def test_small_multiples_draws_one_panel_per_group_with_dates() -> None:
+    dates = pd.date_range("2024-01-01", periods=4, freq="QS")
+    data = pd.concat([pd.DataFrame({"date": dates, "talk": [0.2, 0.3, 0.4, 0.5], "use": [0.1, 0.1, 0.2, 0.3],
+                                    "sector": sector}) for sector in ["51", "72"]])
+    fig = forms.small_multiples(data, x="date", lines={"talk": "Talk", "use": "Use"}, panel="sector",
+                                panel_titles={"51": "Information", "72": "Hotels"}, y_format="{:.0%}".format,
+                                shade_between=True, title=TITLE, note=NOTE)
+    assert sum(ax.get_visible() for ax in fig.axes) == 2
+
+
+def test_threshold_bars_draws_one_panel_per_band() -> None:
+    bars = pd.DataFrame({"panel": ["low", "low", "high"], "growth": [0.05, 0.10, 0.05],
+                         "share": [0.4, 0.1, 0.3], "label": ["40", "10", "30"]})
+    bands = {"low": forms.Band(0.4, 0.6, 0.5, "Required"), "high": forms.Band(0.1, 0.3, 0.2, "Required")}
+    fig = forms.threshold_bars(bars, x="growth", height="share", bar_label="label", panel="panel",
+                               panel_titles={"low": "Low start", "high": "High start"}, bands=bands, bar_width=0.03,
+                               x_ticks=[0, 0.2, 0.4, 0.6], x_format="{:.0%}".format, y_format="{:.0%}".format,
+                               x_label="Growth", y_label="Share", title=TITLE, note=NOTE)
+    assert isinstance(fig, Figure)
+
+
+def test_range_rows_draws() -> None:
+    data = pd.DataFrame({"row": ["A", "B"], "low": [1.0, 2.0], "mid": [2.0, 3.0], "high": [4.0, 5.0]})
+    fig = forms.range_rows(data, row="row", low="low", mid="mid", high="high", reference=3.0,
+                           reference_label="Record", x_format="{:g}".format, x_label="Value", title=TITLE, note=NOTE)
+    assert isinstance(fig, Figure)
+
+
+def test_event_study_draws_one_panel_per_outcome() -> None:
+    periods = [-3, -2, 0, 1]
+    data = pd.DataFrame({"k": periods * 2, "outcome": ["a"] * 4 + ["b"] * 4, "beta": np.linspace(-1, 1, 8)})
+    data = data.assign(low=data["beta"] - 1, high=data["beta"] + 1)
+    panels = {"a": forms.EventPanel("A", "Quarters", detectable=2.0, corner_note="Level before: 3"),
+              "b": forms.EventPanel("B", "Years")}
+    fig = forms.event_study(data, period="k", estimate="beta", low="low", high="high", panel="outcome",
+                            panels=panels, reference_period=-1, event_label="Event", y_label="Gap",
+                            title=TITLE, note=NOTE)
+    assert len(fig.axes) == 2
+
+
+def test_forest_draws_and_leaves_a_missing_row_empty() -> None:
+    data = pd.DataFrame({"row": ["main", "other", "main"], "panel": ["a", "a", "b"], "estimate": [0.1, -0.2, 0.3]})
+    data = data.assign(low=data["estimate"] - 1, high=data["estimate"] + 1)
+    fig = forms.forest(data, row="row", estimate="estimate", low="low", high="high", panel="panel",
+                       panel_titles={"a": "A", "b": "B"}, row_order=["main", "other"], highlight={"main"},
+                       title=TITLE, note=NOTE)
+    assert len(fig.axes) == 2
+
+
+def test_speedup_chart_and_paired_bars_draw() -> None:
+    runs = pd.DataFrame({"workers": [2, 4, 8], "seconds": [100.0, 55.0, 30.0]})
+    speed = forms.speedup_chart(runs, workers="workers", seconds="seconds", measured_label="3.3x", ideal_label="4x",
+                                x_label="Workers", y_label="Speed", title=TITLE, note=NOTE)
+    setups = pd.DataFrame({"config": ["small", "large"], "speed": [900.0, 300.0], "cost": [0.5, 2.0]})
+    bars = forms.paired_bars(setups, row="config", title=TITLE, note=NOTE,
+                             measures={"speed": forms.Measure("Per hour", "{:,.0f}".format),
+                                       "cost": forms.Measure("Cost", "${:.2f}".format)})
+    assert isinstance(speed, Figure) and isinstance(bars, Figure)
+
+
+# ------------------------------------------------------------------ helpers
+
+
+def test_overlapping_labels_are_moved_just_clear_and_stay_centred() -> None:
+    placed = spread_apart([10.0, 11.0], heights=[4.0, 4.0])
+    assert placed[1] - placed[0] == pytest.approx(4.0)
+    assert np.mean(placed) == pytest.approx(10.5)
+    assert spread_apart([0.0, 50.0], heights=[4.0, 4.0]) == [0.0, 50.0]  # already clear: untouched
+
+
+def test_log_ticks_are_round_numbers_inside_the_range() -> None:
+    assert round_log_ticks(62, 6_000) == [100, 250, 500, 1_000, 2_500, 5_000]
+
+
+def test_money_is_written_in_billions_and_trillions() -> None:
+    assert [format_millions_usd(v) for v in (62_000, 3_200_000, 5_000_000)] == ["$62bn", "$3.2tn", "$5tn"]
+
+
+# ------------------------------------------------------------------ safety checks
+
+
+def test_a_firm_count_under_the_minimum_stops_the_check_and_the_save(tmp_path) -> None:
+    table = pd.DataFrame({"n_firms": [12, MIN_FIRMS - 1]})
+    with pytest.raises(TooFewFirms):
+        check_min_count(table, ["n_firms"], MIN_FIRMS)
+    fig, _ = plt.subplots()
+    with pytest.raises(TooFewFirms):
+        save_figure(fig, tmp_path, "refused", [(table, ["n_firms"])], MIN_FIRMS)
+    assert not list(tmp_path.iterdir())  # nothing was written
+
+
+def test_save_figure_writes_png_and_pdf(tmp_path) -> None:
+    fig, _ = plt.subplots()
+    paths = save_figure(fig, tmp_path, "chart", [(pd.DataFrame({"n_firms": [MIN_FIRMS]}), ["n_firms"])], MIN_FIRMS)
+    assert [path.name for path in paths] == ["chart.png", "chart.pdf"]
+    assert all(path.stat().st_size > 0 for path in paths)
+
+
+def test_require_finding_raises_only_when_the_claim_fails() -> None:
+    require_finding(True, "holds")
+    with pytest.raises(FindingChanged, match="no firm"):
+        require_finding(False, "no firm ever did it")
+
+
+# ------------------------------------------------------------------ project charts on made-up results
+
+
+def write_base_rate_results(folder, n_firms_achieving: int) -> None:
+    """Made-up Step 22 and 23 tables: two starting points, two cases each, 100 comparable firms."""
+    cases = pd.DataFrame({"group": "big5", "anchor": ["low", "low", "high", "high"],
+                          "discount_rate": [0.09, 0.08] * 2, "ai_margin": [0.25, 0.15] * 2})
+    cases.assign(anchor_musd=[60_000.0, 60_000.0, 400_000.0, 400_000.0]).to_csv(
+        folder / "q1_required_path.csv", index=False)
+    cases.assign(required_growth_real=[0.5, 0.6, 0.2, 0.3], size_cutoff_musd=[30_000.0, 30_000.0, 200_000.0, 200_000.0],
+                 n_firms=100, n_firms_achieving=n_firms_achieving, firm_share_upper_95=0.03).to_csv(
+        folder / "q1_base_rate.csv", index=False)
+    pd.DataFrame({"size_cutoff_musd": [30_000.0, 30_000.0, 200_000.0], "real_growth_at_least": [0.05, 0.10, 0.05],
+                  "n_firms_reaching": [40, 3, 0], "n_firms": 100}).to_csv(
+        folder / "q1_base_rate_exceedance.csv", index=False)
+
+
+def test_base_rate_title_is_refused_once_a_firm_reaches_the_required_growth(tmp_path, monkeypatch, capsys) -> None:
+    monkeypatch.setattr(make_charts, "RESULTS_DIR", tmp_path)
+    write_base_rate_results(tmp_path, n_firms_achieving=0)
+    drawn = make_charts.chart_base_rate()
+    assert isinstance(drawn.figure, Figure)
+    assert "1 bar(s) left out" in capsys.readouterr().out  # the bar resting on 3 firms is not drawn
+
+    write_base_rate_results(tmp_path, n_firms_achieving=7)
+    with pytest.raises(FindingChanged):
+        make_charts.chart_base_rate()
+
+
+def write_event_study_results(folder, p_wild: float) -> None:
+    """Made-up Step 24 tables in the schema q2_event_study.py writes, firm counts and pre-ChatGPT mean included."""
+    outcomes = [outcome.name for outcome in make_charts.OUTCOMES]
+    periods = [-2, 0, 1]
+    coefficients = pd.DataFrame({"k": periods * len(outcomes), "outcome": np.repeat(outcomes, len(periods)),
+                                 "beta": 0.01, "se": 0.02, "ci_low": -0.03, "ci_high": 0.05,
+                                 "n_firms_high": 30, "n_firms_low": 40})
+    coefficients.to_csv(folder / "q2_event_coefficients.csv", index=False)
+    pd.DataFrame({"outcome": outcomes, "variant": "main", "effect": -0.01, "se": 0.03, "p_wild": p_wild, "mde": 0.08,
+                  "p_pre_slope_wild": 0.5, "n_clusters": 45, "pre_mean_high": [0.1, 6.0, 0.05],
+                  "n_firms_high": 30, "n_firms_low": 40}).to_csv(folder / "q2_main.csv", index=False)
+
+
+def test_event_study_chart_reads_the_new_columns_and_guards_its_title(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(make_charts, "RESULTS_DIR", tmp_path)
+    write_event_study_results(tmp_path, p_wild=0.7)
+    drawn = make_charts.chart_event_study()
+    assert len(drawn.figure.axes) == len(make_charts.OUTCOMES)
+
+    write_event_study_results(tmp_path, p_wild=0.01)  # an effect appears: "did not pull ahead" is now wrong
+    with pytest.raises(FindingChanged):
+        make_charts.chart_event_study()
+
+
+def test_a_result_table_without_a_needed_column_is_reported_clearly(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(make_charts, "RESULTS_DIR", tmp_path)
+    write_event_study_results(tmp_path, p_wild=0.7)
+    pd.read_csv(tmp_path / "q2_main.csv").drop(columns="pre_mean_high").to_csv(tmp_path / "q2_main.csv", index=False)
+    with pytest.raises(KeyError, match="pre_mean_high"):
+        make_charts.chart_event_study()
+
+
+def test_reactions_chart_draws_from_rows_with_their_own_firm_counts(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(make_charts, "RESULTS_DIR", tmp_path)
+    terms = [ALL, LIGHT, HEAVY, DIFFERENCE]
+    pd.DataFrame({"reaction": "stock_pct", "variant": "main", "term": terms, "slope": 0.1, "ci_low": -1.0,
+                  "ci_high": 1.2, "n_events": [300, 160, 140, 300], "n_firms": [22, 15, 12, 12]}).to_csv(
+        tmp_path / "q3_reactions.csv", index=False)
+    drawn = make_charts.chart_reactions()
+    save_figure(drawn.figure, tmp_path, "q3", drawn.counted, MIN_FIRMS)
+    assert (tmp_path / "q3.pdf").exists()
+
+
+def test_trailing_average_needs_four_quarters_in_a_row() -> None:
+    quarters = pd.PeriodIndex(["2024Q1", "2024Q2", "2024Q3", "2024Q4", "2025Q2"], freq="Q")  # 2025Q1 is missing
+    table = pd.DataFrame({"group": "g", "quarter": quarters, "share": [0.0, 0.2, 0.4, 0.6, 1.0]})
+    average = make_charts.trailing_average(table, "group", ["share"]).set_index("quarter")["share"]
+    assert average[pd.Period("2024Q4", freq="Q")] == pytest.approx(0.3)
+    assert average.drop(pd.Period("2024Q4", freq="Q")).isna().all()  # every other window has a gap

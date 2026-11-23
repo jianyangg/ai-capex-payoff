@@ -43,18 +43,16 @@ cluster bootstrap p-value. The pre-trend check is a single linear pre-period
 slope, not a joint test of 14 coefficients, which rejects too often with
 this few clusters.
 
-It writes results/q2_main.csv, results/q2_robustness.csv,
-results/q2_event_coefficients.csv and one event-study plot per outcome in
-results/figures/. It prints coefficients and counts only, never a firm.
+It writes results/q2_main.csv, results/q2_robustness.csv and
+results/q2_event_coefficients.csv; src/charts/make_charts.py draws them. It
+prints coefficients and counts only, never a firm. Licence rule: an event
+period in which either group has fewer than MIN_FIRMS_PER_PUBLIC_CELL firms
+is left out of the coefficient table.
 """
 
 from dataclasses import dataclass, field
 from collections.abc import Callable
 
-import matplotlib
-
-matplotlib.use("Agg")  # draw to files only; no window
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import pyfixest as pf
@@ -85,8 +83,7 @@ BOOTSTRAP_SEED = 6893
 # small-cluster correction (2.8 is the large-sample version).
 SIGNIFICANCE, POWER = 0.05, 0.80
 CONFIDENCE_Z = 1.96
-
-FIGURES_DIR = RESULTS_DIR / "figures"
+FIRM_COUNT_COLUMNS = ["n_firms_high", "n_firms_low"]
 
 
 @dataclass(frozen=True)
@@ -195,6 +192,25 @@ def event_study(rows: pd.DataFrame, outcome: Outcome) -> pd.DataFrame:
     ].sort_values("k")
 
 
+def firms_per_period(rows: pd.DataFrame, event: str) -> pd.DataFrame:
+    """Per event period k: how many high-AI and how many low-AI firms have the outcome.
+
+    The panel is not balanced (a firm counts for the quarters it reports),
+    so a period far from ChatGPT can rest on few firms. That shows up as a
+    wide interval, and under MIN_FIRMS_PER_PUBLIC_CELL it may not be published.
+    """
+    counts = rows.groupby([event, "high_ai"])["gvkey"].nunique().unstack("high_ai", fill_value=0)
+    # Columns arrive as high_ai = 1 and 0; name them, and keep a group that never appears as 0.
+    counts = counts.reindex(columns=[1, 0], fill_value=0).set_axis(FIRM_COUNT_COLUMNS, axis="columns")
+    return counts.rename_axis("k").reset_index()
+
+
+def publishable_periods(coefficients: pd.DataFrame, counts: pd.DataFrame) -> pd.DataFrame:
+    """The coefficients with their firm counts, without periods where a group is under the licence minimum."""
+    table = coefficients.merge(counts, on="k", how="left", validate="one_to_one")
+    return table[table[FIRM_COUNT_COLUMNS].min(axis="columns") >= MIN_FIRMS_PER_PUBLIC_CELL]
+
+
 @dataclass
 class Summary:
     """The single "after ChatGPT" number for one outcome and sample."""
@@ -212,6 +228,9 @@ class Summary:
     n_firms_low: int
     n_clusters: int
     n_rows: int
+    # The high group's average outcome before ChatGPT: the level that the
+    # event-study chart's zero line stands for.
+    pre_mean_high: float
 
 
 def wild_p(fit, param: str) -> float:
@@ -254,6 +273,7 @@ def summarise(rows: pd.DataFrame, outcome: Outcome, variant: str, treatment: str
         pre_slope=float(pre_fit.coef()["pre_slope"]), p_pre_slope_wild=wild_p(pre_fit, "pre_slope"),
         n_firms_high=int(rows.loc[is_high, "gvkey"].nunique()), n_firms_low=int(rows.loc[~is_high, "gvkey"].nunique()),
         n_clusters=int(n_clusters), n_rows=len(rows),
+        pre_mean_high=float(rows.loc[is_high & (rows[event] < 0), outcome.name].mean()),
     )
 
 
@@ -329,27 +349,6 @@ def run_variant(data: pd.DataFrame, variant: Variant, outcome: Outcome) -> Summa
 # ================================================================ output
 
 
-def plot_event_study(coefficients: pd.DataFrame, outcome: Outcome) -> None:
-    fig, ax = plt.subplots(figsize=(8, 4.5))
-    ax.axhline(0, color="#999999", linewidth=0.8)
-    ax.axvline(-0.5, color="#555555", linewidth=1, linestyle="--")
-    ax.errorbar(coefficients["k"], coefficients["beta"],
-                yerr=[coefficients["beta"] - coefficients["ci_low"], coefficients["ci_high"] - coefficients["beta"]],
-                fmt="o", color="#0072B2", ecolor="#0072B2", elinewidth=1, capsize=2, markersize=4)
-    ax.plot([REFERENCE_PERIOD], [0], "o", color="#0072B2", markerfacecolor="white", markersize=5)
-    unit = "fiscal years" if outcome.annual else "quarters"
-    ax.set_xlabel(f"{unit.capitalize()} from ChatGPT's release (0 = {'fiscal 2023' if outcome.annual else '2022 Q4'})")
-    ax.set_ylabel(f"High-AI minus low-AI, vs {unit[:-1]} -1")
-    ax.set_title(f"{outcome.label}: high-AI firms vs low-AI firms around ChatGPT", loc="left")
-    ax.spines[["top", "right"]].set_visible(False)
-    fig.text(0.01, 0.01, "Dots: difference relative to the period before ChatGPT (hollow). Bars: 95% intervals, "
-             "errors clustered by industry.", fontsize=7.5, color="#555555")
-    fig.tight_layout(rect=(0, 0.03, 1, 1))
-    for suffix in ("png", "pdf"):
-        fig.savefig(FIGURES_DIR / f"q2_event_{outcome.name}.{suffix}", dpi=200)
-    plt.close(fig)
-
-
 def main() -> None:
     cfg = load_config()
     panel = read_parquet(data_path(cfg, "derived", "panel.parquet"))
@@ -358,13 +357,15 @@ def main() -> None:
     data = prepare(panel, firms, sp500)
     main_sample = two_groups(data)
 
-    FIGURES_DIR.mkdir(parents=True, exist_ok=True)
     main_rows, coefficient_tables, robustness = [], [], []
     for outcome in OUTCOMES:
         rows = model_rows(main_sample, outcome)
-        coefficients = event_study(rows, outcome).assign(outcome=outcome.name)
-        coefficient_tables.append(coefficients)
-        plot_event_study(coefficients, outcome)
+        coefficients = event_study(rows, outcome)
+        event, _ = event_time_column(outcome)
+        public = publishable_periods(coefficients, firms_per_period(rows, event))
+        print(f"{outcome.name}: {len(coefficients) - len(public)} of {len(coefficients)} event periods left out "
+              f"(a group under {MIN_FIRMS_PER_PUBLIC_CELL} firms)")
+        coefficient_tables.append(public.assign(outcome=outcome.name))
         main_rows.append(summarise(rows, outcome, "main"))
         for variant in VARIANTS:
             summary = run_variant(data, variant, outcome)
@@ -378,7 +379,7 @@ def main() -> None:
     pd.concat(coefficient_tables).to_csv(RESULTS_DIR / "q2_event_coefficients.csv", index=False)
 
     columns = ["outcome", "variant", "effect", "se", "p_cluster", "p_wild", "mde", "pre_slope",
-               "p_pre_slope_wild", "n_firms_high", "n_firms_low", "n_clusters"]
+               "p_pre_slope_wild", "n_firms_high", "n_firms_low", "n_clusters", "pre_mean_high"]
     print(main_table[columns].round(4).to_string(index=False))
     print(robustness_table[columns].round(4).to_string(index=False))
 

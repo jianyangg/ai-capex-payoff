@@ -5,8 +5,10 @@ import pandas as pd
 from src.analysis.q2_event_study import (
     MIN_QUARTERS_BEFORE,
     balanced,
+    firms_per_period,
     measurable_firms,
     no_deep_losses_before,
+    publishable_periods,
     smallest_detectable_effect,
 )
 
@@ -38,3 +40,17 @@ def test_balanced_keeps_firms_present_in_every_quarter() -> None:
 
 def test_few_clusters_make_the_detectable_effect_larger() -> None:
     assert smallest_detectable_effect(1.0, 10) > smallest_detectable_effect(1.0, 1000) > 2.79
+
+
+def test_event_periods_with_a_group_under_five_firms_are_not_published() -> None:
+    def firms(first: int, count: int, high_ai: int, rel_qs: list[int]) -> pd.DataFrame:
+        return pd.concat([pd.DataFrame({"gvkey": str(first + i), "high_ai": high_ai, "rel_q": rel_qs})
+                          for i in range(count)])
+
+    # Six low-AI firms report in both quarters; of six high-AI firms, only four report in quarter -2.
+    rows = pd.concat([firms(0, 6, 0, [-2, 0]), firms(10, 4, 1, [-2, 0]), firms(20, 2, 1, [0])])
+    counts = firms_per_period(rows, "rel_q").set_index("k")
+    assert counts.loc[-2].tolist() == [4, 6] and counts.loc[0].tolist() == [6, 6]
+
+    coefficients = pd.DataFrame({"k": [-2, 0], "beta": [0.1, 0.2]})
+    assert publishable_periods(coefficients, counts.reset_index())["k"].tolist() == [0]

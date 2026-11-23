@@ -117,11 +117,12 @@ with DAG(
 
     # --- Analysis and charts ------------------------------------------------
     q1 = task("q1_reverse_dcf", "src.analysis.q1_reverse_dcf")
-    q1_chart = task("q1_chart", "src.charts.q1_required_path")
     q1_base = task("q1_base_rate", "src.analysis.q1_base_rate")
     q2 = task("q2_event_study", "src.analysis.q2_event_study")
     q2_usage = task("q2_usage", "src.analysis.q2_usage")
     q3 = task("q3_lenders", "src.analysis.q3_lenders")
+    # One task draws every figure, from the result tables the five analysis tasks write.
+    charts = task("charts", "src.charts.make_charts")
 
     # --- Order --------------------------------------------------------------
     sample >> [wrds, calls, sec_index]
@@ -132,7 +133,8 @@ with DAG(
     units >> [label_sec, wait_calls, baseline]
     [label_sec, wait_calls] >> stage
     [wrds, exposure] >> panel
-    [wrds, lenders, public] >> q1 >> [q1_chart, q1_base]
+    [wrds, lenders, public] >> q1 >> q1_base
     panel >> q2
     [panel, stage] >> q2_usage
     lenders >> q3
+    [q1, q1_base, q2, q2_usage, q3] >> charts
