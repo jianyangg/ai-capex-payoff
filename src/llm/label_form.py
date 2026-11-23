@@ -44,17 +44,7 @@ DRAFT_COLUMNS = ["unit_id", "stage", "use_type", "evidence", "why"]
 #   {"id": "bare_use", "question": "Does a bare 'we use AI' count as using?",
 #    "options": ["No", "Yes"]}
 # and is deleted once settled.
-GUIDE_QUESTIONS = [
-    {
-        "id": "ai_model_sold",
-        "question": "Hard case 10: is a named AI model or AI service the firm built and sells "
-        "(e.g. Gemini on Vertex AI) using, product?",
-        "options": [
-            "Yes: the firm's own AI does the work for its customers (recommended)",
-            "No: treat it like chips and cloud capacity (rule 4), so talks",
-        ],
-    }
-]
+GUIDE_QUESTIONS: list[dict] = []  # none open: hard case 10 was settled on 22 Nov 2026
 
 TEMPLATE_PATH = Path(__file__).with_name("label_form_template.html")
 FORM_DATA_MARKER = "__FORM_DATA__"
