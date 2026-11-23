@@ -31,9 +31,11 @@ llm:
   context_length: 16384             # tokens the model can read in one request
   temperature: 0                    # 0 = always pick the most likely token, so labels are repeatable
   max_concurrent_requests: 4        # requests in flight at once
-  # Characters of AI text per firm-quarter document (about 3,000 tokens). Well
-  # inside context_length, so the prompt, worked examples and reply fit too.
-  doc_char_cap: 12000
+  # Longest labelling unit, in characters (about 1,000 tokens): one SEC passage
+  # or one piece of an earnings-call speaker turn. The Spark job cuts passages
+  # to it and build_units.py cuts call turns to it. Well inside context_length,
+  # so the prompt, worked examples and reply fit too.
+  unit_char_cap: 4000
 
 sec:
   # The SEC requires a User-Agent that identifies who is downloading.

@@ -59,9 +59,10 @@ class LlmConfig:
     context_length: int
     temperature: float
     max_concurrent_requests: int
-    # Longest document the LLM reads, in characters: all the AI text of one
-    # firm, one calendar quarter and one source (src/llm/build_docs.py).
-    doc_char_cap: int
+    # Longest text the LLM reads at once, in characters: one SEC passage or one
+    # piece of a call speaker turn. Shared by src/spark/extract_ai_passages.py
+    # and src/llm/build_units.py, so both sources are cut to the same size.
+    unit_char_cap: int
 
 
 @dataclass(frozen=True)

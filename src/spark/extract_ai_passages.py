@@ -18,8 +18,9 @@ How one filing is handled (plain Python, the first half of this file):
 2. mark the paragraphs that contain an AI term ("hits");
 3. around each hit take one paragraph of context on each side, and merge
    windows that share a paragraph, so no text is repeated;
-4. join each merged window into passages of at most PASSAGE_MAX_CHARS each,
-   splitting a long window at paragraph breaks so that no text is lost.
+4. join each merged window into passages of at most llm.unit_char_cap
+   characters each, splitting a long window at paragraph breaks so that no
+   text is lost (src/common/chunking.py does the packing).
 
 How Spark fits in (the second half): every filing is independent of every
 other, so Spark only has to hand filings out to the CPU cores and collect
@@ -31,12 +32,14 @@ same code runs on a laptop and on Dataproc; see src/common/spark.py.
 import html
 import re
 import time
+from functools import partial
 from typing import NamedTuple
 
 from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 from pyspark.sql import types as T
 
+from src.common.chunking import pack_pieces
 from src.common.config import Config, load_config
 from src.common.paths import data_path
 from src.common.spark import spark_session
@@ -92,13 +95,13 @@ MIN_PARAGRAPH_CHARS = 40
 # unrelated text that the LLM would then have to read.
 CONTEXT_PARAGRAPHS = 1
 
-# Longest passage, in characters (about 1,000 tokens). A merged window that
-# is longer is split at paragraph breaks into several passages, so nothing is
-# lost. Only a single paragraph longer than this on its own is cut: some
-# "paragraphs" are whole tables or pages that the HTML never breaks up, and
-# Step 13 gives the LLM at most llm.doc_char_cap characters per firm-quarter,
-# which one such block would otherwise fill by itself.
-PASSAGE_MAX_CHARS = 4000
+# The longest passage is llm.unit_char_cap characters (about 1,000 tokens),
+# passed in from the config. It lives under `llm` because each passage is one
+# unit the LLM labels (Step 13, src/llm/build_units.py), and call turns are cut
+# to the same cap there. A merged window that is longer is split at paragraph
+# breaks into several passages, so nothing is lost. Only a single paragraph
+# longer than the cap on its own is cut: some "paragraphs" are whole tables or
+# pages that the HTML never breaks up.
 
 # Paragraphs inside one passage are joined with a space: they were neighbours
 # in the filing, so they read as one stretch of text.
@@ -202,49 +205,22 @@ def context_windows(hits: list[int], n_paragraphs: int) -> list[Window]:
     return windows
 
 
-def close_passage(para_id: int, chunk: list[str]) -> Passage:
-    """Join a chunk of paragraphs into one Passage, cutting it only if it must be.
+def split_window(paragraphs: list[str], window: Window, char_cap: int) -> list[Passage]:
+    """Pack one window's paragraphs, in order, into passages of at most `char_cap` characters.
 
-    split_window never lets a chunk of two or more paragraphs pass the cap,
-    so the cut can only hit a chunk that is one oversized paragraph.
+    The packing itself is pack_pieces (src/common/chunking.py), shared with
+    the call turns. It numbers chunks from the start of the list it is given,
+    so window.start is added back to turn that number into the paragraph's
+    index in the whole filing.
     """
-    text = PARAGRAPH_JOINER.join(chunk)
-    return Passage(para_id, text[:PASSAGE_MAX_CHARS], len(text) > PASSAGE_MAX_CHARS)
+    window_paragraphs = paragraphs[window.start : window.end + 1]
+    return [
+        Passage(window.start + chunk.first_piece, chunk.text, chunk.truncated)
+        for chunk in pack_pieces(window_paragraphs, char_cap, PARAGRAPH_JOINER)
+    ]
 
 
-def split_window(paragraphs: list[str], window: Window) -> list[Passage]:
-    """Pack one window's paragraphs, in order, into passages within the cap.
-
-    Greedy packing: keep adding paragraphs to the current passage, and start
-    a new passage when the next paragraph would push it over the cap. Each
-    paragraph lands in exactly one passage and none is skipped, so the only
-    text ever lost is the end of a paragraph that is longer than the cap all
-    by itself.
-
-    Example with a cap of 10 characters and paragraphs "aaaa", "bbbb",
-    "cccc": "aaaa bbbb" is 9 characters and fits; adding " cccc" would make
-    14, so "cccc" starts the second passage.
-    """
-    passages: list[Passage] = []
-    chunk: list[str] = []
-    chunk_start = window.start
-    chunk_chars = 0
-    for index in range(window.start, window.end + 1):
-        paragraph = paragraphs[index]
-        chars_if_added = chunk_chars + len(PARAGRAPH_JOINER) + len(paragraph)
-        if chunk and chars_if_added > PASSAGE_MAX_CHARS:
-            passages.append(close_passage(chunk_start, chunk))
-            chunk = []
-        if not chunk:
-            chunk_start, chunk_chars = index, len(paragraph)
-        else:
-            chunk_chars = chars_if_added
-        chunk.append(paragraph)
-    passages.append(close_passage(chunk_start, chunk))
-    return passages
-
-
-def ai_passages(raw: str) -> list[Passage]:
+def ai_passages(raw: str, char_cap: int) -> list[Passage]:
     """Return one filing's AI passages.
 
     para_id is the index of the passage's first paragraph among the filing's
@@ -258,7 +234,7 @@ def ai_passages(raw: str) -> list[Passage]:
     return [
         passage
         for window in context_windows(hits, len(paragraphs))
-        for passage in split_window(paragraphs, window)
+        for passage in split_window(paragraphs, window, char_cap)
     ]
 
 
@@ -273,7 +249,7 @@ def filing_counts_path(cfg: Config) -> str:
     return data_path(cfg, "derived", "sec", "filing_counts")
 
 
-def with_ai_passages(filings: DataFrame, n_partitions: int) -> DataFrame:
+def with_ai_passages(filings: DataFrame, n_partitions: int, char_cap: int) -> DataFrame:
     """Return one row per filing: its identifying columns and its list of passages.
 
     repartition() deals the filings out evenly into `n_partitions` pieces.
@@ -283,9 +259,13 @@ def with_ai_passages(filings: DataFrame, n_partitions: int) -> DataFrame:
 
     The HTML column is left out of the result, so only the short passages
     are kept from here on, not megabytes of HTML per filing.
+
+    A UDF receives only the column it is applied to (the HTML), so the cap is
+    fixed in advance with functools.partial: partial(ai_passages, char_cap=c)
+    is a one-argument function that calls ai_passages(raw, char_cap=c).
     """
     filings.sparkSession.conf.set(UDF_BATCH_ROWS_SETTING, UDF_BATCH_ROWS)
-    extract = F.udf(ai_passages, PASSAGES_TYPE, useArrow=True)
+    extract = F.udf(partial(ai_passages, char_cap=char_cap), PASSAGES_TYPE, useArrow=True)
     return filings.repartition(n_partitions).select(
         *FILING_COLUMNS, extract("html").alias("passages")
     )
@@ -319,7 +299,9 @@ def main() -> None:
     # Spark is lazy: nothing above has run yet, and each write below would
     # run the whole chain, UDF included, from the start. cache() keeps the
     # extracted rows after the first write so the second write reuses them.
-    extracted = with_ai_passages(filings, cfg.spark.shuffle_partitions).cache()
+    extracted = with_ai_passages(
+        filings, cfg.spark.shuffle_partitions, cfg.llm.unit_char_cap
+    ).cache()
     passages_table(extracted).write.mode("overwrite").parquet(passages_path(cfg))
     filing_counts_table(extracted).write.mode("overwrite").parquet(filing_counts_path(cfg))
     elapsed_seconds = time.monotonic() - started
@@ -336,7 +318,7 @@ def main() -> None:
     print(f"Filings (rows in filing_counts): {n_filings:,}")
     print(f"AI passages (rows in passages): {n_passages:,}")
     print(
-        f"Passages cut at {PASSAGE_MAX_CHARS:,} characters (one paragraph longer than that): "
+        f"Passages cut at {cfg.llm.unit_char_cap:,} characters (one paragraph longer than that): "
         f"{n_truncated:,}"
     )
     print(f"Run time: {elapsed_seconds:,.1f} s")

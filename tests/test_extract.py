@@ -13,7 +13,6 @@ from src.spark.extract_ai_passages import (
     FILING_COLUMNS,
     MIN_PARAGRAPH_CHARS,
     PARAGRAPH_JOINER,
-    PASSAGE_MAX_CHARS,
     SEC_TEXT_TAG,
     Passage,
     Window,
@@ -26,6 +25,9 @@ from src.spark.extract_ai_passages import (
     split_window,
     with_ai_passages,
 )
+
+# The real cap from the trial config, so the tests check the size the run uses.
+CHAR_CAP = load_config(PROJECT_ROOT / "config" / "trial.yaml").llm.unit_char_cap
 
 # What the SEC puts in front of every report. It contains a line long enough
 # to pass as a paragraph, so a header that is not stripped shows up in a test.
@@ -149,7 +151,7 @@ def test_passage_is_the_hit_with_one_paragraph_each_side() -> None:
     paragraphs = [paragraph(label) for label in labels]
     paragraphs[2] = "C: we are investing heavily in AI across the company."
 
-    assert ai_passages(filing(*paragraphs)) == [Passage(1, " ".join(paragraphs[1:4]), False)]
+    assert ai_passages(filing(*paragraphs), CHAR_CAP) == [Passage(1, " ".join(paragraphs[1:4]), False)]
 
 
 def test_neighbouring_hits_give_one_passage_with_each_paragraph_once() -> None:
@@ -157,29 +159,29 @@ def test_neighbouring_hits_give_one_passage_with_each_paragraph_once() -> None:
     paragraphs[2] = "C: machine learning models rank our search results."
     paragraphs[3] = "D: these AI models are costly to train and to run."
 
-    passages = ai_passages(filing(*paragraphs))
+    passages = ai_passages(filing(*paragraphs), CHAR_CAP)
 
     assert passages == [Passage(1, " ".join(paragraphs[1:5]), False)]
     assert passages[0][1].count("D: these AI models") == 1
 
 
 def test_filing_without_ai_terms_has_no_passages() -> None:
-    assert ai_passages(filing(paragraph("A"), paragraph("B"))) == []
+    assert ai_passages(filing(paragraph("A"), paragraph("B")), CHAR_CAP) == []
 
 
 def test_long_window_is_split_at_paragraph_breaks_without_losing_text() -> None:
     # Three paragraphs of 40% of the cap each: two fit in one passage (80% plus
     # one space), the third would pass the cap and starts a second passage.
-    block_chars = PASSAGE_MAX_CHARS * 2 // 5
+    block_chars = CHAR_CAP * 2 // 5
     paragraphs = [label * block_chars for label in "abc"]
 
-    passages = split_window(paragraphs, Window(start=0, end=2))
+    passages = split_window(paragraphs, Window(start=0, end=2), CHAR_CAP)
 
     assert passages == [
         Passage(0, PARAGRAPH_JOINER.join(paragraphs[:2]), False),
         Passage(2, paragraphs[2], False),
     ]
-    assert all(len(passage.text) <= PASSAGE_MAX_CHARS for passage in passages)
+    assert all(len(passage.text) <= CHAR_CAP for passage in passages)
     # Joining the pieces back gives the whole window: no text was dropped.
     assert PARAGRAPH_JOINER.join(passage.text for passage in passages) == PARAGRAPH_JOINER.join(
         paragraphs
@@ -187,10 +189,10 @@ def test_long_window_is_split_at_paragraph_breaks_without_losing_text() -> None:
 
 
 def test_split_passages_keep_the_filing_index_of_their_first_paragraph() -> None:
-    long_context = "x" * PASSAGE_MAX_CHARS
+    long_context = "x" * CHAR_CAP
     hit = "We are investing heavily in AI across the whole company."
 
-    passages = ai_passages(filing(paragraph("A"), long_context, hit, paragraph("D")))
+    passages = ai_passages(filing(paragraph("A"), long_context, hit, paragraph("D")), CHAR_CAP)
 
     # The window is paragraphs 1-3. The context paragraph fills a passage on
     # its own, so the AI paragraph starts the next one, at index 2.
@@ -199,13 +201,13 @@ def test_split_passages_keep_the_filing_index_of_their_first_paragraph() -> None
 
 
 def test_only_a_paragraph_longer_than_the_cap_is_cut() -> None:
-    oversized = "We use AI. " + "y" * PASSAGE_MAX_CHARS
+    oversized = "We use AI. " + "y" * CHAR_CAP
     short = paragraph("B")
 
-    passages = split_window([oversized, short], Window(start=0, end=1))
+    passages = split_window([oversized, short], Window(start=0, end=1), CHAR_CAP)
 
     assert passages == [
-        Passage(0, oversized[:PASSAGE_MAX_CHARS], True),
+        Passage(0, oversized[:CHAR_CAP], True),
         Passage(1, short, False),
     ]
 
@@ -235,7 +237,7 @@ def test_spark_job_writes_passages_and_counts_every_filing(spark: SparkSession) 
         schema=[*FILING_COLUMNS, "company_name", "html"],
     )
 
-    extracted = with_ai_passages(filings, n_partitions=2).cache()
+    extracted = with_ai_passages(filings, n_partitions=2, char_cap=CHAR_CAP).cache()
     passages = passages_table(extracted)
     counts = filing_counts_table(extracted)
 
