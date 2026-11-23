@@ -1,17 +1,35 @@
 # Data never goes in git: WRDS data is licensed and must stay private.
+# data/ holds every input and output of a run. The file types below are also
+# blocked anywhere else, in case a script or a person saves data outside data/.
 data/
 *.parquet
 *.csv
+*.jsonl
+*.xlsx
+*.xls
+*.zip
+*.gz
+*.pkl
+*.pickle
+*.feather
+*.db
+*.sqlite
 
-# Credentials
+# Credentials: WRDS password file, environment files and Google Cloud key files
 .env
+.env.*
 .pgpass
+*.pem
+*.key
+*service-account*.json
+*credentials*.json
 
 # Python
 .venv/
 __pycache__/
 *.egg-info/
 .pytest_cache/
+.ruff_cache/
 .ipynb_checkpoints/
 
 .DS_Store
