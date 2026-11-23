@@ -17,11 +17,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.llm.labels import STAGES, USE_TYPES
+from src.llm.labels import STAGES, STAGES_WITHOUT_USE, USE_TYPE_NA, USE_TYPES
 
 LABELING_DIR = Path("labeling")
 ANSWER_COLUMNS = ["unit_id", "stage", "use_type", "evidence"]
-STAGES_WITHOUT_USE = {"none", "talks"}  # their use_type is "na" (labelling guide)
 
 
 def check_answers(answers: pd.DataFrame, sheets: pd.DataFrame) -> None:
@@ -30,7 +29,7 @@ def check_answers(answers: pd.DataFrame, sheets: pd.DataFrame) -> None:
     assert answers.unit_id.is_unique
     assert answers.stage.isin(STAGES).all() and answers.use_type.isin(USE_TYPES).all()
     no_use = answers.stage.isin(STAGES_WITHOUT_USE)
-    assert ((answers.use_type == "na") == no_use).all(), "use_type must be na exactly for none and talks"
+    assert ((answers.use_type == USE_TYPE_NA) == no_use).all(), "use_type must be na exactly for none and talks"
 
 
 def collect(answers: pd.DataFrame, sheets: pd.DataFrame) -> pd.DataFrame:

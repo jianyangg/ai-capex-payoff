@@ -35,6 +35,24 @@ llm:
   # to it and build_units.py cuts call turns to it. Well inside context_length,
   # so the prompt, worked examples and reply fit too.
   unit_char_cap: 4000
+  # Most tokens the model may write for one label: a JSON object holding one
+  # quoted sentence (at most 1,000 characters, about 250 tokens) and two short
+  # values. A reply cut off here is invalid JSON and is recorded as an error.
+  max_completion_tokens: 400
+  # Labels collected before a part file is saved. A crash loses at most this
+  # many. Larger than in the trial because the GPU labels many units a second.
+  labels_per_file: 500
+  # Extra fields added to every request body: the settings Ollama and vLLM
+  # spell differently. On vLLM, Qwen3's thinking mode is a switch of the chat
+  # template, so this turns it off. It would otherwise write hundreds of
+  # tokens of reasoning before each label.
+  #
+  # The context window is a vLLM start-up flag, not a request field:
+  #   vllm serve Qwen/Qwen3-8B --max-model-len 16384
+  # (the number is context_length above). label_units.py checks it at start.
+  request_extras:
+    chat_template_kwargs:
+      enable_thinking: false
 
 sec:
   # The SEC requires a User-Agent that identifies who is downloading.

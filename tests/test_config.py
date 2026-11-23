@@ -19,9 +19,15 @@ CONFIG_DIR = PROJECT_ROOT / "config"
 CONFIG_FILES = [CONFIG_DIR / "trial.yaml", CONFIG_DIR / "cloud.yaml"]
 
 
+# Settings whose value is itself a mapping. llm.request_extras holds the
+# request fields that Ollama and vLLM spell differently, so what is inside it
+# differs between the two files by design. Only its own name must match.
+MAPPING_VALUED_KEYS = {"llm.request_extras"}
+
+
 def nested_keys(node: object, prefix: str = "") -> set[str]:
     """Flatten a nested dict into dotted key names, e.g. {"sec.max_rps", ...}."""
-    if not isinstance(node, dict):
+    if not isinstance(node, dict) or prefix in MAPPING_VALUED_KEYS:
         return {prefix}
     return {
         key
@@ -82,6 +88,19 @@ def test_both_runs_give_the_llm_units_of_the_same_size() -> None:
     trial, cloud = (load_config(path).llm for path in CONFIG_FILES)
     # A different cap would make trial labels and cloud labels incomparable.
     assert trial.unit_char_cap == cloud.unit_char_cap == 4000
+
+
+def test_both_runs_ask_for_labels_the_same_way() -> None:
+    trial, cloud = (load_config(path).llm for path in CONFIG_FILES)
+    # A different window, reply limit or temperature would make trial labels
+    # and cloud labels incomparable.
+    assert trial.context_length == cloud.context_length == 16384
+    assert trial.max_completion_tokens == cloud.max_completion_tokens
+    assert trial.temperature == cloud.temperature == 0
+    assert cloud.model == "Qwen/Qwen3-8B"
+    # Each server has its own way to turn off Qwen3's thinking mode.
+    assert trial.request_extras == {"reasoning_effort": "none"}
+    assert cloud.request_extras == {"chat_template_kwargs": {"enable_thinking": False}}
 
 
 def test_config_files_have_identical_keys() -> None:

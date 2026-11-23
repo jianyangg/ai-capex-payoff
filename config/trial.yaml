@@ -36,6 +36,26 @@ llm:
   # to it and build_units.py cuts call turns to it. Well inside context_length,
   # so the prompt, worked examples and reply fit too.
   unit_char_cap: 4000
+  # Most tokens the model may write for one label: a JSON object holding one
+  # quoted sentence (at most 1,000 characters, about 250 tokens) and two short
+  # values. A reply cut off here is invalid JSON and is recorded as an error.
+  max_completion_tokens: 400
+  # Labels collected before a part file is saved. A crash loses at most this
+  # many. Small here because the laptop needs about 8 seconds per unit, so 10
+  # labels are already more than a minute of work.
+  labels_per_file: 10
+  # Extra fields added to every request body: the settings Ollama and vLLM
+  # spell differently. On Ollama, reasoning_effort "none" turns off Qwen3's
+  # thinking mode, which would otherwise write hundreds of tokens of reasoning
+  # before each label.
+  #
+  # One Ollama setting cannot go in a request: the context window. Ollama's
+  # OpenAI endpoint ignores num_ctx and defaults to 4,096 tokens, cutting
+  # longer prompts without an error. Start the server with
+  #   OLLAMA_CONTEXT_LENGTH=16384 ollama serve
+  # (the number is context_length above). label_units.py checks it at start.
+  request_extras:
+    reasoning_effort: none
 
 sec:
   # The SEC requires a User-Agent that identifies who is downloading.

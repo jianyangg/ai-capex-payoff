@@ -63,6 +63,16 @@ class LlmConfig:
     # piece of a call speaker turn. Shared by src/spark/extract_ai_passages.py
     # and src/llm/build_units.py, so both sources are cut to the same size.
     unit_char_cap: int
+    # Most tokens the model may write for one label. A reply cut off at this
+    # limit is not valid JSON, so it is retried and then recorded as an error.
+    max_completion_tokens: int
+    # How many labels src/llm/label_units.py collects before it saves a file.
+    # A crash loses at most this many labels.
+    labels_per_file: int
+    # Extra fields added to every request body, for the settings that Ollama
+    # and vLLM spell differently (today: turning off Qwen3's thinking mode).
+    # Keeping them here means the code never asks which server it talks to.
+    request_extras: dict
 
 
 @dataclass(frozen=True)
