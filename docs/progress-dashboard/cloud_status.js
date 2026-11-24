@@ -19,8 +19,8 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-24T15:15",
-  "now": "Step 8 finished: the 8-worker Spark run gave 61,888 AI passages in 14.7 minutes. The cluster is held up for report screenshots; the memory fix comes before the speed test.",
+  "updated": "2026-11-24T15:20",
+  "now": "Step 8 finished and its cluster is deleted. Next: the executor memory fix (open decision under Step 8), then the Spark speed test (Step 21).",
   "phases": [
     {
       "id": "setup",
@@ -258,7 +258,7 @@ window.CLOUD_STATUS = {
           "tradeoff": "None found. Not yet tested on a new cluster; the next run (the speed test) is the test."
         }
       ],
-      "result": "Full run on 8 workers (e2-standard-2) on 24 Nov: 51,829 filings gave 61,888 AI passages, 478 of them cut at 4,000 characters. The job took 14.7 minutes (19:47 to 20:02 UTC). Dataproc killed 6 executors for lack of memory along the way; Spark re-ran their tasks, so the output is complete but the time includes redone work. Smoke test before it: 2024 reports gave 376 filings and 956 passages on one machine, the same as the laptop.",
+      "result": "Full run on 8 workers (e2-standard-2) on 24 Nov: 51,829 filings gave 61,888 AI passages, 478 of them cut at 4,000 characters. The job took 14.7 minutes (19:47 to 20:02 UTC). Dataproc killed 6 executors for lack of memory along the way; Spark re-ran their tasks, so the output is complete but the time includes redone work. Smoke test before it: 2024 reports gave 376 filings and 956 passages on one machine, the same as the laptop. From the Spark History Server: reading the 7.5 GiB of stored filings took 2.3 minutes, and repartition(400) shuffled 15.7 GiB between machines; the cleaning and matching stage took 9.4 of the 14.7 minutes (400 tasks, 6 failed and re-run). 6 of 23 executors died; all executors together used 3.6 hours of task time on 22 cores. Report screenshots (nodes, job, History Server, stages, executors) are in Final Project/report_screenshots/.",
       "finished": "2026-11-24"
     },
     {
