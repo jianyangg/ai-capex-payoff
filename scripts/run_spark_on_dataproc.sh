@@ -4,9 +4,13 @@
 # delete the cluster.
 #
 # Usage, from the repository folder:
-#   scripts/run_spark_on_dataproc.sh <number of workers>
+#   scripts/run_spark_on_dataproc.sh <number of workers> [job options]
 #   scripts/run_spark_on_dataproc.sh 8     # the full run
 #   scripts/run_spark_on_dataproc.sh 0     # one machine only (the speed test's smallest size)
+#   scripts/run_spark_on_dataproc.sh 4 --year 2024 --output-folder gs://$BUCKET/scratch/w4-run1
+#                                          # a timing run of the speed test (Step 21)
+# Job options are passed on to the job unchanged; see the top of
+# src/spark/extract_ai_passages.py for what each one does.
 #
 # Before running:
 #   - REGION and BUCKET are set in the shell (README, "Running on Google Cloud");
@@ -17,7 +21,9 @@
 #   1. Packs the committed `src` folder into src.zip. The job imports
 #      src.common and src.ingest, so the whole package must reach the cluster,
 #      not just the one script.
-#   2. Copies src.zip, the job script and config/cloud.yaml to gs://$BUCKET/code/.
+#   2. Copies src.zip, the job script and config/cloud.yaml to
+#      gs://$BUCKET/code/<cluster name>/, a folder of this run's own, so two
+#      teammates' runs never overwrite each other's code.
 #   3. Creates a cluster with a name of its own, which installs our pinned
 #      Python packages on every machine.
 #   4. Submits the job and streams its output to this terminal.
@@ -54,14 +60,16 @@ CONFIG_FILE=config/cloud.yaml
 # own Spark provides it.
 CLUSTER_PACKAGES="pandas pyarrow fsspec pyyaml requests tqdm"
 
-if [[ $# -ne 1 ]] || ! [[ $1 =~ ^[0-9]+$ ]] || [[ $1 -ne 0 && $1 -lt $MIN_WORKERS ]]; then
-    echo "Usage: $0 <number of workers: 0 for one machine, or $MIN_WORKERS or more>" >&2
+if [[ $# -lt 1 ]] || ! [[ $1 =~ ^[0-9]+$ ]] || [[ $1 -ne 0 && $1 -lt $MIN_WORKERS ]]; then
+    echo "Usage: $0 <number of workers: 0 for one machine, or $MIN_WORKERS or more> [job options]" >&2
     exit 1
 fi
 NUM_WORKERS=$1
+shift
+JOB_OPTIONS=("$@")
 : "${REGION:?Set REGION first, e.g. export REGION=us-east1}"
 : "${BUCKET:?Set BUCKET first, e.g. export BUCKET=\${PROJECT_ID}-data}"
-CODE_URL=gs://$BUCKET/code
+CODE_URL=gs://$BUCKET/code/$CLUSTER
 
 # The job reads and writes under cloud.yaml's data_root. If that still points
 # at another bucket, or at the REPLACE_ME placeholder, the job would fail
@@ -127,8 +135,11 @@ gcloud dataproc clusters create "$CLUSTER" --region="$REGION" \
 #   executor, so `import src.common...` works there.
 # --files copies cloud.yaml into the driver's working folder, and the job's
 #   own --config argument (after the "--") tells it to read that copy.
+# Any job options given to this script follow --config. The ${...+...} form
+# expands to nothing when there are none: macOS's bash 3.2 treats an empty
+# array as unset, which set -u above would stop on.
 gcloud dataproc jobs submit pyspark "$CODE_URL/$(basename "$JOB_SCRIPT")" \
     --cluster="$CLUSTER" --region="$REGION" \
     --py-files="$CODE_URL/src.zip" \
     --files="$CODE_URL/$(basename "$CONFIG_FILE")" \
-    -- --config "$(basename "$CONFIG_FILE")"
+    -- --config "$(basename "$CONFIG_FILE")" ${JOB_OPTIONS[@]+"${JOB_OPTIONS[@]}"}

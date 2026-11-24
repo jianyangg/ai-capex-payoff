@@ -19,6 +19,9 @@ from src.spark.extract_ai_passages import (
     ai_passages,
     context_windows,
     filing_counts_table,
+    filing_counts_path,
+    parse_args,
+    passages_path,
     html_to_paragraphs,
     mentions_ai,
     passages_table,
@@ -248,3 +251,22 @@ def test_spark_job_writes_passages_and_counts_every_filing(spark: SparkSession) 
     assert counts.columns == [*FILING_COLUMNS, "n_ai_passages"]
     # The filing with no AI passage is still there, with a count of 0.
     assert sorted(tuple(row) for row in counts.collect()) == [(*with_ai, 1), (*without_ai, 0)]
+
+
+def test_pipeline_run_writes_the_tables_where_later_steps_read_them() -> None:
+    cfg = load_config(PROJECT_ROOT / "config" / "trial.yaml")
+    assert passages_path(cfg).endswith("derived/sec/passages")
+    assert filing_counts_path(cfg, "gs://bucket/scratch").endswith("scratch/filing_counts")
+
+
+def test_a_one_year_run_must_write_somewhere_else() -> None:
+    # Without --output-folder, the 2024 tables would replace the full ones.
+    with pytest.raises(SystemExit):
+        parse_args(["--year", "2024"])
+    args = parse_args(["--year", "2024", "--output-folder", "gs://bucket/scratch"])
+    assert args.year == "2024"
+
+
+def test_year_must_be_four_digits() -> None:
+    with pytest.raises(SystemExit):
+        parse_args(["--year", "24", "--output-folder", "gs://bucket/scratch"])

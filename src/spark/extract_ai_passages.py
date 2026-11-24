@@ -12,6 +12,14 @@ by sec_download.py) and writes two tables under <data_root>/derived/sec/:
                  because "this firm said nothing about AI this quarter" is a
                  result too (Step 13 labels those firm-quarters `none`).
 
+Two options exist for test and timing runs, not for the pipeline:
+  --year 2024                   read only the filings filed in 2024;
+  --output-folder gs://.../x    write the two tables there instead.
+The Spark speed test (Step 21) times the job on the 2024 filings alone, and a
+first run on a new cluster checks the setup on a small slice. A run on one
+year must not replace the full tables that later steps read, so --year is
+only accepted together with --output-folder.
+
 How one filing is handled (plain Python, the first half of this file):
 
 1. cut off the SEC's header block, then turn the HTML into paragraphs;
@@ -242,12 +250,37 @@ def ai_passages(raw: str, char_cap: int) -> list[Passage]:
 # ----------------------------------------------------------------------- Spark
 
 
-def passages_path(cfg: Config) -> str:
-    return data_path(cfg, "derived", "sec", "passages")
+def output_folder(cfg: Config) -> str:
+    """The folder of the job's two tables in a normal pipeline run."""
+    return data_path(cfg, "derived", "sec")
 
 
-def filing_counts_path(cfg: Config) -> str:
-    return data_path(cfg, "derived", "sec", "filing_counts")
+def passages_path(cfg: Config, folder: str | None = None) -> str:
+    return f"{folder or output_folder(cfg)}/passages"
+
+
+def filing_counts_path(cfg: Config, folder: str | None = None) -> str:
+    return f"{folder or output_folder(cfg)}/filing_counts"
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    # On Dataproc, scripts/run_spark_on_dataproc.sh ships cloud.yaml next to
+    # the job with --files and names it here. A command-line argument is the
+    # documented way to hand a value to the job's driver; an environment
+    # variable such as CAPEX_CONFIG is not. Left out, the job uses the file
+    # CAPEX_CONFIG names, as every other script does.
+    parser.add_argument("--config", help="settings file; default: the one CAPEX_CONFIG names")
+    parser.add_argument("--year", help="read only the filings filed in this year, e.g. 2024")
+    parser.add_argument("--output-folder", help="write the two tables here; default: <data_root>/derived/sec")
+    args = parser.parse_args(argv)
+    if args.year is not None and not (args.year.isdigit() and len(args.year) == 4):
+        parser.error(f"--year must be a year such as 2024, not {args.year!r}")
+    # One year's tables in the pipeline's folder would quietly replace the
+    # full tables that build_units.py and check_passages.py read.
+    if args.year is not None and args.output_folder is None:
+        parser.error("--year needs --output-folder, so a one-year run never replaces the full tables")
+    return args
 
 
 def with_ai_passages(filings: DataFrame, n_partitions: int, char_cap: int) -> DataFrame:
@@ -289,21 +322,16 @@ def filing_counts_table(extracted: DataFrame) -> DataFrame:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    # On Dataproc, scripts/run_spark_on_dataproc.sh ships cloud.yaml next to
-    # the job with --files and names it here. A command-line argument is the
-    # documented way to hand a value to the job's driver; an environment
-    # variable such as CAPEX_CONFIG is not. Left out, the job uses the file
-    # CAPEX_CONFIG names, as every other script does.
-    parser.add_argument("--config", help="settings file; default: the one CAPEX_CONFIG names")
-    args = parser.parse_args()
+    args = parse_args()
     cfg = load_config(args.config)
+    year = args.year or ANY
+    folder = args.output_folder
     spark = spark_session(cfg, APP_NAME)
     started = time.monotonic()
 
     # The glob lists finished shards only. An unfinished shard ends in
     # ".parquet.tmp", which the pattern does not match.
-    filings = spark.read.parquet(shard_path(cfg, ANY, ANY))
+    filings = spark.read.parquet(shard_path(cfg, year, ANY))
 
     # Spark is lazy: nothing above has run yet, and each write below would
     # run the whole chain, UDF included, from the start. cache() keeps the
@@ -311,14 +339,14 @@ def main() -> None:
     extracted = with_ai_passages(
         filings, cfg.spark.shuffle_partitions, cfg.llm.unit_char_cap
     ).cache()
-    passages_table(extracted).write.mode("overwrite").parquet(passages_path(cfg))
-    filing_counts_table(extracted).write.mode("overwrite").parquet(filing_counts_path(cfg))
+    passages_table(extracted).write.mode("overwrite").parquet(passages_path(cfg, folder))
+    filing_counts_table(extracted).write.mode("overwrite").parquet(filing_counts_path(cfg, folder))
     elapsed_seconds = time.monotonic() - started
 
     # Counted from the files just written, so the numbers describe what is
     # really on disk. Parquet keeps row counts in its footer, so this is fast.
-    n_filings = spark.read.parquet(filing_counts_path(cfg)).count()
-    passages = spark.read.parquet(passages_path(cfg))
+    n_filings = spark.read.parquet(filing_counts_path(cfg, folder)).count()
+    passages = spark.read.parquet(passages_path(cfg, folder))
     n_passages = passages.count()
     n_truncated = passages.filter("truncated").count()
     # defaultParallelism is the number of tasks Spark runs at once: the cores
