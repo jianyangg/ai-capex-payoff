@@ -19,7 +19,7 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-24T15:10",
+  "updated": "2026-11-24T15:15",
   "now": "Step 8 finished: the 8-worker Spark run gave 61,888 AI passages in 14.7 minutes. The cluster is held up for report screenshots; the memory fix comes before the speed test.",
   "phases": [
     {
@@ -251,6 +251,11 @@ window.CLOUD_STATUS = {
           "what": "Report screenshots of the console and Spark UI are taken by a person in their own browser while the cluster is held up with PAUSE_BEFORE_DELETE=1.",
           "why": "The built-in browser pane caps captures at 800 pixels wide, which is too blurry to read in the paper. An 800-pixel backup is in Final Project/report_screenshots/, outside the repository.",
           "tradeoff": "Needs a person at the keyboard when a run ends; the cluster deletes itself after 30 idle minutes if forgotten."
+        },
+        {
+          "what": "Spark's event log folder and the cluster's History Server folder are both set to `logs/<cluster name>/spark-events` when the cluster is created, not on the job.",
+          "why": "In the full run only the job's setting pointed at our folder, so the History Server read Dataproc's default folder and showed \"No completed applications found\". For that run the log was copied into the default folder by hand so the screenshots could be taken.",
+          "tradeoff": "None found. Not yet tested on a new cluster; the next run (the speed test) is the test."
         }
       ],
       "result": "Full run on 8 workers (e2-standard-2) on 24 Nov: 51,829 filings gave 61,888 AI passages, 478 of them cut at 4,000 characters. The job took 14.7 minutes (19:47 to 20:02 UTC). Dataproc killed 6 executors for lack of memory along the way; Spark re-ran their tasks, so the output is complete but the time includes redone work. Smoke test before it: 2024 reports gave 376 filings and 956 passages on one machine, the same as the laptop.",

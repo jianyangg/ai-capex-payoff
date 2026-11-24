@@ -163,7 +163,7 @@ fi
 # details are gone from the console, and the report needs them (the number
 # of workers, how long each run took, for the Spark speed-up chart). Spark's
 # own event logs, which hold the time of every stage, are written straight to
-# $LOG_URL/spark-events by the job (see Step 4). The other three files are
+# $LOG_URL/spark-events by the job (set when the cluster is created). The other three files are
 # copied here:
 #   cluster.yaml     the cluster's settings: machine types, number of workers
 #   job.yaml         the job's state and the time it entered each state
@@ -192,13 +192,36 @@ delete_cluster() {
 }
 trap delete_cluster EXIT
 
+# Spark's event logs hold the time of every stage, for the speed-up chart.
+# They go to this run's log folder in our bucket instead of Dataproc's
+# temporary bucket, which deletes them after 90 days, before the report
+# would be finished with them.
+#
+# Spark refuses to start when that folder does not exist yet ("File not
+# found: .../spark-events", which stopped the first full run). Cloud Storage
+# has no real folders: a "folder" exists once any file sits under its path.
+# Writing an empty .keep file there makes the folder exist. The History
+# Server skips files whose names start with a dot, so .keep is never read
+# as a log.
+printf '' | gcloud storage cp - "$LOG_URL/spark-events/.keep"
+
+# The two spark: properties below are set on the cluster, not on the job,
+# so that both sides use the same folder:
+#   spark.eventLog.dir             where every job writes its event log
+#   spark.history.fs.logDirectory  where the cluster's Spark History Server
+#                                  (the Web Interfaces page used for the
+#                                  report's screenshots) looks for them
+# Setting only the first, on the job, left the History Server reading
+# Dataproc's default folder and showing "No completed applications found".
+# --properties takes a comma-separated list; ^#^ switches the separator to #
+# because the pip pins in $PINS contain commas.
 gcloud dataproc clusters create "$CLUSTER" --region="$REGION" \
     --image-version="$IMAGE_VERSION" \
     --master-machine-type="$MASTER_MACHINE" --master-boot-disk-size="$MASTER_DISK_GB" \
     "${SIZE_FLAGS[@]}" \
     --no-address \
     --enable-component-gateway \
-    --properties="^#^dataproc:pip.packages=$PINS" \
+    --properties="^#^dataproc:pip.packages=$PINS#spark:spark.eventLog.dir=$LOG_URL/spark-events#spark:spark.history.fs.logDirectory=$LOG_URL/spark-events" \
     --delete-max-idle="$DELETE_WHEN_IDLE_FOR" --delete-max-age="$DELETE_AFTER"
 
 # gcloud printed "Create cluster failed!" once and still let the script go on
@@ -210,21 +233,11 @@ if [[ $CLUSTER_STATE != RUNNING ]]; then
     exit 1
 fi
 
-# Spark refuses to start when its event log folder does not exist yet
-# ("File not found: .../spark-events", which stopped the first full run).
-# Cloud Storage has no real folders: a "folder" exists once any file sits
-# under its path. Writing an empty .keep file there makes the folder exist,
-# so Spark's storage connector finds it and writes its event logs next to it.
-printf '' | gcloud storage cp - "$LOG_URL/spark-events/.keep"
-
 # Step 4: submit the job.
 # --py-files puts src.zip on the Python import path of the driver and of every
 #   executor, so `import src.common...` works there.
 # --files copies cloud.yaml into the driver's working folder, and the job's
 #   own --config argument (after the "--") tells it to read that copy.
-# spark.eventLog.dir sends Spark's event logs to this run's log folder in our
-#   bucket instead of Dataproc's temporary bucket, which deletes them after
-#   90 days, before the report would be finished with them.
 # Any job options given to this script follow --config. The ${...+...} form
 # expands to nothing when there are none: macOS's bash 3.2 treats an empty
 # array as unset, which set -u above would stop on.
@@ -234,6 +247,5 @@ gcloud dataproc jobs submit pyspark "$CODE_URL/$(basename "$JOB_SCRIPT")" \
     --cluster="$CLUSTER" --region="$REGION" --id="$JOB_ID" \
     --py-files="$CODE_URL/src.zip" \
     --files="$CODE_URL/$(basename "$CONFIG_FILE")" \
-    --properties="spark.eventLog.dir=$LOG_URL/spark-events" \
     -- --config "$(basename "$CONFIG_FILE")" ${JOB_OPTIONS[@]+"${JOB_OPTIONS[@]}"} \
     2>&1 | tee "$BUILD_DIR/job_output.txt"
