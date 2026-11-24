@@ -134,7 +134,15 @@ def revenue_per_employee(funda: pd.DataFrame) -> pd.DataFrame:
     Compustat stores sales in USD millions and employees in thousands, so
     the ratio is in USD thousands per employee. A firm reporting zero
     employees gets no value rather than an infinite one.
+
+    Rows with no fiscal year are dropped. Compustat has a few placeholder
+    rows like that (the full run's funda had 6, none with sales or
+    employees). A row with no fiscal year cannot be placed in any quarter,
+    and pandas joins two missing keys to each other, so two such rows for
+    one firm would make spread_over_fiscal_year stop on a "duplicate"
+    firm-year that does not exist.
     """
+    funda = funda[funda["fyear"].notna()]
     employees = funda["emp"].where(funda["emp"] > 0)
     return pd.DataFrame(
         {

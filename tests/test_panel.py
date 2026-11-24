@@ -155,6 +155,25 @@ def test_annual_value_is_repeated_in_every_quarter_of_its_fiscal_year() -> None:
     assert np.isnan(spread["revenue_per_employee"].iloc[5])
 
 
+def test_rows_with_no_fiscal_year_are_dropped_so_the_spread_still_runs() -> None:
+    # Two empty placeholder rows for one firm, as in the full run's funda.
+    quarters = pd.DataFrame({"gvkey": "001", "fyearq": [2023], "fqtr": [1]})
+    funda = pd.DataFrame(
+        {
+            "gvkey": ["001", "001", "001"],
+            "fyear": [2023, np.nan, np.nan],
+            "sale": [500.0, np.nan, np.nan],
+            "emp": [2.0, np.nan, np.nan],
+        }
+    )
+
+    annual = revenue_per_employee(funda)
+    spread = spread_over_fiscal_year(quarters, annual)
+
+    assert len(annual) == 1
+    assert spread["revenue_per_employee"].tolist() == [250.0]
+
+
 def test_zero_employees_gives_no_value() -> None:
     funda = pd.DataFrame({"gvkey": ["001"], "fyear": [2023], "sale": [500.0], "emp": [0.0]})
     assert revenue_per_employee(funda)["revenue_per_employee"].isna().all()
