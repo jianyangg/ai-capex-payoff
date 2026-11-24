@@ -225,6 +225,51 @@
   .p-nav button { font: inherit; font-size: 12.5px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
   .p-nav button:disabled { opacity: .4; cursor: default; }
   kbd { font: 11px ui-monospace, Menlo, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: #fafaf8; }
+
+  /* ---------- View tabs and the Overview ----------
+     Two views of the same status file: "Overview" groups the steps into the
+     8 big stages of the pipeline, "Detailed steps" is the full diagram. */
+  .views { display: flex; gap: 4px; margin-top: 8px; margin-bottom: -10px; }
+  .view-tab { border: 0; background: none; padding: 6px 10px 8px; cursor: pointer; font: inherit; font-size: 13px;
+    color: var(--muted); border-bottom: 2.5px solid transparent; }
+  .view-tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+  .view-tab:focus-visible { outline: 2px solid var(--running); outline-offset: -2px; }
+  #overview { padding: 20px 24px 48px; max-width: 860px; }
+  #overview[hidden], main[hidden] { display: none; }
+  .ov-intro { color: var(--muted); font-size: 13px; margin: 0 0 16px; max-width: 75ch; }
+  .ov-list { list-style: none; margin: 0; padding: 0; }
+  /* A short vertical line between cards shows the order of the stages. */
+  .ov-list > li + li { margin-top: 18px; position: relative; }
+  .ov-list > li + li::before { content: ""; position: absolute; left: 27px; top: -18px; height: 18px;
+    border-left: 2px solid var(--edge); }
+  .stage { display: grid; grid-template-columns: 40px 1fr; gap: 12px; padding: 12px 16px 14px 12px;
+    border-radius: 10px; border: 1.5px solid var(--line); background: var(--card); }
+  .stage.st-done { border-color: var(--done); }
+  .stage.st-active { border-color: var(--running); box-shadow: 0 0 0 1px var(--running); }
+  .stage.st-out { color: var(--skipped); background: var(--skipped-bg); }
+  .stage-num { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+    font-weight: 700; font-size: 13px; border: 1.5px solid var(--line); background: var(--bg); }
+  .st-done .stage-num { background: var(--done); border-color: var(--done); color: #fff; }
+  .st-active .stage-num { background: var(--running); border-color: var(--running); color: #fff; }
+  .stage-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .stage-name { font-weight: 650; font-size: 15px; }
+  .stage-count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .stage-desc { margin: 4px 0 6px; max-width: 75ch; }
+  .stage-tools { font-size: 12.5px; color: var(--muted); }
+  .stage-tools b { font-weight: 600; color: var(--ink); }
+  .stage-results { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 12.5px; }
+  .stage-results li { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 85ch; }
+  .stage-results .from { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .stage-results code { font-size: 11px; padding: 0 3px; }
+  .stage-warn { color: var(--needs-user); font-weight: 600; font-size: 12.5px; margin-top: 6px; }
+  .stage-link { margin-top: 8px; font: inherit; font-size: 12.5px; padding: 3px 10px; border-radius: 6px;
+    border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  .stage-link:hover { border-color: var(--ink); }
+  .stage-link:focus-visible { outline: 2px solid var(--running); outline-offset: 2px; }
+  /* Steps of the stage the reader came from, outlined in the detailed diagram
+     until they pick something else. */
+  .node.stage-hi { outline: 2px dashed var(--ink); outline-offset: 3px; }
+  .canvas-focus .node.stage-hi { opacity: 1; }
 </style>
 </head>
 <body>
@@ -237,9 +282,14 @@
     <span class="meta" id="meta">Loading the status file</span>
   </div>
   <div class="errors" id="errors"></div>
+  <div class="views" role="tablist" aria-label="View">
+    <button class="view-tab" role="tab" id="view-overview" aria-controls="overview">Overview</button>
+    <button class="view-tab" role="tab" id="view-steps" aria-controls="diagram-view">Detailed steps</button>
+  </div>
 </header>
 
-<main><div id="canvas"><svg id="edges"></svg></div></main>
+<section id="overview" role="tabpanel" aria-labelledby="view-overview" hidden></section>
+<main id="diagram-view" role="tabpanel" aria-labelledby="view-steps"><div id="canvas"><svg id="edges"></svg></div></main>
 
 <aside id="panel" aria-live="polite">
   <div class="resizer" id="resizer" tabindex="0" role="separator" aria-orientation="vertical"
@@ -524,6 +574,7 @@ function render() {
   $("errors").innerHTML = problems.map(esc).join("<br>");
   renderDiagram();
   renderPanel();
+  renderOverview();
 }
 
 function renderMeta() {
@@ -577,7 +628,8 @@ function renderDiagram() {
     const el = document.createElement("div");
     const st = STATUSES[s.status];
     const rc = relClass(rel, s.n);
-    el.className = `node s-${s.status}` + (focusN === s.n ? " sel" : "") + (rc ? " " + rc : "");
+    el.className = `node s-${s.status}` + (focusN === s.n ? " sel" : "") + (rc ? " " + rc : "")
+      + (stageHi?.steps.includes(s.n) ? " stage-hi" : "");
     el.dataset.n = s.n;        // lets keepSelectionInView find it
     el.style.left = p.x + "px"; el.style.top = p.y + "px"; el.style.height = NODE_H + "px";
     el.tabIndex = 0;
@@ -717,7 +769,9 @@ function chip(s) {
 // A new selection starts at the top of the panel, and the diagram scrolls so
 // the selected step or phase is in view. The 15-second reload calls render()
 // directly, not select(), so it never moves the reader's scroll.
-function select(sel) { selected = sel; render(); $("p-scroll").scrollTop = 0; keepSelectionInView(); }
+// Any selection the reader makes clears the outline left by "Show these
+// steps" on the Overview; showStage() sets the outline again after calling this.
+function select(sel) { stageHi = null; selected = sel; render(); $("p-scroll").scrollTop = 0; keepSelectionInView(); }
 
 // The opened panel covers the right of the window, and can hide the step that
 // was just clicked or reached with the arrow keys. If any part of that step
@@ -849,6 +903,170 @@ function setPanelWidth(w, save) {
   handle.setAttribute("aria-valuemax", Math.floor(window.innerWidth * PANEL_MAX_SHARE));
   handle.setAttribute("aria-valuenow", Math.round(currentPanelWidth()));
 })();
+
+
+// ---------------------------------------------------------------------------
+// Overview: the whole pipeline in 8 stages
+//
+// Each stage is a group of steps from the status file. What a stage is for
+// and which tools it uses never change, so they are written here. Everything
+// that changes as work happens is read from the steps: the stage's status
+// comes from its steps' statuses, and its numbers are the first sentence of
+// the `result` of its key steps, so the Overview stays current with no edits
+// to this page. If the status file gains or loses a step, the Overview says
+// which step is not in any stage instead of silently dropping it.
+// ---------------------------------------------------------------------------
+
+const STAGES = [
+  { id: "setup", name: "Set up", steps: [1, 2, 3, 4, 5], key: [4],
+    desc: "Accounts, the Google Cloud project, a private storage bucket, the code repository and a helper that signs in to WRDS.",
+    tools: "Google Cloud, GitHub, WRDS" },
+  { id: "pull", name: "Pull data", steps: [6, 7, 10, 11, 12], key: [7, 11],
+    desc: "Pick the study firms, download their SEC filings, and pull company financials, analyst forecasts, earnings-call text and lender data from WRDS. Call text is filtered for AI words inside WRDS's database, so only matching passages are downloaded.",
+    tools: "SEC EDGAR, WRDS (SQL queries), Python" },
+  { id: "clean", name: "Clean and find AI text", steps: [8, 9, 21], key: [8, 9],
+    desc: "Spark strips the HTML from every filing and keeps only the paragraphs that mention AI. Each company also gets an industry AI exposure score, i.e. how much of its industry's work AI could do, from BLS job counts and published research scores.",
+    tools: "Spark on Dataproc, BLS files, pandas" },
+  { id: "cut", name: "Cut into snippets", steps: [13], key: [13],
+    desc: "Cut the AI passages from filings and calls into snippets of at most 4,000 characters, the piece of text the LLM reads at once.",
+    tools: "Python (pandas), Cloud Storage" },
+  { id: "label", name: "Label (LLM and hand check)", steps: [14, 15, 16, 17, 18, 19], key: [16, 18],
+    desc: "Each snippet gets an AI stage (none, talks, testing or using) and internal or product use. SEC snippets go to OpenAI. Call snippets go to Qwen3-8B on a rented GPU, because WRDS text cannot leave our machines. The team hand-labels a blind test set to measure how often the LLM is right.",
+    tools: "gpt-6-luna (OpenAI Batch API), Qwen3-8B on vLLM (Colab GPU), keyword rule" },
+  { id: "stage", name: "Company-quarter AI stage", steps: [20], key: [20],
+    desc: "Each company gets one AI stage per quarter: the highest stage among its snippets from that quarter.",
+    tools: "Python (pandas)" },
+  { id: "answer", name: "Answer Q1 to Q3", steps: [22, 23, 24, 25, 26], key: [22, 24, 26],
+    desc: "Q1: do Big Tech stock prices expect more AI revenue than is realistic? Q2: did companies AI could help pull ahead, and did real users do best? Q3: are lenders getting nervous about AI spending?",
+    tools: "Python (SciPy, pyfixest)" },
+  { id: "paper", name: "Paper and demo", steps: [27, 28, 29, 30, 31, 32], key: [27, 30],
+    desc: "Run the whole pipeline in Airflow, load the results into BigQuery and draw the charts, build an explorer web page, then write the paper, release the code and give the demo.",
+    tools: "Airflow, BigQuery, matplotlib, GitHub Pages" },
+];
+
+let view = "overview";                   // "overview" or "steps"
+let stageHi = null;                      // the stage outlined in the diagram, or null
+const VIEW_STORE_KEY = "trialDashboard.view";
+
+// The first sentence of a result: enough to show the headline count. It cuts
+// at ". " or "; " (a full stop or semicolon followed by a space), so the
+// decimal point in "1.7 hours" does not end the sentence.
+function firstSentence(text) {
+  const m = text.match(/^.*?[.;](?=\s|$)/s);
+  return (m ? m[0] : text).replace(/;$/, "");
+}
+
+// done: every step in this run is done. active: at least one is done or
+// running, or the work has otherwise started. todo: nothing has started.
+// out: none of the stage's steps is in this run (only possible in the trial).
+function stageState(steps) {
+  const inRun = steps.filter((s) => !NOT_IN_TRIAL.has(s.status));
+  if (inRun.length === 0) return { key: "out", inRun };
+  if (inRun.every((s) => s.status === "done")) return { key: "done", inRun };
+  if (inRun.some((s) => s.status === "done" || s.status === "running")) return { key: "active", inRun };
+  return { key: "todo", inRun };
+}
+const STAGE_BADGE = {
+  done:   { cls: "b-done",    label: "Done" },
+  active: { cls: "b-running", label: "In progress" },
+  todo:   { cls: "b-pending", label: "Not started" },
+};
+
+function renderOverview() {
+  const box = $("overview");
+  if (!data) return;
+  const byN = new Map(data.steps.map((s) => [s.n, s]));
+  const grouped = new Set(STAGES.flatMap((st) => st.steps));
+  const problems = [
+    ...data.steps.filter((s) => !grouped.has(s.n)).map((s) => `Step ${s.n} is not in any stage of the Overview.`),
+    ...[...grouped].filter((n) => !byN.has(n)).map((n) => `The Overview lists step ${n}, which the status file does not have.`),
+  ];
+
+  const cards = STAGES.map((st, i) => {
+    const steps = st.steps.map((n) => byN.get(n)).filter(Boolean);
+    const { key, inRun } = stageState(steps);
+    const done = inRun.filter((s) => s.status === "done").length;
+    const badge = key === "out"
+      ? `<span class="badge b-skipped-in-trial">${esc(RUN.notInRun)}</span>`
+      : `<span class="badge ${STAGE_BADGE[key].cls}">${STAGE_BADGE[key].label}</span>`;
+    const count = key === "out" ? "" : `${done} of ${inRun.length} ${RUN.stepsWord} done`;
+    const results = st.key.map((n) => byN.get(n))
+      .filter((s) => s && s.result && !NOT_IN_TRIAL.has(s.status))
+      .map((s) => `<li title="${esc(s.result)}"><span class="from">Step ${s.n}${s.status === "done" ? "" : ` (${esc(STATUSES[s.status]?.label.toLowerCase() ?? s.status)})`}:</span> ${inlineCode(esc(firstSentence(s.result)))}</li>`)
+      .join("");
+    const running = inRun.filter((s) => s.status === "running")
+      .map((s) => `<li><span class="from">Now, step ${s.n}:</span> ${inlineCode(esc(s.doing ?? s.title))}</li>`).join("");
+    const needsYou = inRun.filter((s) => s.status === "needs-user");
+    const warn = needsYou.length
+      ? `<div class="stage-warn">Needs you: ${needsYou.map((s) => `step ${s.n} (${esc(s.title)})`).join(", ")}</div>` : "";
+    return `<li><article class="stage st-${key}" aria-label="Stage ${i + 1}: ${esc(st.name)}">
+      <div class="stage-num">${i + 1}</div>
+      <div>
+        <div class="stage-top"><span class="stage-name">${esc(st.name)}</span>${badge}<span class="stage-count">${count}</span></div>
+        <p class="stage-desc">${esc(st.desc)}</p>
+        <div class="stage-tools"><b>Tools:</b> ${esc(st.tools)}</div>
+        ${results || running ? `<ul class="stage-results">${running}${results}</ul>` : ""}
+        ${warn}
+        <button class="stage-link" data-stage="${st.id}">${st.steps.length > 1 ? `Show these ${st.steps.length} steps` : `Show step ${st.steps[0]}`} in the diagram</button>
+      </div>
+    </article></li>`;
+  }).join("");
+
+  box.innerHTML =
+    `<p class="ov-intro">The whole pipeline in ${STAGES.length} stages, top to bottom. Each stage's status and numbers come from its steps in the status file, so this page updates with the detailed diagram. Hover over a result to read all of it.</p>`
+    + (problems.length ? `<div class="stage-warn">${problems.map(esc).join("<br>")}</div>` : "")
+    + `<ol class="ov-list">${cards}</ol>`;
+}
+
+// Backticks in a result mark file or column names; show them as code, as the
+// step cards do. The text is escaped first, so this only adds <code> tags.
+function inlineCode(escaped) { return escaped.replace(/`([^`]+)`/g, "<code>$1</code>"); }
+
+function setView(v, remember) {
+  view = v === "steps" ? "steps" : "overview";
+  $("overview").hidden = view !== "overview";
+  $("diagram-view").hidden = view !== "steps";
+  $("view-overview").setAttribute("aria-selected", view === "overview");
+  $("view-steps").setAttribute("aria-selected", view === "steps");
+  $("view-overview").tabIndex = view === "overview" ? 0 : -1;
+  $("view-steps").tabIndex = view === "steps" ? 0 : -1;
+  // The side panel explains one step of the diagram, so it closes on the Overview.
+  if (view === "overview" && selected) select(null);
+  if (remember) { try { localStorage.setItem(VIEW_STORE_KEY, view); } catch (e) { /* private window: not remembered */ } }
+}
+
+// "Show these steps": open the diagram on the stage's first unfinished step
+// (or its last step if all are done) and outline all of the stage's steps.
+function showStage(id) {
+  const st = STAGES.find((x) => x.id === id);
+  if (!st || !data) return;
+  setView("steps", true);
+  const steps = st.steps.map((n) => data.steps.find((s) => s.n === n)).filter(Boolean);
+  const target = steps.find((s) => s.status !== "done" && !NOT_IN_TRIAL.has(s.status)) ?? steps[steps.length - 1];
+  select({ kind: "step", n: target.n });
+  stageHi = st;
+  renderDiagram();
+}
+
+$("view-overview").onclick = () => setView("overview", true);
+$("view-steps").onclick = () => setView("steps", true);
+// Arrow keys move between the two tabs, as in any tab list.
+document.querySelector(".views").addEventListener("keydown", (e) => {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  e.preventDefault(); e.stopPropagation();
+  const next = view === "overview" ? "steps" : "overview";
+  setView(next, true);
+  $(next === "overview" ? "view-overview" : "view-steps").focus();
+});
+$("overview").addEventListener("click", (e) => {
+  const b = e.target.closest(".stage-link");
+  if (b) showStage(b.dataset.stage);
+});
+{
+  let saved = null;
+  try { saved = localStorage.getItem(VIEW_STORE_KEY); } catch (e) { /* private window: use the default */ }
+  setView(saved ?? "overview", false);
+}
 
 // Header: which run this is, and a link to the other one.
 if (RUN) {
