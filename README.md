@@ -42,7 +42,8 @@ The step-by-step plan is in [`docs/execution-plan.md`](docs/execution-plan.md). 
 | `labeling/` | The labelling guide and the hand-labelled SEC passages. |
 | `data_public/` | Small tables built by hand from SEC filings and company investor pages. |
 | `results/` | Result tables and figures. Every number in them covers at least 5 companies. |
-| `docs/` | The execution plan and the progress dashboard. |
+| `docs/` | The execution plan, the progress dashboard and [`walkthrough.html`](docs/walkthrough.html), an illustrated tour of the whole project from data to results (open it in a browser). |
+| `TODO.md` | What is left to do until the end of the project, with deadlines. |
 | `tests/` | `pytest` tests, 348 in total. |
 | `data/` | Local data of the trial run. The scripts create it, and it is never committed (see the next section). |
 
@@ -212,46 +213,49 @@ None of this has run on Google Cloud yet. The commands below were written from t
 
 ### One-time setup
 
-The console steps (creating the project, linking the $300 credit, a $50 budget alert, adding teammates and the CPU quota check) are in Step 2 of [`docs/execution-plan.md`](docs/execution-plan.md). The quota check matters early: a cluster of 8 workers needs 20 virtual CPUs at once, a free-trial account cannot ask for more, and an increase can take a day. Then, on each laptop:
+The project is set up once, and then each teammate sets up their own laptop.
 
-1. Install the Google Cloud CLI (https://cloud.google.com/sdk/docs/install) and sign in to the project:
+**The project (done on 23 Nov 2026).** The Google Cloud project is `eecs6893-final-project-515623`, paid from the $300 course credit, with a $50 budget alert. Jian Yang is the owner, and Vy and William are members with the Writer role. The project may run 32 virtual CPUs at once, more than the 20 that a cluster of 8 workers needs, so one full-size cluster can run at a time. The Dataproc, Compute Engine and Cloud Storage services are on. The private bucket `gs://eecs6893-final-project-515623-data` is in `us-east1`, and the cluster's machines may use it. `data_root` in `config/cloud.yaml` points at it. The commands that did this are in Step 2 of [`docs/execution-plan.md`](docs/execution-plan.md) and in the next paragraph, for a new project.
+
+For a new project, one person runs, after the console steps:
 
 ```bash
-gcloud init
 gcloud services enable dataproc.googleapis.com compute.googleapis.com storage.googleapis.com
-```
-
-2. Set the shell variables that every later command uses. Add them to `~/.zshrc` so new terminals have them:
-
-```bash
-export PROJECT_ID=$(gcloud config get-value project)
-export REGION=us-east1
-export BUCKET=${PROJECT_ID}-data
-```
-
-3. Let the Python scripts use your Google login. `gcloud init` signs in the `gcloud` command only. `gcsfs` looks for a separate login called application default credentials, which this command creates:
-
-```bash
-gcloud auth application-default login
-```
-
-4. One person creates the bucket. Public access is blocked, since the bucket holds WRDS data:
-
-```bash
 gcloud storage buckets create gs://$BUCKET --location=$REGION \
     --uniform-bucket-level-access --public-access-prevention
-```
-
-5. One person lets the cluster's machines use the bucket. Dataproc machines run as the project's default Compute Engine service account (a Google account for programs, not people), which needs the Dataproc Worker role to run jobs and to read and write Cloud Storage:
-
-```bash
 PROJECT_NUMBER=$(gcloud projects describe $PROJECT_ID --format='value(projectNumber)')
 gcloud projects add-iam-policy-binding $PROJECT_ID \
     --member=serviceAccount:${PROJECT_NUMBER}-compute@developer.gserviceaccount.com \
     --role=roles/dataproc.worker
 ```
 
-6. Point `data_root` in `config/cloud.yaml` at the bucket and commit the change, since the Dataproc script and the Colab notebook both run the committed code. This is done for our project: `data_root` is `gs://eecs6893-final-project-515623-data`, in the project `eecs6893-final-project-515623`.
+The last command gives the cluster's machines the Dataproc Worker role. The machines run as the project's default Compute Engine service account (a Google account for programs, not people), and the role lets them run jobs and read and write the bucket. Then point `data_root` in `config/cloud.yaml` at the new bucket and commit the change, since the Dataproc script and the Colab notebook both run the committed code.
+
+**Each teammate's laptop.** Every person who runs a step does this once:
+
+1. Install the Google Cloud CLI (https://cloud.google.com/sdk/docs/install). Then run `gcloud init`, choose "Create a new configuration", name it `capex-payoff`, sign in with your Columbia account and pick the project `eecs6893-final-project-515623`. A separate configuration keeps your other Google Cloud projects' settings as they were. Switch between them with `gcloud config configurations activate <name>`.
+
+2. Let the Python scripts use your Google login. `gcloud init` signs in the `gcloud` command only. `gcsfs` (the library behind every `gs://` read and write) looks for a separate login called application default credentials, which this command creates:
+
+```bash
+gcloud auth application-default login
+```
+
+3. Add these lines to `~/.zshrc`, so every new terminal has the names that later commands use, then open a new terminal:
+
+```bash
+export PROJECT_ID=eecs6893-final-project-515623
+export REGION=us-east1
+export BUCKET=${PROJECT_ID}-data
+```
+
+4. Check that you can reach the bucket. This prints the bucket's top-level folders, or nothing while it is empty, and no error:
+
+```bash
+gcloud storage ls gs://$BUCKET
+```
+
+Columbia accounts have to sign in again every so often. When a command says "Reauthentication required", run `gcloud auth login`, and if a Python script fails to reach the bucket, run `gcloud auth application-default login` again.
 
 ### The full run, in order
 
