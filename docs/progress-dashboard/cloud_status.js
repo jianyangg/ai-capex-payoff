@@ -19,8 +19,8 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-24T15:40",
-  "now": "SEC cost check done (1,000 snippets, 0 errors). Fable is adding Batch API labelling; the Spark memory fix is committed and waits for its cloud test (the speed test).",
+  "updated": "2026-11-24 16:26",
+  "now": "Colab is signed in with the Columbia account and is starting vLLM with Qwen3-8B on an L4 for the call snippets. The SEC test batch (100 snippets) is waiting at OpenAI, 0 answered so far.",
   "phases": [
     {
       "id": "setup",
@@ -409,13 +409,18 @@ window.CLOUD_STATUS = {
       "decisions": [
         {
           "what": "In the full run, the Colab notebook fetches `code.zip` from `gs://.../code/colab/` instead of Google Drive.",
-          "why": "Drive tied Colab to one Google account; now Colab can run on a personal Colab Pro account while the sign-in pop-up uses the Columbia account that can read the bucket.",
+          "why": "Drive tied Colab to one Google account; now Colab can run on a personal Colab Pro account while the bucket sign-in uses the Columbia account that can read the bucket.",
           "tradeoff": "The zip has to be re-uploaded after every code change the notebook needs."
         },
         {
           "what": "The remaining SEC snippets go through OpenAI's Batch API instead of live requests from the laptop.",
           "why": "The live run needs about 4 hours with the laptop awake and online. A batch job is submitted once, runs on OpenAI's side within 24 hours, and OpenAI normally prices it at about half the live rate.",
           "tradeoff": "Needs new code to submit the batch, fetch the results and save them in the same format; whether gpt-6-luna is offered through the Batch API is not yet checked. Results can take up to 24 hours."
+        },
+        {
+          "what": "In Colab, sign in to the bucket with `gcloud auth login --no-launch-browser --update-adc`, not Colab's `auth.authenticate_user()` pop-up. The sign-in runs in the background of one cell, and the verification code is pasted into the next cell.",
+          "why": "Tried on 24 Nov: the pop-up only offers the Google account that owns the Colab session (the personal Colab Pro account), which has no access to the bucket. gcloud's link lets you pick the Columbia account. The code goes into a code cell because, in the desktop app's browser pane, typing does not reach a cell's input box or Colab's Terminal, and the input box stops working if the page reloads.",
+          "tradeoff": "One extra copy-and-paste step per new runtime. The sign-in lasts for the runtime only, so a reconnect means signing in again."
         }
       ],
       "result": "Cost check, 24 Nov, gpt-6-luna from the laptop: 1,000 SEC snippets in 251 seconds (4.0 a second), 0 errors, quoted sentence found word for word in 98.9%. 5.33 million input tokens (5,327 per snippet, mostly the guide and examples sent with every request) and 0.05 million output tokens. Projected for all 57,407: about 306 million input and 3.1 million output tokens, 4.0 hours at this speed. Stages in the 1,000: 679 talks, 171 none, 133 using, 17 testing.",
