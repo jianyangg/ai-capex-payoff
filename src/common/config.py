@@ -50,6 +50,20 @@ class SparkConfig:
     driver_memory: str | None
     # How many pieces Spark cuts the data into for parallel work.
     shuffle_partitions: int
+    # The three settings below size one "executor", the Java process on a
+    # cluster machine that runs the tasks. On a laptop (local[N]) there are no
+    # separate executors, so all three are None there. config/cloud.yaml
+    # explains the numbers.
+    #
+    # Tasks one executor runs at the same time. Each running task of a Python
+    # UDF has a Python worker process of its own.
+    executor_cores: int | None
+    # The executor's Java heap (the JVM's -Xmx), e.g. "2048m".
+    executor_memory: str | None
+    # Memory the executor needs outside the Java heap, e.g. "1229m": the
+    # JVM's own non-heap memory plus the Python workers. The cluster manager
+    # (YARN) reserves executor_memory + executor_memory_overhead per executor.
+    executor_memory_overhead: str | None
 
 
 @dataclass(frozen=True)

@@ -19,7 +19,7 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-24T15:25",
+  "updated": "2026-11-24T15:35",
   "now": "Snippets are built (Step 13). Next: the LLM cost check on the first 1,000 SEC snippets, the team's hand labelling sheets, and Fable's fix for the Spark memory problem.",
   "phases": [
     {
@@ -242,10 +242,9 @@ window.CLOUD_STATUS = {
           "tradeoff": "The 14.7 minutes include redone work, so this run is not used as a timing for the speed test."
         },
         {
-          "open": true,
-          "what": "Why executors run out of memory, and the fix. Each e2-standard-2 worker has 8 GB. YARN reserves about 3 GB per executor for Spark's Java process but nothing for the Python processes that run the cleaning function, so the machine is overbooked and Dataproc's guard kills the Java process.",
-          "why": "Suspected memory users (not yet measured): each executor holds its share of the 118 GB of HTML after repartition(400), about 300 MB per piece; Python copies the text at each cleaning step; and a few filings are far larger than the 2.3 MB average.",
-          "tradeoff": "Option A: reserve Python memory with spark.executor.pyspark.memory and cut the work into more, smaller pieces; small change, keeps the tested code. Option B: rewrite the cleaning and matching with Spark's built-in functions (regexp_replace, split, posexplode, rlike, a window for the context paragraphs), so no Python runs at all; uses less memory and is a better systems story, but is a rewrite that must reproduce the smoke test exactly (376 filings, 956 passages). To be measured by Fable before the speed test."
+          "what": "Executors are sized by us in config/cloud.yaml: 2,048 MB Java heap + 1,229 MB overhead and 1 core each, the same 3,277 MB that Dataproc reserves per executor but split differently.",
+          "why": "Measured by Fable on the trial filings, on a laptop set up like one executor: memory outside the Java heap peaks at about 1,030 MB (about 610 MB of Java's own non-heap memory plus about 420 MB for the Python worker), but Dataproc's default overhead was 384 MB. Two executors could therefore grow to about 7,846 MB on an 8,192 MB machine, and Dataproc's out-of-memory killer stepped in. Our Python function itself peaks at about 2.9 times a filing's size, 30 MB for the largest trial filing (10.3 MB), so it was not the cause. The overhead is 1,030 MB + 19% spare; the heap leaves 33% spare over the 1,536 MB the job finished with locally.",
+          "tradeoff": "Rewriting the cleaning in Spark's built-in functions was rejected: it would not touch the Java non-heap part, and Python's HTML entity decoding and Unicode regex rules have no exact Java equivalent, so the output could not be made identical. Not yet tested on a cluster; expected: no out-of-memory kills and no failed tasks. If kills continue, send 1 filing per message to Python instead of 8 (cut the worker from 419 to 272 MB locally)."
         },
         {
           "what": "Report screenshots of the console and Spark UI are taken by a person in their own browser while the cluster is held up with PAUSE_BEFORE_DELETE=1.",

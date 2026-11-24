@@ -71,6 +71,9 @@ if ! [[ $CLUSTER =~ $VALID_CLUSTER_NAME ]]; then
 fi
 IMAGE_VERSION=2.2-debian12   # Spark 3.5 and Python 3.11, the versions requirements.txt pins
 MASTER_MACHINE=e2-standard-4
+# The executor sizes in config/cloud.yaml (spark.executor_memory and
+# executor_memory_overhead) are worked out for this worker machine's 8 GB.
+# Change the machine type and those sums must be redone.
 WORKER_MACHINE=e2-standard-2
 MASTER_DISK_GB=100
 WORKER_DISK_GB=50

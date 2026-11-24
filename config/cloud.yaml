@@ -18,11 +18,55 @@ big_tech_tickers: [MSFT, GOOGL, AMZN, META, NVDA, ORCL]
 
 spark:
   # null = the script sets nothing. `gcloud dataproc jobs submit pyspark`
-  # starts Spark already connected to the cluster (YARN) and with the
-  # cluster's memory settings, before the script's first line runs.
+  # starts the driver already connected to the cluster (YARN) and with the
+  # cluster's memory size for it, before the script's first line runs.
   master: null
   driver_memory: null
   shuffle_partitions: 400           # pieces the filings are cut into, spread over all workers
+
+  # ---- The size of one executor (the Java process that runs tasks on a worker).
+  #
+  # Why we set this ourselves. The cluster manager, YARN, reserves a fixed
+  # amount of a machine's memory for each executor:
+  #     reservation = executor_memory (the Java heap) + executor_memory_overhead.
+  # Dataproc's own choice on our workers (e2-standard-2: 2 CPU cores, 8,192 MB)
+  # is a 2,893 MB heap + 384 MB overhead = 3,277 MB, two executors per machine.
+  # The "overhead" has to hold everything that is not Java heap, and 384 MB
+  # is far too little for this job. Measured on the trial filings, on a
+  # laptop set up like one executor (one task at a time, same heap, same
+  # 300 MB of HTML per task):
+  #     Java's own non-heap memory (threads, loaded classes,
+  #       garbage-collector tables, network buffers)           about 610 MB
+  #     the Python worker that runs our UDF (pandas and pyarrow
+  #       loaded, 8 filings in flight)                         about 420 MB
+  #     needed outside the heap                                about 1,030 MB
+  # So one executor could grow to 2,893 + 1,030 = 3,923 MB while YARN had
+  # only set 3,277 MB aside, and two of them to 7,846 MB on an 8,192 MB
+  # machine that also runs the operating system and Hadoop's own services.
+  # The machine ran out of memory and Dataproc's out-of-memory killer killed
+  # executors: 6 of 23 in the full run of 24 Nov 2026.
+  #
+  # The fix keeps the same 3,277 MB reservation, which the cluster is known
+  # to grant twice per machine, and divides it honestly:
+  #     executor_memory_overhead  1,229 MB = the measured 1,030 MB + 199 MB
+  #                               (19%) spare for filings larger than any in
+  #                               the trial sample
+  #     executor_memory           2,048 MB = 3,277 - 1,229. The same laptop
+  #                               run finished with a 1,536 MB heap, so this
+  #                               leaves 512 MB (33%) spare.
+  # Two executors now use at most 2 x 3,277 = 6,554 MB, and the other
+  # 8,192 - 6,554 = 1,638 MB of the machine stays free for everything else.
+  #
+  # executor_cores is 1 so that each executor runs one task, and so one
+  # Python worker, at a time: the 420 MB above is for one worker. Dataproc
+  # also picks 1 on a 2-core machine; writing it here keeps the sums above
+  # true if that default ever changes. Two 1-core executors use both cores.
+  #
+  # If the worker machine type changes (WORKER_MACHINE in
+  # scripts/run_spark_on_dataproc.sh), redo these sums for its memory.
+  executor_cores: 1
+  executor_memory: 2048m
+  executor_memory_overhead: 1229m
 
 llm:
   # Settings shared by both labellers below, so SEC and call labels are made

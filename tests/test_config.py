@@ -65,6 +65,33 @@ def test_trial_sets_up_local_spark_and_cloud_leaves_it_to_the_cluster() -> None:
     assert 0 < trial.shuffle_partitions < cloud.shuffle_partitions
 
 
+def megabytes(spark_memory: str) -> int:
+    """Turn a Spark memory size written in megabytes, such as "2048m", into 2048."""
+    assert spark_memory.endswith("m"), f"{spark_memory!r} is not written in megabytes"
+    return int(spark_memory.removesuffix("m"))
+
+
+def test_cloud_executors_fit_the_worker_machine_and_trial_has_none() -> None:
+    trial, cloud = (load_config(path).spark for path in CONFIG_FILES)
+    # A laptop run has no separate executors to size.
+    assert (trial.executor_cores, trial.executor_memory, trial.executor_memory_overhead) == (None, None, None)
+
+    # What YARN sets aside for one executor is heap + overhead. Dataproc's own
+    # sizes on an e2-standard-2 worker add up to 2,893 + 384 = 3,277 MB, and
+    # two such executors fit on one machine. Ours must add up to the same, so
+    # that raising one part without lowering the other fails here and not as
+    # killed executors on a paid cluster.
+    dataproc_reservation_mb = 2893 + 384
+    heap_mb = megabytes(cloud.executor_memory)
+    overhead_mb = megabytes(cloud.executor_memory_overhead)
+    assert heap_mb + overhead_mb == dataproc_reservation_mb
+    # Measured on the trial filings (config/cloud.yaml): about 610 MB of Java
+    # non-heap memory plus about 420 MB for one Python worker.
+    assert overhead_mb >= 610 + 420
+    # That 420 MB is one Python worker, which means one task at a time.
+    assert cloud.executor_cores == 1
+
+
 def test_both_runs_pull_wrds_data_from_the_same_start_date() -> None:
     trial, cloud = (load_config(path).wrds for path in CONFIG_FILES)
     # The panel starts in 2019 Q1; the pulls start one year earlier.

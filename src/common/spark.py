@@ -17,6 +17,12 @@ Where the executors live is called the "master":
 So the rule is: a setting is passed to Spark only if the config file gives
 it a value. `config/trial.yaml` gives both, `config/cloud.yaml` gives null
 for both, and the script itself has no "am I on a cluster?" branch.
+
+The executors are different. On Dataproc they are separate Java processes on
+the worker machines, and they are only started when getOrCreate() below
+runs, so their size CAN still be set from here. `config/cloud.yaml` sets it
+(and explains why Dataproc's own sizes killed executors); the laptop has no
+separate executors, so `config/trial.yaml` gives null for those settings.
 """
 
 import os
@@ -30,17 +36,40 @@ from src.common.config import Config
 PYSPARK_PYTHON_VAR = "PYSPARK_PYTHON"
 
 
-def spark_session(cfg: Config, app_name: str) -> SparkSession:
-    """Return a Spark session set up from the `spark` section of the config."""
-    builder = (
-        SparkSession.builder.appName(app_name)
+def spark_settings(cfg: Config) -> dict[str, str]:
+    """Return the Spark settings the config asks for, as {Spark's name: value}.
+
+    A setting whose config value is None is left out, so Spark (or the
+    cluster) keeps its own value for it. This is a function of its own, apart
+    from spark_session, so a test can check the settings without starting
+    Spark.
+
+    The master is not in the list: it is not an ordinary setting but the
+    choice of where Spark runs, and spark_session handles it.
+    """
+    chosen = {
         # Number of pieces after a shuffle (a regrouping of rows, as in
         # groupBy). Spark's default of 200 is far too many for the trial data.
-        .config("spark.sql.shuffle.partitions", cfg.spark.shuffle_partitions)
+        "spark.sql.shuffle.partitions": cfg.spark.shuffle_partitions,
         # The console progress bar, one line per running stage. It is on by
         # default only in the interactive shell, so ask for it by name.
-        .config("spark.ui.showConsoleProgress", "true")
-    )
+        "spark.ui.showConsoleProgress": "true",
+        # Only takes effect because the driver's Java process has not started
+        # yet: in a plain `python` run, getOrCreate() is what starts it.
+        "spark.driver.memory": cfg.spark.driver_memory,
+        # The size of each executor; see SparkConfig and config/cloud.yaml.
+        "spark.executor.cores": cfg.spark.executor_cores,
+        "spark.executor.memory": cfg.spark.executor_memory,
+        "spark.executor.memoryOverhead": cfg.spark.executor_memory_overhead,
+    }
+    return {name: str(value) for name, value in chosen.items() if value is not None}
+
+
+def spark_session(cfg: Config, app_name: str) -> SparkSession:
+    """Return a Spark session set up from the `spark` section of the config."""
+    builder = SparkSession.builder.appName(app_name)
+    for name, value in spark_settings(cfg).items():
+        builder = builder.config(name, value)
     if cfg.spark.master is not None:
         builder = builder.master(cfg.spark.master)
         # The executors' Python workers run on this same machine, so make them
@@ -53,8 +82,4 @@ def spark_session(cfg: Config, app_name: str) -> SparkSession:
         # before getOrCreate() starts Spark. On a cluster the workers are other
         # machines where this path does not exist, so there it is left alone.
         os.environ[PYSPARK_PYTHON_VAR] = sys.executable
-    if cfg.spark.driver_memory is not None:
-        # Only takes effect because the Java process has not started yet:
-        # in a plain `python` run, getOrCreate() below is what starts it.
-        builder = builder.config("spark.driver.memory", cfg.spark.driver_memory)
     return builder.getOrCreate()

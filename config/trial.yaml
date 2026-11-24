@@ -24,6 +24,12 @@ spark:
   # Pieces the filings are cut into. A few per core, so that a piece of
   # unusually large filings does not keep one core busy while the rest idle.
   shuffle_partitions: 16
+  # null = the script sets nothing. These three size the executors of a
+  # cluster (config/cloud.yaml explains them). With local[4] the tasks run
+  # inside the driver's own Java process, which driver_memory above sizes.
+  executor_cores: null
+  executor_memory: null
+  executor_memory_overhead: null
 
 llm:
   # Settings shared by both labellers below, so SEC and call labels are made
