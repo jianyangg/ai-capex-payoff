@@ -818,7 +818,8 @@ fit = pf.feols("margin ~ i(rel_q, high_ai, ref=-1) | gvkey + quarter",
 1. An event-study plot per outcome: βₖ with 95% intervals against k, a vertical line at k = 0.
 2. **Pre-trend check:** a joint test that all βₖ for k < −1 are zero. The comparison is only believable if the two groups moved together before ChatGPT. If the test rejects (p < 0.05), report it honestly and treat the after-ChatGPT estimates as suggestive only.
 3. One summary number: the average of βₖ over k ≥ 0, from a model with a single "after" term.
-4. **Smallest detectable effect:** 2.8 × the standard error of the summary number. This is the effect size the data would detect 80% of the time at the 5% level. If we find nothing, this number tells the reader how big an effect we could have missed.
+4. **Smallest detectable effect:** about 2.8 × the standard error of the summary number (2.8 is the large-sample value; the code uses t critical values with industries − 1 degrees of freedom, which give a slightly larger number). This is the effect size the data would detect 80% of the time at the 5% level. If we find nothing, this number tells the reader how big an effect we could have missed.
+5. **Equivalence test ("too small to matter"):** two one-sided tests on the summary number. The claim "no meaningful gain" holds only if its 90% interval lies inside [−δ, +δ]. δ was fixed on 24 Nov 2026, before the full run (the 106-firm trial had been seen; the report says so): 1 percentage point of operating margin, 0.02 in log revenue per employee (about 2%), and 0.2 pre-ChatGPT standard deviations of forecast revisions, the spread taken after removing firm and quarter averages. Every outcome also reports the 0.2 standard deviation version. The reasons for each δ are in `src/analysis/q2_event_study.py`. If the interval crosses δ, the result is "inconclusive", and δ is never widened afterwards.
 
 **Robustness** (each is one extra run; put them in one table):
 

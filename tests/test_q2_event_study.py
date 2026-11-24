@@ -16,6 +16,8 @@ from src.analysis.q2_event_study import (
     no_deep_losses_before,
     publishable_periods,
     smallest_detectable_effect,
+    equivalence_test,
+    two_way_demean,
 )
 
 
@@ -87,3 +89,41 @@ def test_recentred_event_study_matches_the_fit_when_only_the_reference_is_before
     assert table.loc[0, "beta"] == pytest.approx(fit.coef().iloc[0])
     assert table.loc[0, "se"] == pytest.approx(fit.se().iloc[0])
     assert table.loc[-1, ["beta", "se"]].tolist() == pytest.approx([0.0, 0.0])
+
+
+# ------------------------------------------------ equivalence test (TOST)
+
+
+def test_a_small_precise_effect_is_equivalent() -> None:
+    # 90% interval about 0.002 +- 1.7 x 0.002, well inside +-0.01.
+    low, high, p, equivalent = equivalence_test(effect=0.002, se=0.002, n_clusters=40, delta=0.01)
+    assert equivalent and -0.01 < low < high < 0.01 and p < 0.05
+
+
+def test_a_small_but_noisy_effect_is_not_equivalent() -> None:
+    # Same point estimate, but the interval reaches past +-0.01: "inconclusive", not "no gain".
+    _, high, p, equivalent = equivalence_test(effect=0.002, se=0.01, n_clusters=40, delta=0.01)
+    assert not equivalent and high > 0.01 and p > 0.05
+
+
+def test_equivalence_p_value_is_the_larger_one_sided_p() -> None:
+    # An effect right on the upper bound gives a one-sided p of exactly 0.5.
+    _, _, p, _ = equivalence_test(effect=0.01, se=0.002, n_clusters=40, delta=0.01)
+    assert p == pytest.approx(0.5)
+
+
+def test_two_way_demeaning_removes_firm_and_period_averages() -> None:
+    # An unbalanced panel: firm b misses period 2, so one pass would not be enough.
+    firm = pd.Series(["a", "a", "a", "b", "b", "c", "c", "c"])
+    period = pd.Series([1, 2, 3, 1, 3, 1, 2, 3])
+    values = pd.Series([1.0, 4.0, 2.0, 5.0, 3.0, 0.5, 2.5, 7.0])
+    left = two_way_demean(values, firm, period)
+    assert left.groupby(firm).mean().abs().max() < 1e-8
+    assert left.groupby(period).mean().abs().max() < 1e-8
+
+
+def test_an_outcome_made_only_of_firm_and_period_effects_has_no_spread_left() -> None:
+    firm = pd.Series(["a", "a", "b", "b", "c"])
+    period = pd.Series([1, 2, 1, 2, 1])
+    values = pd.Series([10 + 1, 10 + 3, 20 + 1, 20 + 3, 30 + 1], dtype=float)
+    assert two_way_demean(values, firm, period).abs().max() < 1e-8

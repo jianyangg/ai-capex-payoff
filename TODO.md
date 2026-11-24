@@ -5,7 +5,7 @@ Everything left between the laptop trial (finished 23 Nov 2026) and the end of t
 ## Before the full run (this week)
 
 - [ ] **Hand-label 250 units without seeing the model's labels (Step 18).** The team labels them, about 8 hours of work in all. Comparing these labels with the model's measures how accurate the AI stages are, which the trial has not checked yet.
-- [ ] **Fix the "too small to matter" threshold for Q2 before seeing the full results.** The trial found no gain for AI-exposed firms, but "no gain" needs an equivalence test: a stated margin, e.g. 2 points of operating margin, that the confidence interval must fall inside. Choosing the margin after seeing the results would let us pick one that suits them.
+- [x] **Fix the "too small to matter" threshold for Q2 before seeing the full results.** The trial found no gain for AI-exposed firms, but "no gain" needs an equivalence test: a stated margin, e.g. 2 points of operating margin, that the confidence interval must fall inside. Choosing the margin after seeing the results would let us pick one that suits them.
 - [ ] **Set up Vy's and William's laptops.** Follow "Each teammate's laptop" under "Running on Google Cloud" in the README.
 - [x] **Let the Spark job read only the 2024 reports.** The speed test (Step 21) runs on 2024 only, and the job currently reads every year.
 - [x] **Test the Dataproc script on a small cluster.** Run `scripts/run_spark_on_dataproc.sh 0` (one machine) on a small slice of reports first, since the cloud setup has never run.

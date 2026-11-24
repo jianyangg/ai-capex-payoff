@@ -106,18 +106,59 @@ CONFIDENCE_Z = 1.96
 FIRM_COUNT_COLUMNS = ["n_firms_high", "n_firms_low"]
 
 
+# ===================================================== equivalence margins
+#
+# "No gain" needs more than a non-significant result: an EQUIVALENCE TEST
+# (two one-sided tests, TOST) checks that the 90% interval of the "after"
+# number lies inside [-delta, +delta], where delta is the largest effect we
+# would still call "too small to matter". delta must be fixed before the
+# full results exist, or it could be picked to suit them. These values were
+# fixed on 24 Nov 2026, before the full run, from a methods review; the
+# git date of this commit records that order. The 106-firm laptop trial had
+# already been seen, and the report says so.
+#
+# - Operating margin: 1 percentage point of sales (0.01, since the margin is
+#   a fraction). A rough estimate of the most AI could have moved it in
+#   three years: labour cost share of sales x the gap in AI-exposed work
+#   between the top and bottom thirds x about 15% time saved on that work
+#   (Brynjolfsson, Li and Raymond 2023 measured 14% in customer support)
+#   x the share of firms that adopted. Plausible inputs give 0.5 to 1.5
+#   points (assumed, not measured).
+# - Log revenue per employee: 0.02, i.e. about 2%. Acemoglu (2024)
+#   projects under 1% economy-wide productivity gain from AI over ten years,
+#   so 2% within three years is a generous bar.
+# - Forecast revisions: no published benchmark, so a standardised size:
+#   0.2 x the pre-ChatGPT standard deviation (Cohen's "small" effect; Lakens
+#   2017 on its use in equivalence tests). The standard deviation is taken
+#   after removing each firm's average and each quarter's average, from
+#   rows before 2022 Q4 only, so it does not look at the outcome after
+#   ChatGPT. The raw spread across firms would be inflated by loss-making
+#   firms and make the bar too easy to clear.
+# Every outcome also reports the 0.2 standard deviation version as a check.
+EQUIVALENCE_SIZE_IN_SD = 0.2
+EQUIVALENCE_CONFIDENCE = 0.90  # a 90% interval inside the bounds = both 5% one-sided tests pass
+# Two-way demeaning stops when no value moves by more than this.
+DEMEAN_TOLERANCE = 1e-10
+DEMEAN_MAX_ROUNDS = 1_000
+
+
 @dataclass(frozen=True)
 class Outcome:
-    """One outcome and the time unit it is analysed in."""
+    """One outcome, the time unit it is analysed in, and its equivalence margin.
+
+    `margin` is delta in the outcome's own units. None means delta is
+    EQUIVALENCE_SIZE_IN_SD x the outcome's pre-ChatGPT standard deviation.
+    """
 
     name: str
     label: str
     annual: bool = False
+    margin: float | None = None
 
 
 OUTCOMES = [
-    Outcome("operating_margin_bounded", "Operating margin (bounded to ±100%)"),
-    Outcome("log_revenue_per_employee", "Log revenue per employee", annual=True),
+    Outcome("operating_margin_bounded", "Operating margin (bounded to ±100%)", margin=0.01),
+    Outcome("log_revenue_per_employee", "Log revenue per employee", annual=True, margin=0.02),
     Outcome("forecast_revision", "Analyst forecast revisions (share up − share down)"),
 ]
 
@@ -303,6 +344,74 @@ class Summary:
     # The high group's average outcome before ChatGPT: the level that the
     # event-study chart's zero line stands for.
     pre_mean_high: float
+    # The equivalence test (see "equivalence margins" above), with the
+    # outcome's own delta and with 0.2 pre-period standard deviations. NaN
+    # for a continuous treatment, whose effect is per standard deviation of
+    # the score and so is not on the scale delta is written in.
+    delta: float = np.nan
+    ci90_low: float = np.nan
+    ci90_high: float = np.nan
+    p_equivalence: float = np.nan
+    equivalent: bool | None = None
+    delta_sd: float = np.nan
+    equivalent_sd: bool | None = None
+
+
+@dataclass(frozen=True)
+class Margins:
+    """The two deltas of one outcome: its own, and 0.2 pre-period standard deviations."""
+
+    delta: float
+    delta_sd: float
+
+
+def two_way_demean(values: pd.Series, firm: pd.Series, period: pd.Series) -> pd.Series:
+    """Remove each firm's average and each period's average from `values`.
+
+    With an unbalanced panel one pass is not enough: removing the period
+    averages shifts the firm averages again. So the two steps alternate
+    until nothing moves by more than DEMEAN_TOLERANCE (the method of
+    alternating projections; the result equals the residual of a regression
+    on firm and period fixed effects).
+    """
+    left = values.astype(float)
+    for _ in range(DEMEAN_MAX_ROUNDS):
+        before = left
+        left = left - left.groupby(firm).transform("mean")
+        left = left - left.groupby(period).transform("mean")
+        if (left - before).abs().max() < DEMEAN_TOLERANCE:
+            return left
+    raise RuntimeError(f"two-way demeaning did not settle in {DEMEAN_MAX_ROUNDS} rounds")
+
+
+def pre_period_sd(rows: pd.DataFrame, outcome: Outcome) -> float:
+    """The outcome's spread before ChatGPT, after removing firm and period averages."""
+    event, _ = event_time_column(outcome)
+    pre = rows[rows[event] < 0]
+    return float(two_way_demean(pre[outcome.name], pre["firm_id"], pre["time_id"]).std())
+
+
+def equivalence_margins(rows: pd.DataFrame, outcome: Outcome) -> Margins:
+    """delta for the outcome, from its fixed margin or from the pre-period spread of `rows`."""
+    delta_sd = EQUIVALENCE_SIZE_IN_SD * pre_period_sd(rows, outcome)
+    return Margins(delta=outcome.margin if outcome.margin is not None else delta_sd, delta_sd=delta_sd)
+
+
+def equivalence_test(effect: float, se: float, n_clusters: int, delta: float) -> tuple[float, float, float, bool]:
+    """Two one-sided tests that the effect lies inside [-delta, +delta].
+
+    Returns (90% interval low, high, p-value, equivalent). The p-value is the
+    larger of the two one-sided p-values: the effect is "too small to
+    matter" only if it is shown to be above -delta AND below +delta. Uses
+    the t distribution with (clusters - 1) degrees of freedom, the same
+    small-cluster rule as the event-study intervals.
+    """
+    degrees = n_clusters - 1
+    critical = stats.t.ppf(1 - (1 - EQUIVALENCE_CONFIDENCE) / 2, degrees)
+    p_above_lower = stats.t.sf((effect + delta) / se, degrees)   # H0: effect <= -delta
+    p_below_upper = stats.t.cdf((effect - delta) / se, degrees)  # H0: effect >= +delta
+    low, high = effect - critical * se, effect + critical * se
+    return low, high, float(max(p_above_lower, p_below_upper)), bool(-delta < low and high < delta)
 
 
 def wild_p(fit, param: str) -> float:
@@ -329,14 +438,16 @@ def pre_trend(rows: pd.DataFrame, outcome: Outcome, treatment: str, first_period
     return float(fit.coef()["pre_slope"]), wild_p(fit, "pre_slope")
 
 
-def summarise(rows: pd.DataFrame, outcome: Outcome, variant: str, treatment: str = "high_ai",
-              group_trend: bool = False) -> Summary:
-    """One "after" term, plus the linear pre-trend on the pre-period rows only.
+def summarise(rows: pd.DataFrame, outcome: Outcome, variant: str, margins: Margins,
+              treatment: str = "high_ai", group_trend: bool = False) -> Summary:
+    """One "after" term, the linear pre-trend on the pre-period rows only, and the equivalence test.
 
     `treatment` is high_ai (0/1) in the main run, or a continuous score in
     the robustness run that uses the score itself. With `group_trend`, the
     model also fits a straight-line drift of the treated group over the
     whole sample, and the "after" term is measured against that line.
+    `margins` come from the main sample (see main), so every variant is
+    judged against the same bounds.
     """
     event, time = event_time_column(outcome)
     rows = rows.assign(after=(rows[event] >= 0).astype(int))
@@ -353,6 +464,12 @@ def summarise(rows: pd.DataFrame, outcome: Outcome, variant: str, treatment: str
     # With the 0/1 group, "high" is the high_ai group; with a continuous score
     # (every scored firm, the middle third included), it is above the median.
     is_high = rows["high_ai"] == 1 if treatment == "high_ai" else rows[treatment] > rows[treatment].median()
+    equivalence = {}
+    if treatment == "high_ai":
+        low, high, p_equivalence, equivalent = equivalence_test(effect, se, n_clusters, margins.delta)
+        equivalence = dict(delta=margins.delta, ci90_low=low, ci90_high=high, p_equivalence=p_equivalence,
+                           equivalent=equivalent, delta_sd=margins.delta_sd,
+                           equivalent_sd=equivalence_test(effect, se, n_clusters, margins.delta_sd)[3])
     return Summary(
         outcome=outcome.name, variant=variant, effect=float(effect), se=float(se),
         p_cluster=float(fit.pvalue()["after_x_treatment"]), p_wild=wild_p(fit, "after_x_treatment"),
@@ -362,6 +479,7 @@ def summarise(rows: pd.DataFrame, outcome: Outcome, variant: str, treatment: str
         n_firms_high=int(rows.loc[is_high, "gvkey"].nunique()), n_firms_low=int(rows.loc[~is_high, "gvkey"].nunique()),
         n_clusters=int(n_clusters), n_rows=len(rows),
         pre_mean_high=float(rows.loc[is_high & (rows[event] < 0), outcome.name].mean()),
+        **equivalence,
     )
 
 
@@ -422,7 +540,7 @@ VARIANTS = [
 ]
 
 
-def run_variant(data: pd.DataFrame, variant: Variant, outcome: Outcome) -> Summary | None:
+def run_variant(data: pd.DataFrame, variant: Variant, outcome: Outcome, margins: Margins) -> Summary | None:
     """The summary number for one variant, or None if a group has too few firms to report."""
     selected = variant.select(data)
     if variant.margin_column and outcome.name == "operating_margin_bounded":
@@ -430,7 +548,7 @@ def run_variant(data: pd.DataFrame, variant: Variant, outcome: Outcome) -> Summa
     elif variant.margin_column:
         return None  # the margin variant only concerns the margin
     rows = model_rows(selected, outcome)
-    summary = summarise(rows, outcome, variant.name, variant.treatment, variant.group_trend)
+    summary = summarise(rows, outcome, variant.name, margins, variant.treatment, variant.group_trend)
     if min(summary.n_firms_high, summary.n_firms_low) < MIN_FIRMS_PER_PUBLIC_CELL:
         return None
     return summary
@@ -454,9 +572,10 @@ def main() -> None:
         print(f"{outcome.name}: {left_out} of {len(public) + left_out} event periods left out "
               f"(a group under {MIN_FIRMS_PER_PUBLIC_CELL} firms)")
         coefficient_tables.append(public.assign(outcome=outcome.name))
-        main_rows.append(summarise(rows, outcome, "main"))
+        margins = equivalence_margins(rows, outcome)
+        main_rows.append(summarise(rows, outcome, "main", margins))
         for variant in VARIANTS:
-            summary = run_variant(data, variant, outcome)
+            summary = run_variant(data, variant, outcome, margins)
             if summary is not None:
                 robustness.append(summary)
 
@@ -468,7 +587,8 @@ def main() -> None:
 
     columns = ["outcome", "variant", "effect", "se", "p_cluster", "p_wild", "mde", "pre_slope",
                "p_pre_slope_wild", "pre_slope_recent", "p_pre_slope_recent_wild", "n_firms_high", "n_firms_low",
-               "n_clusters", "pre_mean_high"]
+               "n_clusters", "pre_mean_high", "delta", "ci90_low", "ci90_high", "p_equivalence", "equivalent",
+               "delta_sd", "equivalent_sd"]
     print(main_table[columns].round(4).to_string(index=False))
     print(robustness_table[columns].round(4).to_string(index=False))
 
