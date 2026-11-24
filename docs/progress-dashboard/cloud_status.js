@@ -19,8 +19,8 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-24T14:30",
-  "now": "The SEC reports are downloading into the bucket (Step 7). Everything else Spark needs is in place, so the 8-worker Spark run (Step 8) starts when the download finishes.",
+  "updated": "2026-11-24T14:50",
+  "now": "The 8-worker Spark run (Step 8) is starting on Dataproc, its third attempt after two start-up failures.",
   "phases": [
     {
       "id": "setup",
@@ -185,8 +185,7 @@ window.CLOUD_STATUS = {
       "activity": "pull",
       "phase": "public",
       "title": "Download SEC filings",
-      "status": "running",
-      "doing": "Downloading 48,754 reports into the bucket at about 10 a second, the SEC's limit (watch the progress bar in the \"Full SEC data\" terminal tab).",
+      "status": "done",
       "reason": "",
       "depends_on": [
         6,
@@ -196,16 +195,17 @@ window.CLOUD_STATUS = {
       "plain": "This step downloads the companies' official reports from the SEC. A Python script on the laptop does the downloading, using the requests library with 8 download threads at once, and saves the files with pyarrow (a library for the compact Parquet file format). In the full run it still runs on the laptop but saves straight to the bucket. The SEC allows 10 requests a second, so a cloud machine would not download any faster.\n\nWhat goes in: the list of study firms from Step 6, and the public SEC EDGAR archive (the US regulator's free website of company reports).\n\nWhat comes out: every 10-K (annual report) and 10-Q (quarterly report) that each company filed since 2019, saved as raw web pages (HTML) without the attachments.\n\nWhy it is needed: the LLM in Phase 4 labels the AI paragraphs, and those paragraphs come from these reports. Cleaning the pages is left to Step 8, because Spark can clean many reports at once on many computers, while one machine would take days.",
       "technical": "Step 8 reads this output. `src/ingest/sec_index.py` reads the 32 quarterly index files, from 2019 Q1 to 2026 Q4. It keeps forms `10-K` and `10-Q` from study firms. `src/ingest/sec_download.py` streams each filing and stops at the first `</DOCUMENT>` tag, which skips the exhibits. It makes at most 10 requests a second over 8 threads, since the SEC blocks faster clients. Filings are saved as Parquet, 500 per file, under `raw/sec/year=YYYY/`. A manifest lets a restarted run carry on. A filing that fails 3 times goes to `failed.csv`.",
       "decisions": [],
-      "result": "51,829 reports listed (12,921 annual, 38,908 quarterly); 3,075 reused from the trial, so 48,754 to fetch.",
-      "finished": ""
+      "result": "51,829 reports listed (12,921 annual, 38,908 quarterly); 3,075 reused from the trial, so 48,754 to fetch. 48,748 downloaded in 1.7 hours (8.2 a second); the 6 that failed worked on retry, so none are missing. 118.3 GB of web pages, stored compressed as 7.63 GB.",
+      "finished": "2026-11-24"
     },
     {
       "n": 8,
       "activity": "process",
       "phase": "public",
       "title": "Extract AI passages with Spark",
-      "status": "next",
-      "reason": "",
+      "status": "running",
+      "doing": "Starting a cluster with 8 workers, then running the job over every report and call (watch the \"Spark full run (8 workers)\" terminal tab).",
+      "reason": "Attempt 1 stopped at start-up because Spark's event log folder did not exist yet; the script now creates it first. Attempt 2 was refused because the deleted cluster still held the project's CPU quota.",
       "depends_on": [
         7
       ],
@@ -217,6 +217,11 @@ window.CLOUD_STATUS = {
           "what": "NumPy is pinned at 2.4.6 and installed on the cluster.",
           "why": "The cluster image ships NumPy 1.26, and pyarrow 26 needs NumPy 2; the second test cluster failed on that.",
           "tradeoff": "None found: the laptop already used NumPy 2."
+        },
+        {
+          "what": "The script writes an empty `.keep` file into `logs/<cluster name>/spark-events/` before submitting the job.",
+          "why": "Spark will not start unless its event log folder exists, and a Cloud Storage folder only exists once a file sits under it. The first full run failed on this.",
+          "tradeoff": "One empty file per run."
         },
         {
           "what": "Each Dataproc run saves `cluster.yaml`, `job.yaml`, `job_output.txt` and Spark's event logs to `logs/<cluster name>/` in the bucket, and `PAUSE_BEFORE_DELETE=1` holds the cluster for screenshots.",
