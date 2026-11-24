@@ -319,6 +319,17 @@ Open [`notebooks/label_calls_colab.ipynb`](notebooks/label_calls_colab.ipynb) in
 
 Instead of steps 1 to 5 by hand, the Airflow pipeline (pipeline step 9) runs them all, except the Colab notebook it waits for. Start `airflow standalone` from a terminal where `CAPEX_CONFIG=config/cloud.yaml`, `REGION` and `BUCKET` are set and `gcloud` works, since every task inherits that terminal's settings. Its `spark_extract` task then calls `run_spark_on_dataproc.sh`, and the run setting `dataproc_workers` (default 8) sets the cluster's size.
 
+### Spark speed test (Step 21)
+
+The speed test measures how much faster the Spark job gets with more machines. It runs the job on the 2024 filings only, on one machine and on 2, 4 and 8 workers, twice each, one cluster at a time:
+
+```bash
+scripts/run_spark_speed_test.sh
+CAPEX_CONFIG=config/cloud.yaml python -m src.analysis.spark_scaling
+```
+
+The first command calls `run_spark_on_dataproc.sh` eight times and lists each finished run in `gs://$BUCKET/logs/speed-test/manifest.csv`. If one run fails, the test stops there. Running the command again skips the runs already in that list and repeats the failed one. The second command reads each run's record from the bucket and writes `results/spark_scaling.csv`: per run, the seconds the job took, the speed-up against one machine and the cost per GB of input. It takes today's prices from Google's price list (the Cloud Billing Catalog API), signed in as you through `gcloud auth application-default login`, and saves the prices it used in `results/spark_scaling_prices.csv`. If Google answers that the Cloud Billing API is not turned on for the project, run `gcloud services enable cloudbilling.googleapis.com` once. The second command is untested against the real price list (see the notes at the top of `src/analysis/spark_scaling.py` for what it looks for).
+
 ## Preliminary results (trial run)
 
 These are preliminary results from the trial run on 106 companies, and the full run may change them. Each finding links to its chart in `results/figures/` (PNG, with a PDF beside it). The numbers behind every chart are in the tables in `results/`, listed with the script that writes them in step 7 above.

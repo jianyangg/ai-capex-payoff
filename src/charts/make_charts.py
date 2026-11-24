@@ -135,7 +135,7 @@ TERM_LABELS = {ALL: "All announcements", LIGHT: "Light borrowers", HEAVY: "Heavy
                DIFFERENCE: "Heavy minus light"}
 
 # ---- Systems (written by the cloud run only)
-SPARK_SCALING_FILE = "spark_scaling.csv"  # columns: workers, wall_seconds
+SPARK_SCALING_FILE = "spark_scaling.csv"  # columns: workers, wall_seconds; one row per run
 LLM_RUNS_FILE = "llm_runs.csv"  # columns: config, docs_per_hour, usd_per_1000_docs
 
 
@@ -571,7 +571,13 @@ def chart_reactions() -> Drawn:
 
 def chart_spark_scaling() -> Drawn:
     """Chart I(a): Spark run time with more workers, against the ideal."""
-    runs = read_result(SPARK_SCALING_FILE, ["workers", "wall_seconds"]).sort_values("workers")
+    every_run = read_result(SPARK_SCALING_FILE, ["workers", "wall_seconds"])
+    # The speed test runs each cluster size twice (src/analysis/spark_scaling.py),
+    # so the file has two rows per number of workers. The chart draws one point
+    # per size, the average of its runs; drawn row by row, the line would jump
+    # up and down between the two runs of one size. `workers` counts the
+    # machines that run Spark tasks, and is 1 for the one-machine cluster.
+    runs = every_run.groupby("workers", as_index=False)["wall_seconds"].mean().sort_values("workers")
     fewest, most = runs.iloc[0], runs.iloc[-1]
     speedup = fewest["wall_seconds"] / most["wall_seconds"]
     figure = forms.speedup_chart(
@@ -580,8 +586,8 @@ def chart_spark_scaling() -> Drawn:
         y_label=f"Speed relative to {int(fewest['workers'])} worker(s)",
         title=f"With {int(most['workers'])} workers the Spark passage extraction runs {speedup:.1f} times as fast "
               f"as with {int(fewest['workers'])}",
-        note="Speed: run time with the fewest workers divided by run time with this many. Ideal: twice the "
-             "workers, half the time.",
+        note="Speed: run time with the fewest workers divided by run time with this many, each averaged over "
+             "its runs. Ideal: twice the workers, half the time.",
     )
     return Drawn(figure, counted=[])  # run times, no firm data
 

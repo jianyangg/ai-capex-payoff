@@ -37,6 +37,15 @@
 # waits, the cluster's page in the console (Dataproc > Clusters > the
 # cluster > Web Interfaces) links to Spark's own web pages, which show each
 # stage, each worker and their timings.
+#
+# To choose the cluster's name yourself, set CLUSTER_NAME:
+#   CLUSTER_NAME=capex-speed-w8-r1-143005 scripts/run_spark_on_dataproc.sh 8 ...
+# The speed test (scripts/run_spark_speed_test.sh) does this, so that it knows
+# under which name each run's record is saved (gs://$BUCKET/logs/<cluster name>/).
+# The name must be one Dataproc accepts: it starts with a lowercase letter,
+# continues with lowercase letters, digits and hyphens, does not end with a
+# hyphen and is at most 52 characters long. It must also be a name no running
+# cluster has. Without CLUSTER_NAME the script makes up a name, as before.
 
 # -e: stop at the first failing command. -u: an unset variable is an error,
 # not an empty string. pipefail: a pipeline fails if any part of it fails.
@@ -45,7 +54,21 @@ set -euo pipefail
 # A new name on every run, e.g. capex-spark-jianyang-143005. With one shared
 # name, a teammate's run would fail to create "capex-spark" and its clean-up
 # step would then delete the cluster that is running YOUR job.
-CLUSTER=capex-spark-$(echo "$USER" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9')-$(date +%H%M%S)
+GENERATED_CLUSTER_NAME=capex-spark-$(echo "$USER" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9')-$(date +%H%M%S)
+# The caller's own name if CLUSTER_NAME is set, otherwise the generated one.
+# This is a choice between two names for the same thing, both known before
+# anything runs; it does not hide a missing value.
+CLUSTER=${CLUSTER_NAME:-$GENERATED_CLUSTER_NAME}
+# Dataproc's rule for cluster names (Dataproc documentation, "Create a
+# cluster"): a lowercase letter, then up to 51 lowercase letters, digits or
+# hyphens, not ending with a hyphen. So the middle part is at most 50 long.
+# Checked here because a refused name would otherwise only show up as a failed
+# "clusters create" after the code was already copied to the bucket.
+VALID_CLUSTER_NAME='^[a-z]([-a-z0-9]{0,50}[a-z0-9])?$'
+if ! [[ $CLUSTER =~ $VALID_CLUSTER_NAME ]]; then
+    echo "Cluster name '$CLUSTER' is not a valid Dataproc name: start with a lowercase letter, then lowercase letters, digits or hyphens, no hyphen at the end, at most 52 characters" >&2
+    exit 1
+fi
 IMAGE_VERSION=2.2-debian12   # Spark 3.5 and Python 3.11, the versions requirements.txt pins
 MASTER_MACHINE=e2-standard-4
 WORKER_MACHINE=e2-standard-2

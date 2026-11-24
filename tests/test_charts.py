@@ -253,3 +253,17 @@ def test_usage_effect_chart_draws_and_guards_its_title(tmp_path, monkeypatch) ->
     write_usage_results(tmp_path, ci_low=0.001)  # adopters now clearly ahead: "did no better" is wrong
     with pytest.raises(FindingChanged):
         make_charts.chart_usage_effect()
+
+
+def test_spark_scaling_chart_draws_one_point_per_cluster_size(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(make_charts, "RESULTS_DIR", tmp_path)
+    # Two runs per size, as the speed test writes them. Averages: 1,000, 500 and 250 seconds.
+    pd.DataFrame({"workers": [1, 1, 2, 2, 8, 8],
+                  "wall_seconds": [900.0, 1100.0, 450.0, 550.0, 240.0, 260.0]}
+                 ).to_csv(tmp_path / make_charts.SPARK_SCALING_FILE, index=False)
+    figure = make_charts.chart_spark_scaling().figure
+    # speedup_chart draws the ideal line first and the measured line second.
+    ideal_line, measured_line = figure.axes[0].lines[:2]
+    assert list(measured_line.get_xdata()) == [1, 2, 8]
+    assert list(measured_line.get_ydata()) == pytest.approx([1.0, 2.0, 4.0])
+    assert list(ideal_line.get_ydata()) == pytest.approx([1.0, 2.0, 8.0])
