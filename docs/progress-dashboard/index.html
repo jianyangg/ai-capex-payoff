@@ -88,6 +88,18 @@
     .now { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 16px; }
   }
   .errors { margin-top: 10px; color: var(--needs-user); font-size: 12.5px; }
+  /* "Hide summary" collapses the header to its title row, so the diagram
+     gets the space. Only the summary and the focus key are hidden: the
+     title, the run switch, the load status (.meta) and the error line stay,
+     so a problem in the status file can never be hidden. */
+  .title-right { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .summary-toggle { font: inherit; font-size: 12px; padding: 2px 10px; border-radius: 6px;
+    border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
+  .summary-toggle:focus-visible { outline: 2px solid var(--running); outline-offset: 2px; }
+  body.summary-hidden header { padding-bottom: 8px; }
+  body.summary-hidden .summary,
+  body.summary-hidden .focus-key { display: none; }
+  body.summary-hidden .errors:empty { margin-top: 0; }
 
   /* ---------- Diagram ---------- */
   main { overflow: auto; padding: 18px 28px 40px; }
@@ -254,9 +266,12 @@
       <h1>AI Capex Payoff</h1>
       <p class="subtitle"><span id="subtitle"></span> · <span id="run-switch"></span></p>
     </div>
-    <span class="meta" id="meta">Loading the status file</span>
+    <span class="title-right">
+      <span class="meta" id="meta">Loading the status file</span>
+      <button class="summary-toggle" id="summary-toggle" aria-controls="summary" aria-expanded="true">Hide summary</button>
+    </span>
   </div>
-  <div class="summary">
+  <div class="summary" id="summary">
     <div>
       <div class="progress-big" id="progress"></div>
       <div class="bar" id="bar"></div>
@@ -883,6 +898,31 @@ function setPanelWidth(w, save) {
   handle.setAttribute("aria-valuemax", Math.floor(window.innerWidth * PANEL_MAX_SHARE));
   handle.setAttribute("aria-valuenow", Math.round(currentPanelWidth()));
 })();
+
+// ---------------------------------------------------------------------------
+// "Hide summary": a class on <body>, which render() never touches, so the
+// 15-second reload cannot undo it. Saved in localStorage like the panel
+// width, and shared by the trial and full-run views. A <button> is reachable
+// with Tab and pressed with Enter or Space without extra code.
+// ---------------------------------------------------------------------------
+
+const SUMMARY_STORE_KEY = "trialDashboard.summaryHidden";
+
+function setSummaryHidden(hidden, save) {
+  document.body.classList.toggle("summary-hidden", hidden);
+  const button = $("summary-toggle");
+  button.textContent = hidden ? "Show summary" : "Hide summary";
+  button.setAttribute("aria-expanded", String(!hidden));
+  button.title = hidden ? "Show progress and what is happening now" : "Hide progress and what is happening now, to give the diagram more room";
+  // Storage can fail (private mode, file:// rules); then the choice is just not remembered.
+  if (save) { try { localStorage.setItem(SUMMARY_STORE_KEY, hidden ? "1" : "0"); } catch (_) {} }
+}
+(function restoreSummary() {
+  let saved = null;
+  try { saved = localStorage.getItem(SUMMARY_STORE_KEY); } catch (_) {}
+  setSummaryHidden(saved === "1", false);
+})();
+$("summary-toggle").onclick = () => setSummaryHidden(!document.body.classList.contains("summary-hidden"), true);
 
 // Header: which run this is, and a link to the other one.
 if (RUN) {
