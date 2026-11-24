@@ -154,6 +154,13 @@ python -m src.llm.keyword_baseline
 python -m src.llm.build_stage_table
 ```
 
+**Labelling SEC units without a computer left running.** `label_units.py` waits for every reply, so the full run's 57,000 SEC units would need the laptop awake for about four hours. `label_units_batch.py` sends the same requests through OpenAI's Batch API instead, which answers within 24 hours at half the price. `submit` uploads one request for every SEC unit that has no saved label yet and writes the batch ids to `<data_root>/derived/labels/sec_batches.json`. `collect`, run any time later, saves the labels of every batch that has ended into the same folder and format as `label_units.py`; the column `mode` says `batch` or `live`. A batch reply that is not a valid label is asked for once more, live, as in `label_units.py`. A request that got no reply (the 24 hours ran out, or OpenAI returned an error) is not saved, and the next `submit` sends it again, so repeat the two commands until `submit` reports 0 units to submit. Only `--source sec` is accepted: call text is WRDS data and never goes to a hosted service.
+
+```bash
+python -m src.llm.label_units_batch submit --source sec     # add --limit N to send at most N units
+python -m src.llm.label_units_batch collect --source sec    # safe to run again and again
+```
+
 In the trial, 4,882 SEC units and 5,091 call units were labelled. The blind accuracy check against 250 hand-labelled units (Step 18) has not been done yet, so the stages are not yet validated.
 
 **Blind accuracy check (Step 18).** Once both sources are labelled and `keyword_baseline.py` has run, draw the test set: 250 SEC units and 100 call units the model labelled, none of them on an earlier sheet, the same number from each year 2022 to 2026.

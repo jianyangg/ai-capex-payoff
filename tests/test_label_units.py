@@ -87,7 +87,7 @@ def test_good_reply_becomes_a_label_row(tmp_path: Path) -> None:
     row = run(server, units("u1"), tmp_path).loc["u1"]
     assert [row.stage, row.use_type, row.evidence] == ["using", "product", "We use AI to price cars."]
     assert pd.isna(row.error) and row.attempts == 1 and row.evidence_in_text
-    assert [row.prompt_version, row.model] == ["v1", HOSTED.model]
+    assert [row.prompt_version, row.model, row["mode"]] == ["v1", HOSTED.model, "live"]
     assert [row.prompt_tokens, row.completion_tokens] == [100, 20]
     assert row.seconds >= 0
     # The model was sent the instructions and this unit's text.

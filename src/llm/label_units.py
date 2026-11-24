@@ -6,6 +6,11 @@ Run with:  python -m src.llm.label_units --source sec             (every SEC uni
                                                                      with the sec labeller, then scores)
 (after `python -m src.llm.build_units`)
 
+This script labels "live": it waits for each reply. The SEC units can also be
+labelled through OpenAI's Batch API, which needs no computer left running:
+see src/llm/label_units_batch.py, which reuses the request, the checks and
+the saving code of this file.
+
 Each source has its own labeller (llm.labellers in the config): SEC units go
 to a cheap hosted model, call units to Qwen3-8B on a server we run ourselves.
 For each unit the model is sent the prompt of src/llm/prompt.py and must
@@ -54,6 +59,7 @@ from itertools import count
 
 import pandas as pd
 from openai import AsyncOpenAI
+from openai.types.chat import ChatCompletion
 from sklearn.metrics import cohen_kappa_score
 from tqdm import tqdm
 
@@ -100,6 +106,14 @@ STAGE_NONE = STAGES[0]
 # only in the printed scores, never saved: an error is not a label.
 NO_LABEL = "error"
 
+# How the reply saved in a row was obtained. "live": this program sent the
+# request and waited for the reply. "batch": the reply came out of OpenAI's
+# Batch API (label_units_batch.py), which answers within 24 hours at half the
+# price. The speed and cost section of the report needs to tell them apart;
+# no later step treats the two differently.
+MODE_LIVE = "live"
+MODE_BATCH = "batch"
+
 LABEL_COLUMNS = [
     "unit_id",
     *LABEL_FIELDS,
@@ -111,6 +125,7 @@ LABEL_COLUMNS = [
     "prompt_tokens",
     "completion_tokens",
     "seconds",
+    "mode",
 ]
 # The type of every label column. Set by hand because a file in which no
 # unit failed has an all-empty `error` column, and pandas cannot guess that
@@ -129,8 +144,14 @@ LABEL_COLUMN_TYPES = {
     "prompt_tokens": "int64",
     "completion_tokens": "int64",
     "seconds": "float64",
+    "mode": "string",
 }
 NO_LABELS_YET = pd.DataFrame(columns=LABEL_COLUMNS).astype(LABEL_COLUMN_TYPES)
+
+# `seconds` of a row whose reply came from a batch: empty (NaN, "not a
+# number"). Nobody waited for that one reply, so it has no time of its own.
+# How long a whole batch took is in the batch state file instead.
+NO_SECONDS = float("nan")
 
 # For the context-window check: the word the test prompts repeat, and how
 # many times the first, small prompt repeats it.
@@ -148,9 +169,13 @@ class WrdsLicenceError(Exception):
 
 @dataclass(frozen=True)
 class Reply:
-    """What the runner needs from one server reply."""
+    """What the runner needs from one server reply.
 
-    content: str
+    `content` is None when the model wrote no text at all, e.g. it refused
+    to answer. parse_label treats that like any other reply that is not a label.
+    """
+
+    content: str | None
     prompt_tokens: int
     completion_tokens: int
 
@@ -197,41 +222,78 @@ def sampling_settings(labeller: LabellerConfig, max_tokens: int) -> dict:
     return settings
 
 
-def openai_ask(labeller: LabellerConfig, schema: dict) -> Ask:
-    """Return the `ask` function that talks to the labeller's server.
+def response_format(schema: dict) -> dict:
+    """Return the request field that makes the server enforce the label's JSON schema.
 
-    Every request carries three things besides the messages:
+    The server only lets the model write text that fits the schema
+    ("structured output"). "strict" asks it to enforce the schema exactly;
+    the schema already meets strict mode's rules (every field required, no
+    extra fields).
+    """
+    return {"type": "json_schema", "json_schema": {"name": "label", "schema": schema, "strict": True}}
 
+
+def request_fields(
+    labeller: LabellerConfig, schema: dict, messages: list[dict[str, str]], max_tokens: int
+) -> dict:
+    """Return the fields of one labelling request that every OpenAI-style server knows.
+
+    Besides the model and the messages:
+
+    - response_format: the JSON schema (see response_format);
     - the sampling settings (see sampling_settings): the reply-length cap
       and, where the model allows it, temperature 0, which makes the model
       always take its most likely next token, so the same unit gets the same
-      label on every run;
-    - response_format: the JSON schema. The server only lets the model
-      write text that fits it ("structured output"). "strict" asks the
-      server to enforce it exactly; the schema already meets strict mode's
-      rules (every field required, no extra fields);
-    - extra_body: the labeller's request_extras, the fields that servers
-      spell differently, such as the one that turns off thinking mode.
+      label on every run.
+    """
+    return {
+        "model": labeller.model,
+        "messages": messages,
+        "response_format": response_format(schema),
+        **sampling_settings(labeller, max_tokens),
+    }
+
+
+def request_body(
+    labeller: LabellerConfig, schema: dict, messages: list[dict[str, str]], max_tokens: int
+) -> dict:
+    """Return the whole JSON body of one labelling request, as it travels to the server.
+
+    That is request_fields plus the labeller's request_extras: the fields
+    that servers spell differently, such as the one that turns off thinking
+    mode. The live path (openai_ask) hands the two parts to the OpenAI
+    client, which merges them into this same body. The batch path
+    (label_units_batch.py) writes this body into its request file. Both
+    build on request_fields, so a unit gets the same request either way;
+    tests/test_label_units_batch.py compares the two bodies.
+    """
+    return {**request_fields(labeller, schema, messages, max_tokens), **labeller.request_extras}
+
+
+def reply_from(completion: ChatCompletion) -> Reply:
+    """Pick out of a chat completion what the runner needs: the text and the token counts."""
+    return Reply(
+        content=completion.choices[0].message.content,
+        prompt_tokens=completion.usage.prompt_tokens,
+        completion_tokens=completion.usage.completion_tokens,
+    )
+
+
+def openai_ask(labeller: LabellerConfig, schema: dict) -> Ask:
+    """Return the `ask` function that talks to the labeller's server.
+
+    Every request is built by request_fields. The labeller's request_extras
+    go in as `extra_body`, the OpenAI client's way of adding fields it does
+    not know by name; it merges them into the request body (see request_body).
     """
     client = AsyncOpenAI(base_url=labeller.base_url, api_key=api_key(labeller), max_retries=API_MAX_RETRIES)
-    response_format = {
-        "type": "json_schema",
-        "json_schema": {"name": "label", "schema": schema, "strict": True},
-    }
 
     async def ask(messages: list[dict[str, str]], max_tokens: int) -> Reply:
         response = await client.chat.completions.create(
-            model=labeller.model,
-            messages=messages,
-            response_format=response_format,
+            **request_fields(labeller, schema, messages, max_tokens),
             extra_body=labeller.request_extras,
-            **sampling_settings(labeller, max_tokens),
         )
-        return Reply(
-            content=response.choices[0].message.content,
-            prompt_tokens=response.usage.prompt_tokens,
-            completion_tokens=response.usage.completion_tokens,
-        )
+        return reply_from(response)
 
     return ask
 
@@ -310,13 +372,16 @@ def check_label(label: object) -> None:
         raise ValueError(f"stage {stage!r} has no evidence")
 
 
-def parse_label(content: str) -> dict[str, str]:
+def parse_label(content: str | None) -> dict[str, str]:
     """Turn the model's reply into a checked label, or raise ValueError.
 
-    json.loads raises json.JSONDecodeError on text that is not JSON, e.g. a
-    reply cut off at the token limit. That error is a kind of ValueError, so
-    the caller catches both problems the same way.
+    A reply with no text at all (the model refused, or wrote nothing) is not
+    a label either. json.loads raises json.JSONDecodeError on text that is
+    not JSON, e.g. a reply cut off at the token limit. That error is a kind
+    of ValueError, so the caller catches all three problems the same way.
     """
+    if content is None:
+        raise ValueError("the reply has no text")
     label = json.loads(content)
     check_label(label)
     return label
@@ -342,7 +407,13 @@ def evidence_in_text(evidence: str | None, text: str) -> bool | None:
 
 
 async def label_unit(
-    ask: Ask, prompt: Prompt, llm: LlmConfig, model: str, unit_id: str, text: str
+    ask: Ask,
+    prompt: Prompt,
+    llm: LlmConfig,
+    model: str,
+    unit_id: str,
+    text: str,
+    batch_reply: Reply | None = None,
 ) -> dict:
     """Label one unit and return its row for the labels table.
 
@@ -352,10 +423,20 @@ async def label_unit(
     `seconds` runs from the first request to the last reply, so it includes
     any time the request waited in the server's own queue. `model` is the
     labeller's model name, saved with every row.
+
+    `batch_reply` is a reply to this unit's request that the Batch API has
+    already produced (label_units_batch.py). It then counts as the first
+    attempt, so nothing is sent for it. If it is not a valid label, the
+    retry is asked live, exactly as after a bad live reply. `mode` says
+    where the reply saved in the row came from, and so at which price its
+    tokens were billed.
     """
     started = time.perf_counter()
     for attempt in range(1, MAX_ATTEMPTS + 1):
-        reply = await ask(prompt.messages(text), llm.max_completion_tokens)
+        if attempt == 1 and batch_reply is not None:
+            reply, mode = batch_reply, MODE_BATCH
+        else:
+            reply, mode = await ask(prompt.messages(text), llm.max_completion_tokens), MODE_LIVE
         try:
             label, error = parse_label(reply.content), None
             break
@@ -372,7 +453,8 @@ async def label_unit(
         "model": model,
         "prompt_tokens": reply.prompt_tokens,
         "completion_tokens": reply.completion_tokens,
-        "seconds": time.perf_counter() - started,
+        "seconds": NO_SECONDS if mode == MODE_BATCH else time.perf_counter() - started,
+        "mode": mode,
     }
 
 
@@ -393,9 +475,23 @@ def label_files(folder: str) -> list[str]:
     return list_files(f"{folder}/*.parquet")
 
 
+def read_label_file(path: str) -> pd.DataFrame:
+    """Read one file of saved labels.
+
+    Files saved before the Batch API path existed have no `mode` column.
+    Every one of them was written by the live path, the only path there was,
+    so their rows are marked "live". This is a fact about those files, not a
+    guess: a file that has the column is never changed here.
+    """
+    labels = read_parquet(path)
+    if "mode" not in labels.columns:
+        labels = labels.assign(mode=MODE_LIVE)
+    return labels.astype(LABEL_COLUMN_TYPES)
+
+
 def read_labels(folder: str) -> pd.DataFrame:
     """Read every saved label in a folder; an empty table if there are none yet."""
-    parts = [read_parquet(path) for path in label_files(folder)]
+    parts = [read_label_file(path) for path in label_files(folder)]
     return pd.concat([NO_LABELS_YET, *parts], ignore_index=True)
 
 
@@ -446,12 +542,19 @@ async def label_units(
     llm: LlmConfig,
     labeller: LabellerConfig,
     folder: str,
+    batch_replies: dict[str, Reply] | None = None,
 ) -> RunStats:
     """Label every unit not yet saved in `folder`, saving a file every llm.labels_per_file labels.
 
     `units` needs the columns unit_id, text and source.
+
+    `batch_replies` holds, by unit id, the replies the Batch API has already
+    produced (label_units_batch.py). A unit found there is not sent again:
+    its batch reply is its first attempt (see label_unit). The live path
+    passes none, so every unit is asked live.
     """
     check_wrds_licence(units, labeller)
+    replies_in_hand = batch_replies or {}
     saved = read_labels(folder)
     todo = units_still_to_label(units, saved, prompt, labeller.model)
     print(f"Units: {len(units):,} asked for, {len(units) - len(todo):,} already saved.")
@@ -462,7 +565,9 @@ async def label_units(
         # "async with" waits here until fewer than max_concurrent_requests
         # units are being labelled, and gives the place back when done.
         async with free_places:
-            return await label_unit(ask, prompt, llm, labeller.model, unit_id, text)
+            return await label_unit(
+                ask, prompt, llm, labeller.model, unit_id, text, replies_in_hand.get(unit_id)
+            )
 
     started = time.perf_counter()
     tasks = [
