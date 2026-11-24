@@ -227,9 +227,13 @@ PROJECT_NUMBER=$(gcloud projects describe $PROJECT_ID --format='value(projectNum
 gcloud projects add-iam-policy-binding $PROJECT_ID \
     --member=serviceAccount:${PROJECT_NUMBER}-compute@developer.gserviceaccount.com \
     --role=roles/dataproc.worker
+gcloud compute routers create capex-router --network=default --region=$REGION
+gcloud compute routers nats create capex-nat --router=capex-router --region=$REGION \
+    --auto-allocate-nat-external-ips --nat-all-subnet-ip-ranges
+gcloud compute networks subnets update default --region=$REGION --enable-private-ip-google-access
 ```
 
-The last command gives the cluster's machines the Dataproc Worker role. The machines run as the project's default Compute Engine service account (a Google account for programs, not people), and the role lets them run jobs and read and write the bucket. Then point `data_root` in `config/cloud.yaml` at the new bucket and commit the change, since the Dataproc script and the Colab notebook both run the committed code.
+The last command gives the cluster's machines the Dataproc Worker role. The last three create a Cloud NAT gateway and turn on Private Google Access. Columbia's settings forbid public addresses on machines, so the cluster's machines are private: the gateway lets them download Python packages, and Private Google Access lets them reach the bucket. The machines run as the project's default Compute Engine service account (a Google account for programs, not people), and the role lets them run jobs and read and write the bucket. Then point `data_root` in `config/cloud.yaml` at the new bucket and commit the change, since the Dataproc script and the Colab notebook both run the committed code.
 
 **Each teammate's laptop.** Every person who runs a step does this once:
 
@@ -282,7 +286,7 @@ scripts/run_spark_on_dataproc.sh 8
 
 - It stops at once if `data_root` in `cloud.yaml` is not `gs://$BUCKET`, or if `src/` or `cloud.yaml` has uncommitted changes, since the cluster only gets committed code.
 - It packs the committed `src` folder into `src.zip` and copies it, the job script and `cloud.yaml` to `gs://$BUCKET/code/`.
-- It creates a cluster named after you and the time, e.g. `capex-spark-jianyang-143005`, so two teammates' runs never touch each other's cluster. The cluster uses Dataproc image 2.2 (Spark 3.5 and Python 3.11, the versions `requirements.txt` pins) and installs the job's Python packages at the exact versions in `requirements.txt`. It gets public IP addresses, since without them its machines cannot download those packages.
+- It creates a cluster named after you and the time, e.g. `capex-spark-jianyang-143005`, so two teammates' runs never touch each other's cluster. The cluster uses Dataproc image 2.2 (Spark 3.5 and Python 3.11, the versions `requirements.txt` pins) and installs the job's Python packages at the exact versions in `requirements.txt`. Its machines have private addresses only, since Columbia's Google Cloud settings forbid public ones. They download the packages through the project's Cloud NAT gateway, which lets private machines reach the internet while nothing outside can connect in.
 - It submits the job with `src.zip` and `cloud.yaml` attached and prints the job's output in the terminal.
 - It deletes the cluster when the job ends, whether it passed or failed.
 

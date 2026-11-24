@@ -103,9 +103,13 @@ gcloud storage cp "$BUILD_DIR/src.zip" "$JOB_SCRIPT" "$CONFIG_FILE" "$CODE_URL/"
 # dataproc:pip.packages installs the pinned packages on every machine when the
 # cluster is created. The "^#^" at the front makes "#" the separator between
 # properties, since the package list itself contains commas.
-# --public-ip-address: Dataproc 2.2 machines get internal addresses only by
-# default, and those cannot reach the internet, so pip could not download the
-# packages from PyPI.
+# --no-address: the machines get private addresses only. Columbia's Google
+# Cloud organisation forbids public addresses on machines (the policy
+# constraints/compute.vmExternalIpAccess), and a cluster that asks for them
+# never starts. The machines still reach PyPI to install the packages through
+# the project's Cloud NAT gateway (capex-nat on the router capex-router in
+# us-east1), and reach the bucket through Private Google Access on the
+# region's network. Both were set up once; see the README's one-time setup.
 if [[ $NUM_WORKERS -eq 0 ]]; then
     SIZE_FLAGS=(--single-node)
 else
@@ -126,9 +130,18 @@ gcloud dataproc clusters create "$CLUSTER" --region="$REGION" \
     --image-version="$IMAGE_VERSION" \
     --master-machine-type="$MASTER_MACHINE" --master-boot-disk-size="$MASTER_DISK_GB" \
     "${SIZE_FLAGS[@]}" \
-    --public-ip-address \
+    --no-address \
     --properties="^#^dataproc:pip.packages=$PINS" \
     --delete-max-idle="$DELETE_WHEN_IDLE_FOR" --delete-max-age="$DELETE_AFTER"
+
+# gcloud printed "Create cluster failed!" once and still let the script go on
+# to submit the job. Asking Dataproc for the cluster's state makes sure the
+# job is only sent to a cluster that is really up.
+CLUSTER_STATE=$(gcloud dataproc clusters describe "$CLUSTER" --region="$REGION" --format="value(status.state)")
+if [[ $CLUSTER_STATE != RUNNING ]]; then
+    echo "Cluster $CLUSTER is $CLUSTER_STATE, not RUNNING; see Logging > Logs Explorer for why" >&2
+    exit 1
+fi
 
 # Step 4: submit the job.
 # --py-files puts src.zip on the Python import path of the driver and of every

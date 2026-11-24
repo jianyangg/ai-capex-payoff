@@ -20,6 +20,7 @@ Everything left between the laptop trial (finished 23 Nov 2026) and the end of t
 - [ ] Run the LLM speed and cost test: vLLM and Ollama, each on an L4 and an A100 GPU in Colab (Step 19).
 - [ ] Label the SEC passages with gpt-6-luna. Check the cost on the first 1,000 passages before the rest (Step 16).
 - [ ] Label the call passages with Qwen3-8B in Colab, with `RUN = "cloud"` in the notebook (Step 16).
+  - [ ] First, make the notebook fetch `code.zip` from the bucket instead of Google Drive, so Drive is not needed. Colab can then run on Jian Yang's personal Gmail (Colab Pro) while the bucket sign-in pop-up uses the Columbia account, which has access to the bucket.
 - [ ] Label every unit with the keyword rules, score both the model and the rules against the 250 hand labels, and build the table of each firm's AI stage per quarter (Steps 17, 18 and 20).
 - [ ] Run Q1 to Q3 and draw every chart, including Spark speed-up, LLM cost and label accuracy (Steps 22 to 26 and 28).
 - [ ] Do one complete Airflow run in cloud mode and save a screenshot of the finished graph (Step 27).
