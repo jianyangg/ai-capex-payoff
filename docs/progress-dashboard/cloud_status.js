@@ -19,8 +19,8 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-24T14:50",
-  "now": "The 8-worker Spark run (Step 8) is starting on Dataproc, its third attempt after two start-up failures.",
+  "updated": "2026-11-24T15:10",
+  "now": "Step 8 finished: the 8-worker Spark run gave 61,888 AI passages in 14.7 minutes. The cluster is held up for report screenshots; the memory fix comes before the speed test.",
   "phases": [
     {
       "id": "setup",
@@ -203,9 +203,8 @@ window.CLOUD_STATUS = {
       "activity": "process",
       "phase": "public",
       "title": "Extract AI passages with Spark",
-      "status": "running",
-      "doing": "Starting a cluster with 8 workers, then running the job over every report and call (watch the \"Spark full run (8 workers)\" terminal tab).",
-      "reason": "Attempt 1 stopped at start-up because Spark's event log folder did not exist yet; the script now creates it first. Attempt 2 was refused because the deleted cluster still held the project's CPU quota.",
+      "status": "done",
+      "reason": "Two starts failed before this run: the first stopped because Spark's event log folder did not exist yet (fixed by the `.keep` file), the second was refused because the deleted cluster still held the project's CPU quota.",
       "depends_on": [
         7
       ],
@@ -231,10 +230,31 @@ window.CLOUD_STATUS = {
         {
           "what": "The full run uses 8 workers.",
           "why": "The quota allows one 20-CPU cluster at a time, and 8 workers is the top size of the Step 21 speed test."
+        },
+        {
+          "what": "After a failed start, the old cluster is deleted and its deletion waited for before a new cluster is created.",
+          "why": "The project may use 20 CPUs at once and an 8-worker cluster uses all 20. The second start was refused because the first cluster was still being deleted in the background.",
+          "tradeoff": "About 2 minutes of waiting per restart. The speed-test script already waits, since its delete is not run in the background."
+        },
+        {
+          "what": "The full run was left to finish after Dataproc's memory guard killed 6 executors, instead of being stopped and fixed first.",
+          "why": "Spark replaces a killed executor and re-runs its tasks, and the job only fails if one task fails 4 times. The worst task failed twice, and stopping would have thrown away the work done so far.",
+          "tradeoff": "The 14.7 minutes include redone work, so this run is not used as a timing for the speed test."
+        },
+        {
+          "open": true,
+          "what": "Why executors run out of memory, and the fix. Each e2-standard-2 worker has 8 GB. YARN reserves about 3 GB per executor for Spark's Java process but nothing for the Python processes that run the cleaning function, so the machine is overbooked and Dataproc's guard kills the Java process.",
+          "why": "Suspected memory users (not yet measured): each executor holds its share of the 118 GB of HTML after repartition(400), about 300 MB per piece; Python copies the text at each cleaning step; and a few filings are far larger than the 2.3 MB average.",
+          "tradeoff": "Option A: reserve Python memory with spark.executor.pyspark.memory and cut the work into more, smaller pieces; small change, keeps the tested code. Option B: rewrite the cleaning and matching with Spark's built-in functions (regexp_replace, split, posexplode, rlike, a window for the context paragraphs), so no Python runs at all; uses less memory and is a better systems story, but is a rewrite that must reproduce the smoke test exactly (376 filings, 956 passages). To be measured by Fable before the speed test."
+        },
+        {
+          "what": "Report screenshots of the console and Spark UI are taken by a person in their own browser while the cluster is held up with PAUSE_BEFORE_DELETE=1.",
+          "why": "The built-in browser pane caps captures at 800 pixels wide, which is too blurry to read in the paper. An 800-pixel backup is in Final Project/report_screenshots/, outside the repository.",
+          "tradeoff": "Needs a person at the keyboard when a run ends; the cluster deletes itself after 30 idle minutes if forgotten."
         }
       ],
-      "result": "Smoke test passed on one Dataproc machine: 2024 reports gave 376 filings and 956 passages, the same as the laptop.",
-      "finished": ""
+      "result": "Full run on 8 workers (e2-standard-2) on 24 Nov: 51,829 filings gave 61,888 AI passages, 478 of them cut at 4,000 characters. The job took 14.7 minutes (19:47 to 20:02 UTC). Dataproc killed 6 executors for lack of memory along the way; Spark re-ran their tasks, so the output is complete but the time includes redone work. Smoke test before it: 2024 reports gave 376 filings and 956 passages on one machine, the same as the laptop.",
+      "finished": "2026-11-24"
     },
     {
       "n": 9,
@@ -289,7 +309,13 @@ window.CLOUD_STATUS = {
       "eli5": "Managers often talk about AI on their phone calls with investors before they write about it in their reports. So we write down the parts of those calls where AI comes up.",
       "plain": "This step collects the parts of earnings calls where AI is mentioned. A Python script sends SQL queries that run on the WRDS server. The AI word search also runs there, so only matching text is downloaded.\n\nWhat goes in: the list of companies from Step 6, and the WRDS table of earnings call transcripts. Earnings calls are calls where managers present their results to investors and answer questions.\n\nWhat comes out: every speaker's turn that mentions AI, from 2019 to today, plus a list of every call. The full list matters because a call with no AI mention should still count, as stage `none`.\n\nWhy it is needed: calls give the LLM a second source of what companies do with AI, and often an earlier one than the written reports. Calls are the second thing to drop if the team falls behind. Because of the licence, call text must never be pasted into a chat tool.",
       "technical": "Step 13 reads this output. The tables are `ciq_transcripts.wrds_transcript_detail` and `ciqtranscriptcomponent`. The second one holds the text and is 65 GB. Only calls of type `'Earnings Calls'` are kept. For each call, only the latest transcript version is kept. The AI pattern runs on the WRDS server, so only matching turns are downloaded. Calls are linked to firms through `ciq.wrds_gvkey`. The outputs are `wrds/call_passages/` and `call_list.parquet`.",
-      "decisions": [],
+      "decisions": [
+        {
+          "what": "Calls are searched for AI terms inside the WRDS database during the pull, and only matching speaker turns are downloaded. SEC filings are downloaded whole and searched in Spark.",
+          "why": "The transcript table on WRDS is 65 GB; filtering where the data lives avoids hours of transfer and keeps licensed text we never use out of our bucket. The SEC website cannot search inside filings, so filings have to come down whole.",
+          "tradeoff": "The same two keyword patterns live in two languages (Python and PostgreSQL regex, where word boundaries are \\m and \\M instead of \\b). tests/test_wrds_calls.py runs both over the same sentences and fails if they disagree."
+        }
+      ],
       "result": "Calls from January 2019 to October 2026: 94 monthly files in `wrds/call_passages/`.",
       "finished": "2026-11-24"
     },
@@ -469,7 +495,13 @@ window.CLOUD_STATUS = {
       "eli5": "The course grades how well the system copes with more work. So we run the highlighter job with 1, 2, 4 and 8 helpers and time each run.",
       "plain": "This step measures how Spark speeds up when it gets more machines. Spark runs on Dataproc clusters (groups of Google Cloud machines) of four sizes, started with the `gcloud` tool.\n\nWhat goes in: the Step 8 job and all the 2024 SEC reports.\n\nWhat comes out: for each of four group sizes, run twice each, the time taken, the amount of data handled per minute, the speed-up compared with one machine, and the cost.\n\nWhy it is needed: the systems section needs a measured answer to how the system scales. The plan expects that 8 machines will be less than 8 times as fast, because reading from storage and starting the machines take the same time however many machines there are. This limit is known as Amdahl's law, and the paper reports it.",
       "technical": "Chart 7 in Step 28 uses this output. The clusters are Dataproc with `--single-node --master-machine-type=e2-standard-4`, then `--num-workers=2`, `4` and `8`. The elapsed time comes from the Dataproc Jobs page. The output is `results/spark_scaling.csv`, with 8 rows. Every cluster is deleted afterwards.",
-      "decisions": [],
+      "decisions": [
+        {
+          "what": "The speed test waits for the executor memory fix of Step 8.",
+          "why": "At 8 workers the current settings lose executors to Dataproc's memory guard, and redone work would make the larger cluster sizes look slower than they are.",
+          "tradeoff": "The speed test starts later; it needs about 8 cluster runs anyway."
+        }
+      ],
       "result": "",
       "finished": ""
     },
@@ -662,7 +694,19 @@ window.CLOUD_STATUS = {
       "eli5": "The code has to be published without leaking anything licensed. So we clean the kitchen thoroughly before inviting the public in.",
       "plain": "This step makes the code public safely. A person does this with Git and GitHub. The history search uses `git log` and `grep`.\n\nWhat goes in: the code repository from Step 4, with its full history.\n\nWhat comes out: a public repository with an MIT licence and a README (instructions file) that lets a stranger run each stage. Before release, the whole history is searched for passwords and data files. Then a teammate on a fresh computer must reproduce a one-quarter run of Steps 7 and 8 using only the README.\n\nWhy it is needed: the course requires open-source code, while the WRDS licence forbids publishing its data or our passwords.",
       "technical": "Step 32 follows this. The history check is `git log --all --stat | grep -iE \"parquet|pgpass|\\.env\"`, which should print nothing unexpected. The README lists which stages need a WRDS account. It also lists software versions, measured run times and costs. The release is due 18 Dec.",
-      "decisions": [],
+      "decisions": [
+        {
+          "open": true,
+          "what": "Release a clean copy: on release day, publish a new public repository with one fresh commit holding only the files meant for the public, and keep this repository private as the working copy.",
+          "why": "Making this repository public would expose all past commits, including the execution plan (WRDS support ticket, AI-tool rules, internal deadlines), TODO.md, the dashboard and the LLM-drafted labels. Deleting files now does not remove them from history.",
+          "tradeoff": "Proposed, waiting on Jian Yang. Rewriting this repository's history instead would break Vy's and William's clones."
+        },
+        {
+          "what": "The SEC contact email in config/cloud.yaml and config/trial.yaml moves to an environment variable before release.",
+          "why": "The SEC requires a contact in each request's User-Agent, but a personal school email should not sit in public code.",
+          "tradeoff": "One more variable to set during setup, documented in the README. Not done yet."
+        }
+      ],
       "result": "",
       "finished": ""
     },
