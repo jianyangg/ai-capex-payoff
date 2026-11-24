@@ -19,8 +19,8 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-24 16:45",
-  "now": "Qwen3-8B passed its check in Colab (89.4% vs gpt-6-luna's 83.6% on the 60 hand-labelled snippets); the 7.9-hour call labelling run waits for a go-ahead. The SEC test batch (100 snippets) is still waiting at OpenAI.",
+  "updated": "2026-11-24 16:55",
+  "now": "Qwen3-8B passed its check (89.4% vs gpt-6-luna's 83.6% on the 60 hand-labelled snippets). The call labelling run has not started; the Colab runtime is deleted until then, and the next try is an A100. The SEC test batch (100 snippets) is still waiting at OpenAI.",
   "phases": [
     {
       "id": "setup",
@@ -427,9 +427,15 @@ window.CLOUD_STATUS = {
           "why": "vLLM's log shows the weights leave room for only 26,112 tokens of requests in the L4's 23 GB, about 3 full 8,192-token requests; it still runs 32 at a time because every request starts with the same guide and examples, which vLLM stores once. FP8 would halve the weights and free room for more requests, but the gain is not measured, the 16-bit model is the one that scored 89.4%, and the run's 7.9 hours fit easily in the Colab credits.",
           "tradeoff": "The run may take longer than an FP8 run would. Switching later would mean restarting vLLM and rerunning the 60-snippet check, since FP8 is a slightly different model.",
           "open": false
+        },
+        {
+          "what": "For the full call run, try one larger Colab GPU (A100, or H100 if offered) before splitting the work across two GPUs.",
+          "why": "The L4's limit is memory: room for about 26,000 tokens of requests and slow memory reads. An A100 has 40 to 80 GB and roughly 5 times the memory speed, so it may cut the 7.9 hours to about 2 (a guess, not measured) with no code change. Two GPUs at once would need a code change first: each run numbers its label files by counting the files already in the bucket, so two runs would write the same file names and overwrite each other's labels. Each run would need its own half of the snippets and its own file names.",
+          "tradeoff": "Colab Pro often has no A100 free, and its hourly credit rate is unknown until connected. The plan is to connect, rerun the 60-snippet check for a measured speed and rate, and raise requests at a time from 32 to 64 if it helps. Build the two-GPU split only if no larger GPU is available and 7.9 hours is too long.",
+          "open": true
         }
       ],
-      "result": "Cost check, 24 Nov, gpt-6-luna from the laptop: 1,000 SEC snippets in 251 seconds (4.0 a second), 0 errors, quoted sentence found word for word in 98.9%. 5.33 million input tokens (5,327 per snippet, mostly the guide and examples sent with every request) and 0.05 million output tokens. Projected for all 57,407: about 306 million input and 3.1 million output tokens, 4.0 hours at this speed. Stages in the 1,000: 679 talks, 171 none, 133 using, 17 testing.\n\nSEC Batch API test, 24 Nov: 100 snippets sent as one batch; still in progress with 0 of 100 answered at the end of the day, so no batch cost yet. The other 56,307 SEC snippets wait until it comes back clean.\n\nQwen3-8B check on a Colab L4, 24 Nov: on the 60 hand-labelled development snippets (SEC text, the only snippets with hand labels), counting the 47 that are not worked examples in the prompt: stage accuracy 89.4%, Cohen's kappa 0.622, use type 87.2%, quoted sentence found word for word 96.7%, 0 errors. gpt-6-luna on the same snippets: 83.6%, kappa 0.586. Speed 1.84 snippets a second (60 in 33 seconds, 32 at a time), so all 52,012 call snippets would take about 7.9 hours. Colab Pro charged about 2.33 compute units an hour for the L4, so about 18 units for the run (196 available). The full call run has not started.",
+      "result": "Cost check, 24 Nov, gpt-6-luna from the laptop: 1,000 SEC snippets in 251 seconds (4.0 a second), 0 errors, quoted sentence found word for word in 98.9%. 5.33 million input tokens (5,327 per snippet, mostly the guide and examples sent with every request) and 0.05 million output tokens. Projected for all 57,407: about 306 million input and 3.1 million output tokens, 4.0 hours at this speed. Stages in the 1,000: 679 talks, 171 none, 133 using, 17 testing.\n\nSEC Batch API test, 24 Nov: 100 snippets sent as one batch; still in progress with 0 of 100 answered at the end of the day, so no batch cost yet. The other 56,307 SEC snippets wait until it comes back clean.\n\nQwen3-8B check on a Colab L4, 24 Nov: on the 60 hand-labelled development snippets (SEC text, the only snippets with hand labels), counting the 47 that are not worked examples in the prompt: stage accuracy 89.4%, Cohen's kappa 0.622, use type 87.2%, quoted sentence found word for word 96.7%, 0 errors. gpt-6-luna on the same snippets: 83.6%, kappa 0.586. Speed 1.84 snippets a second (60 in 33 seconds, 32 at a time), so all 52,012 call snippets would take about 7.9 hours. Colab Pro charged about 2.33 compute units an hour for the L4, so about 18 units for the run (196 available). The full call run has not started.\n\nThe Colab runtime was deleted after the check on 24 Nov so it stops using credits; the next start needs the gcloud sign-in again and about 10 minutes of setup.",
       "finished": "",
       "doing": "Cost check done on the first 1,000 SEC snippets; the remaining 56,407 wait for OpenAI Batch API support (Fable), so the run does not need the laptop to stay on."
     },
