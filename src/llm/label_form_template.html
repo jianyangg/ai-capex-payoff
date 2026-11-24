@@ -19,11 +19,37 @@
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink);
          font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-  main { max-width: 860px; margin: 0 auto; padding: 24px 16px 96px; }
+  /* Two columns: the units, and the guide's stage definitions beside them.
+     The guide column sticks to the top of the window while the units scroll,
+     so the definitions are next to whichever unit is being read. */
+  .page { max-width: 1240px; margin: 0 auto; padding: 24px 16px 110px;
+          display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
+  main { min-width: 0; }
+  aside { position: sticky; top: 16px; max-height: calc(100vh - 120px); overflow-y: auto;
+          background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+          padding: 14px 16px; font-size: 14px; }
+  aside h2 { font-size: 15px; margin: 0 0 8px; }
+  aside dt { margin-top: 10px; font-weight: 600; }
+  aside dd { margin: 2px 0 0; }
+  aside .example { color: var(--muted); font-style: italic; }
+  aside .keys { color: var(--muted); border-top: 1px solid var(--line); margin-top: 14px; padding-top: 10px; }
+  /* On a narrow window the guide goes above the units instead of beside them. */
+  @media (max-width: 980px) {
+    .page { grid-template-columns: minmax(0, 1fr); }
+    aside { position: static; max-height: none; order: -1; }
+  }
+  kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--line); border-radius: 4px;
+        padding: 0 5px; margin-left: 6px; color: var(--muted); background: var(--bg); }
+  code { font-size: 13px; }
   h1 { font-size: 22px; margin: 0 0 4px; }
   .sub { color: var(--muted); margin: 0 0 24px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
-          padding: 18px 20px; margin-bottom: 18px; }
+          padding: 18px 20px; margin-bottom: 18px; scroll-margin-top: 12px; }
+  /* The unit the keys act on. */
+  .card.current { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+  .done-mark { color: var(--accent); margin-left: 8px; font-size: 13px; }
+  #storage-warning { display: none; border: 2px solid var(--changed); color: var(--changed);
+                     border-radius: 8px; padding: 10px 14px; margin-bottom: 18px; font-weight: 600; }
   .meta { color: var(--muted); font-size: 14px; margin-bottom: 10px; }
   .meta code { font-size: 13px; }
   .text { white-space: pre-wrap; font-size: 15px;
@@ -42,7 +68,8 @@
   .changed { color: var(--changed); font-size: 13px; margin-left: 6px; }
   .bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card);
          border-top: 1px solid var(--line); padding: 12px 16px; }
-  .bar-inner { max-width: 860px; margin: 0 auto; display: flex; gap: 12px; align-items: center; }
+  .bar-inner { max-width: 1240px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  progress { width: 160px; accent-color: var(--accent); }
   .bar button { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 8px;
                 padding: 8px 16px; font: inherit; cursor: pointer; }
   #status { color: var(--muted); font-size: 14px; }
@@ -50,14 +77,27 @@
 </style>
 </head>
 <body>
-<main>
-  <h1 id="title"></h1>
-  <p class="sub" id="sub"></p>
-  <div id="questions"></div>
-  <div id="units"></div>
-  <textarea id="output" readonly></textarea>
-</main>
+<div class="page">
+  <main>
+    <h1 id="title"></h1>
+    <p class="sub" id="sub"></p>
+    <div id="storage-warning">
+      This browser refuses to save answers on this page. Nothing will be kept if the tab closes:
+      download your answers before you leave, or open the form in a normal (not private) window.
+    </div>
+    <div id="questions"></div>
+    <div id="units"></div>
+    <textarea id="output" readonly></textarea>
+  </main>
+  <aside>
+    <h2>Stages (from the labelling guide)</h2>
+    <dl id="guide"></dl>
+    <div class="keys" id="keys"></div>
+  </aside>
+</div>
 <div class="bar"><div class="bar-inner">
+  <progress id="progress" value="0" max="1"></progress>
+  <button id="download">Download my answers</button>
   <button id="copy">Copy my answers</button>
   <span id="status"></span>
 </div></div>
@@ -81,24 +121,40 @@ function startingAnswers() {
   return answers;
 }
 
+// Whether the browser lets this page keep answers. Some refuse (storage
+// switched off, or a locked-down private window). The page then still works,
+// but it shows a warning instead of claiming the answers are saved.
+let storageWorks = true;
+
+// Start from blank answers and lay the saved ones over them, unit by unit.
+// Going through the form's own units (not the saved ones) means a form
+// rebuilt with other units still opens: answers for units no longer on it
+// are ignored, and new units start blank.
 function loadAnswers() {
-  // localStorage can be unavailable (e.g. a private window); then the page
-  // still works, it just doesn't remember answers between visits.
-  try {
-    const saved = localStorage.getItem(STORE_KEY);
-    if (saved) return JSON.parse(saved);
-  } catch (e) {}
-  return startingAnswers();
+  const answers = startingAnswers();
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { storageWorks = false; }
+  if (saved) {
+    for (const id of Object.keys(answers.units)) Object.assign(answers.units[id], saved.units[id]);
+    for (const id of Object.keys(answers.questions)) {
+      if (id in saved.questions) answers.questions[id] = saved.questions[id];
+    }
+  }
+  return answers;
 }
 const answers = loadAnswers();
+
+// Called after every click and keystroke, so at most one keystroke is ever unsaved.
 function save() {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(answers)); } catch (e) {}
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(answers)); } catch (e) { storageWorks = false; }
   updateStatus();
 }
 
 // Wrap every AI term in <mark>. Matches of both patterns are collected as
 // [start, end) intervals, merged where they overlap, then the text is rebuilt
 // as text nodes and marks, so no filing text is ever parsed as HTML.
+// Every term gets the same mark: the patterns are the ones the Spark extract
+// used to find AI text at all, and say nothing about a stage.
 function highlighted(text) {
   const spans = [];
   for (const re of AI_PATTERNS) for (const m of text.matchAll(re)) spans.push([m.index, m.index + m[0].length]);
@@ -122,25 +178,40 @@ function highlighted(text) {
   return box;
 }
 
-function choiceRow(label, values, current, onPick) {
+// The key that picks a value, e.g. keyOf(DATA.stage_keys, "talks") is "1".
+function keyOf(keys, value) {
+  return Object.keys(keys).find(k => keys[k] === value);
+}
+
+// A row of buttons of which one is picked. `keys` (optional) maps a key to a
+// value and is only used to print the key on its button; the keys themselves
+// are handled once for the whole page, in onKey below. Returns the row and
+// a show(value) function that marks a value as picked without calling onPick.
+function choiceRow(label, values, current, onPick, keys) {
   const row = document.createElement("div");
   row.className = "row";
   const name = document.createElement("span");
   name.textContent = label;
   row.append(name);
+  const buttons = {};
+  const show = value => {
+    for (const v of values) buttons[v].setAttribute("aria-pressed", String(v === value));
+  };
   for (const value of values) {
     const button = document.createElement("button");
     button.className = "choice";
     button.textContent = value;
-    button.setAttribute("aria-pressed", String(value === current));
-    button.onclick = () => {
-      row.querySelectorAll(".choice").forEach(b => b.setAttribute("aria-pressed", "false"));
-      button.setAttribute("aria-pressed", "true");
-      onPick(value);
-    };
+    if (keys) {
+      const hint = document.createElement("kbd");
+      hint.textContent = keyOf(keys, value);
+      button.append(hint);
+    }
+    button.onclick = () => { show(value); onPick(value); };
+    buttons[value] = button;
     row.append(button);
   }
-  return row;
+  show(current);
+  return { row, show };
 }
 
 function textBox(label, value, rows, onInput) {
@@ -153,13 +224,18 @@ function textBox(label, value, rows, onInput) {
   box.value = value;
   box.oninput = () => onInput(box.value);
   wrap.append(caption, box);
-  return wrap;
+  return { wrap, box };
 }
 
 // True when the labeller's answer differs from the draft (only with drafts).
 function changedFromDraft(u) {
   const a = answers.units[u.unit_id];
   return Boolean(u.draft_stage) && (a.stage !== u.draft_stage || a.use_type !== u.draft_use_type);
+}
+
+function isLabelled(u) {
+  const a = answers.units[u.unit_id];
+  return Boolean(a.stage && a.use_type);
 }
 
 function renderQuestions() {
@@ -170,9 +246,23 @@ function renderQuestions() {
     const heading = document.createElement("strong");
     heading.textContent = q.question;
     card.append(heading,
-      choiceRow("", q.options, answers.questions[q.id], v => { answers.questions[q.id] = v; save(); }));
+      choiceRow("", q.options, answers.questions[q.id], v => { answers.questions[q.id] = v; save(); }).row);
     host.append(card);
   }
+}
+
+// One entry per unit, in page order: the card and the functions the keys call.
+const cards = [];
+// Index in `cards` of the unit the keys act on.
+let current = 0;
+
+function setCurrent(index, scroll) {
+  if (index < 0 || index >= cards.length) return;
+  cards[current].card.classList.remove("current");
+  current = index;
+  cards[current].card.classList.add("current");
+  if (scroll) cards[current].card.scrollIntoView({ block: "start", behavior: "smooth" });
+  updateStatus();
 }
 
 function renderUnits() {
@@ -182,18 +272,28 @@ function renderUnits() {
     const card = document.createElement("div");
     card.className = "card";
 
+    // "3. Company name · 10-K filed 2024-02-01 · unit id". A call sheet has
+    // no company or filing columns, so its cards show the number and the id.
     const meta = document.createElement("div");
     meta.className = "meta";
-    meta.innerHTML = `<strong></strong> &middot; <span></span> &middot; <code></code>`;
-    meta.querySelector("strong").textContent = `${i + 1}. ${u.company_name}`;
-    meta.querySelector("span").textContent = `${u.form} filed ${u.filed_date}`;
-    meta.querySelector("code").textContent = u.unit_id;
+    const number = document.createElement("strong");
+    number.textContent = [`${i + 1}.`, u.company_name].filter(Boolean).join(" ");
+    meta.append(number);
+    if (u.form) meta.append(` · ${u.form} filed ${u.filed_date}`);
+    const id = document.createElement("code");
+    id.textContent = u.unit_id;
+    meta.append(" · ", id);
     const changed = document.createElement("span");
     changed.className = "changed";
-    const markChanged = () => { changed.textContent = changedFromDraft(u) ? "changed from draft" : ""; };
-    meta.append(changed);
-    markChanged();
-    card.append(meta, highlighted(u.text));
+    const done = document.createElement("span");
+    done.className = "done-mark";
+    const refreshMarks = () => {
+      changed.textContent = changedFromDraft(u) ? "changed from draft" : "";
+      done.textContent = isLabelled(u) ? "labelled" : "";
+    };
+    meta.append(changed, done);
+    const text = highlighted(u.text);
+    card.append(meta, text);
 
     if (u.draft_why) {
       const why = document.createElement("p");
@@ -201,20 +301,116 @@ function renderUnits() {
       why.textContent = `Draft: ${u.draft_stage}, ${u.draft_use_type}. ${u.draft_why}`;
       card.append(why);
     }
-    card.append(
-      choiceRow("Stage", DATA.stages, a.stage, v => { a.stage = v; markChanged(); save(); }),
-      choiceRow("Use type", DATA.use_types, a.use_type, v => { a.use_type = v; markChanged(); save(); }),
-      textBox("Evidence: the one sentence the stage rests on (empty for none)", a.evidence, 3,
-              v => { a.evidence = v; save(); }),
-      textBox("Note (optional): anything the guide should say more clearly", a.note, 2,
-              v => { a.note = v; save(); }),
-    );
+
+    const pickUse = value => { a.use_type = value; use.show(value); refreshMarks(); save(); };
+    // The guide gives use type `na` to the stages that describe no use of AI
+    // (none, talks) and to no other. So picking such a stage fills in `na`,
+    // and moving from one of them to testing or using clears it again.
+    const pickStage = value => {
+      a.stage = value;
+      stage.show(value);
+      const noUse = DATA.stages_without_use.includes(value);
+      if (noUse) a.use_type = DATA.use_type_na;
+      else if (a.use_type === DATA.use_type_na) a.use_type = "";
+      use.show(a.use_type);
+      refreshMarks();
+      save();
+    };
+    const stage = choiceRow("Stage", DATA.stages, a.stage, pickStage, DATA.stage_keys);
+    const use = choiceRow("Use type", DATA.use_types, a.use_type, pickUse, DATA.use_type_keys);
+    const evidence = textBox(
+      "Evidence: the one sentence the stage rests on (empty for none). Select it in the text and press E.",
+      a.evidence, 3, v => { a.evidence = v; save(); });
+    const note = textBox("Note (optional): anything the guide should say more clearly", a.note, 2,
+                         v => { a.note = v; save(); });
+    const setEvidence = value => { evidence.box.value = value; a.evidence = value; save(); };
+
+    card.append(stage.row, use.row, evidence.wrap, note.wrap);
+    // A click anywhere on a card makes it the unit the keys act on.
+    card.addEventListener("click", () => setCurrent(i, false));
+    refreshMarks();
+    cards.push({ card, text, pickStage, pickUse, setEvidence, evidenceBox: evidence.box });
     host.append(card);
   });
 }
 
+// The guide's own text, with its `inline code` shown as code.
+function guideText(text) {
+  const span = document.createElement("span");
+  text.split("`").forEach((part, i) => {
+    if (i % 2 === 0) { span.append(part); return; }
+    const code = document.createElement("code");
+    code.textContent = part;
+    span.append(code);
+  });
+  return span;
+}
+
+function renderGuide() {
+  const host = document.getElementById("guide");
+  for (const g of DATA.guide_stages) {
+    const term = document.createElement("dt");
+    const name = document.createElement("code");
+    name.textContent = g.stage;
+    const hint = document.createElement("kbd");
+    hint.textContent = keyOf(DATA.stage_keys, g.stage);
+    term.append(name, hint);
+    const definition = document.createElement("dd");
+    definition.append(guideText(g.definition));
+    const example = document.createElement("dd");
+    example.className = "example";
+    example.append("e.g. ", guideText(g.example));
+    host.append(term, definition, example);
+  }
+  document.getElementById("keys").textContent =
+    "Keys: the number picks the stage; " +
+    Object.entries(DATA.use_type_keys).map(([k, v]) => `${k.toUpperCase()} ${v}`).join(", ") +
+    " pick the use type. E copies the selected sentence into the evidence box. " +
+    "Enter or → goes to the next unit, Shift+Enter or ← to the one before. " +
+    "↑ and ↓ scroll as usual. Esc leaves a text box. " +
+    "The rules and hard cases are in labeling/labeling_guide.md.";
+}
+
+// The text the labeller has selected inside the current unit, or "" if none.
+function selectionInCurrentUnit() {
+  const selection = window.getSelection();
+  if (selection.isCollapsed || !cards[current].text.contains(selection.anchorNode)) return "";
+  return selection.toString().trim();
+}
+
+// One key handler for the whole page. It acts on the current unit.
+function onKey(event) {
+  const typing = ["TEXTAREA", "INPUT"].includes(event.target.tagName);
+  if (typing) {
+    // While typing evidence or a note, every key is text. Esc leaves the box.
+    if (event.key === "Escape") event.target.blur();
+    return;
+  }
+  // Leave browser shortcuts such as Cmd+C and Ctrl+1 alone.
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  const unit = cards[current];
+  const key = event.key.toLowerCase();
+  if (key in DATA.stage_keys) unit.pickStage(DATA.stage_keys[key]);
+  else if (key in DATA.use_type_keys) unit.pickUse(DATA.use_type_keys[key]);
+  else if (key === "e") {
+    const selected = selectionInCurrentUnit();
+    if (selected) unit.setEvidence(selected); else unit.evidenceBox.focus();
+  }
+  else if (key === "arrowleft" || (key === "enter" && event.shiftKey)) setCurrent(current - 1, true);
+  else if (key === "arrowright" || key === "enter") setCurrent(current + 1, true);
+  else return;
+  // The key was one of ours: stop the browser from also acting on it (Enter
+  // would press whichever button was clicked last; E would be typed into
+  // the evidence box that was just focused).
+  event.preventDefault();
+}
+
+// Quote a cell that holds a comma, a quote or a line break, as CSV requires,
+// and also one that holds "#": the reader (collect_labels.read_answers)
+// treats an unquoted "#" as the start of a comment and would drop the rest
+// of the row.
 function csvCell(value) {
-  return /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+  return /[",\n#]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 
 // The answers as CSV: one "# question" line per guide question, then one row per unit.
@@ -229,10 +425,37 @@ function answersCsv() {
   return lines.join("\n");
 }
 
-function updateStatus() {
-  const done = DATA.units.filter(u => answers.units[u.unit_id].stage && answers.units[u.unit_id].use_type).length;
-  document.getElementById("status").textContent = `${done} of ${DATA.units.length} units have a stage and use type. Saved in this browser.`;
+function labelledCount() {
+  return DATA.units.filter(isLabelled).length;
 }
+
+function updateStatus() {
+  const done = labelledCount();
+  const progress = document.getElementById("progress");
+  progress.max = DATA.units.length;
+  progress.value = done;
+  document.getElementById("storage-warning").style.display = storageWorks ? "none" : "block";
+  document.getElementById("status").textContent =
+    `${done} of ${DATA.units.length} labelled · on unit ${current + 1} · ` +
+    (storageWorks ? "saved in this browser" : "NOT saved: download your answers");
+}
+
+// Said after a download or copy: how many units still lack a label, if any.
+function leftToLabel() {
+  const left = DATA.units.length - labelledCount();
+  return left ? ` ${left} units still have no stage or use type.` : " Every unit is labelled.";
+}
+
+document.getElementById("download").onclick = () => {
+  // A Blob is a file held in memory; the link's `download` attribute makes
+  // the browser save it instead of opening it. Nothing is sent anywhere.
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([answersCsv()], { type: "text/csv" }));
+  link.download = `${DATA.title}_answers.csv`;
+  link.click();
+  URL.revokeObjectURL(link.href);
+  document.getElementById("status").textContent = `Downloaded ${link.download}.` + leftToLabel();
+};
 
 document.getElementById("copy").onclick = async () => {
   const text = answersCsv();
@@ -244,7 +467,7 @@ document.getElementById("copy").onclick = async () => {
   // above is then there to copy by hand with Cmd+C.
   try {
     await navigator.clipboard.writeText(text);
-    document.getElementById("status").textContent = "Copied. Paste it into the chat or a file.";
+    document.getElementById("status").textContent = "Copied. Paste it into a file." + leftToLabel();
   } catch (e) {
     document.getElementById("status").textContent = "Press Cmd+C to copy the selected answers.";
   }
@@ -256,6 +479,11 @@ document.getElementById("sub").textContent =
   "Pick the highest stage with explicit evidence about this firm's own use; when unsure, pick the lower one.";
 renderQuestions();
 renderUnits();
+renderGuide();
+document.addEventListener("keydown", onKey);
+// Open on the first unit still to label, so a reopened form continues where it stopped.
+const firstUnlabelled = DATA.units.findIndex(u => !isLabelled(u));
+setCurrent(firstUnlabelled === -1 ? 0 : firstUnlabelled, firstUnlabelled > 0);
 updateStatus();
 </script>
 </body>

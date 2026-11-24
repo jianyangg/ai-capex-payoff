@@ -537,18 +537,27 @@ def compare_with_humans(labels: pd.DataFrame, dev_set: pd.DataFrame, shown: set[
     )
 
 
-def dev_scores(pairs: pd.DataFrame) -> dict[str, float]:
-    """Score the model's labels against the human ones.
+def stage_scores(pairs: pd.DataFrame) -> dict[str, float]:
+    """Score one set of stages (`stage_model`) against the human ones (`stage_human`).
 
     Accuracy is the share of units with the same stage. Cohen's kappa
-    corrects it for luck: most development units are `talks`, so a model
-    that answered `talks` every time would score a high accuracy and a kappa
-    of 0. Kappa is 1 for full agreement and 0 for agreement no better than
-    chance.
+    corrects it for luck: most units are `talks`, so a labeller that answered
+    `talks` every time would score a high accuracy and a kappa of 0. Kappa is
+    1 for full agreement and 0 for agreement no better than chance.
+
+    Shared with the Step 18 accuracy check (score_accuracy.py), which scores
+    the LLM, the keyword baseline and a second human with this same function.
     """
     return {
         "stage_accuracy": (pairs["stage_human"] == pairs["stage_model"]).mean(),
         "stage_kappa": cohen_kappa_score(pairs["stage_human"], pairs["stage_model"]),
+    }
+
+
+def dev_scores(pairs: pd.DataFrame) -> dict[str, float]:
+    """Score the model's labels against the human ones: the stage scores plus use-type agreement."""
+    return {
+        **stage_scores(pairs),
         "use_type_agreement": (pairs["use_type_human"] == pairs["use_type_model"]).mean(),
     }
 

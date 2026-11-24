@@ -1,4 +1,4 @@
-"""Join a labeller's answers onto the sheets they labelled (Steps 15 and 18).
+"""Join a labeller's answers onto the sheets they labelled (Step 15).
 
 Run with:  python -m src.llm.collect_labels dev_set labeling/dev_50_jl.csv \
                labeling/dev_50.csv labeling/dev_testing_10.csv
@@ -10,6 +10,9 @@ development set and picks its worked examples from it. This writes
 labeling/<name>.csv with unit_id, sheet (which sheet the unit was drawn on,
 so keyword-picked units can be told apart from random ones), stage,
 use_type, evidence and text.
+
+The Step 18 test set is scored by score_accuracy.py, which reuses
+read_answers and check_answers below.
 """
 
 import argparse
@@ -17,10 +20,21 @@ from pathlib import Path
 
 import pandas as pd
 
+from src.common.paths import read_csv
 from src.llm.labels import STAGES, STAGES_WITHOUT_USE, USE_TYPE_NA, USE_TYPES
 
 LABELING_DIR = Path("labeling")
 ANSWER_COLUMNS = ["unit_id", "stage", "use_type", "evidence"]
+
+
+def read_answers(path: str) -> pd.DataFrame:
+    """Read the CSV a labelling form exports (local or gs://), every cell as text.
+
+    The file starts with "# question: answer" lines, which comment="#" skips.
+    keep_default_na=False keeps the use type "na" as the text "na"; pandas
+    would otherwise read it as a missing value.
+    """
+    return read_csv(path, comment="#", dtype=str, keep_default_na=False)
 
 
 def check_answers(answers: pd.DataFrame, sheets: pd.DataFrame) -> None:
@@ -48,8 +62,7 @@ def main() -> None:
     parser.add_argument("sheets", type=Path, nargs="+", help="the sheets that were labelled")
     args = parser.parse_args()
 
-    # The answers start with "# question: answer" lines, which comment="#" skips.
-    answers = pd.read_csv(args.answers, comment="#", dtype=str, keep_default_na=False)
+    answers = read_answers(args.answers)
     sheets = pd.concat(
         [pd.read_csv(p, dtype=str).assign(sheet=p.stem) for p in args.sheets], ignore_index=True
     )

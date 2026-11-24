@@ -8,6 +8,7 @@ Storage through `gcsfs`). If every script goes through the functions below,
 moving to the cloud changes the config file and nothing else.
 """
 
+from pathlib import Path
 from typing import IO
 
 import fsspec
@@ -80,6 +81,42 @@ def write_parquet(df: pd.DataFrame, path: str) -> None:
     """
     with open_file(path, "wb") as f:
         df.to_parquet(f, index=False)
+
+
+def read_csv(path: str, **options) -> pd.DataFrame:
+    """Read one local or gs:// CSV file. `options` go straight to pandas.read_csv.
+
+    Used for the hand-labelling sheets and answers. Those of earnings calls
+    live under data_root (the private bucket in the cloud run), so they are
+    opened through open_file like every other data file.
+    """
+    with open_file(str(path), "r") as f:
+        return pd.read_csv(f, **options)
+
+
+def write_csv(df: pd.DataFrame, path: str) -> None:
+    """Write a DataFrame to one local or gs:// CSV file, without the pandas row index."""
+    with open_file(str(path), "w") as f:
+        df.to_csv(f, index=False)
+
+
+def write_text(text: str, path: str) -> None:
+    """Write a string to one local or gs:// text file (e.g. an HTML labelling form)."""
+    with open_file(str(path), "w") as f:
+        f.write(text)
+
+
+def is_under_folder(path: str, folder: str) -> bool:
+    """Say whether `path` lies inside `folder`. Both are local paths or both are URLs such as gs://.
+
+    Used to check that a file holding WRDS text is about to be written under
+    data_root and nowhere else. A URL is compared as text, since a bucket has
+    no "..", links or relative paths. A local path is first made absolute, so
+    "data/trial/x" and "/home/me/repo/data/trial/x" count as the same place.
+    """
+    if "://" in path or "://" in folder:
+        return path.startswith(folder.rstrip("/") + "/")
+    return Path(path).resolve().is_relative_to(Path(folder).resolve())
 
 
 def move_file(source: str, destination: str) -> None:

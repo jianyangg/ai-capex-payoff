@@ -156,6 +156,23 @@ python -m src.llm.build_stage_table
 
 In the trial, 4,882 SEC units and 5,091 call units were labelled. The blind accuracy check against 250 hand-labelled units (Step 18) has not been done yet, so the stages are not yet validated.
 
+**Blind accuracy check (Step 18).** Once both sources are labelled and `keyword_baseline.py` has run, draw the test set: 250 SEC units and 100 call units the model labelled, none of them on an earlier sheet, the same number from each year 2022 to 2026.
+
+```bash
+python -m src.llm.draw_test_set --source sec    # writes labeling/test_250_sheet_<name>.csv and ..._form.html
+python -m src.llm.draw_test_set --source call   # writes the same files under <data_root>/labeling/ only
+```
+
+Each of the three labellers (`jl`, `vd`, `wd`) gets 100 SEC units and 33 or 34 call units. 50 of the SEC units are on two people's sheets, unmarked, to measure how often two people agree. No form shows the model's or the keyword rules' label. Each labeller opens their own `..._form.html` in a browser, labels every unit following the guide (keys `0` to `3` pick the stage, `I`/`P`/`B`/`N` the use type, Enter moves on; answers are saved in the browser as they go), presses "Download my answers" and puts the downloaded `..._answers.csv` next to their sheet. Earnings-call text is WRDS data: copy the call form from the bucket to your own laptop, outside the repo, copy the answers file back to the same bucket folder, then delete both from the laptop. Never put either in `labeling/`.
+
+```bash
+gcloud storage cp gs://$BUCKET/labeling/test_calls_100_sheet_jl_form.html ~/Downloads/
+gcloud storage cp ~/Downloads/test_calls_100_sheet_jl_answers.csv gs://$BUCKET/labeling/
+python -m src.llm.score_accuracy --sources sec call   # after all three have finished both
+```
+
+`score_accuracy.py` writes `results/llm_accuracy.json`: for SEC and for calls, accuracy, Cohen's kappa and a confusion table for the model against people and for the keyword baseline against people, kappa between two people on the 50 shared SEC units, and whether the plan's pass rule holds (model kappa at least 0.7 and above the baseline's). Where two people disagree on a shared unit, the lower stage counts, as the guide's rule 2 says. It also writes `labeling/test_250.csv`, the SEC test units with their human, model and baseline stages.
+
 ### 7. Answer the three questions (Steps 22 to 26)
 
 | Script | Step | What it works out | Writes |
