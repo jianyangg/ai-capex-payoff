@@ -58,7 +58,7 @@ CONFIG_FILE=config/cloud.yaml
 # with the exact versions from requirements.txt, so the cluster runs the same
 # library versions as the laptop. pyspark is not in the list: the cluster's
 # own Spark provides it.
-CLUSTER_PACKAGES="pandas pyarrow fsspec pyyaml requests tqdm"
+CLUSTER_PACKAGES="numpy pandas pyarrow fsspec pyyaml requests tqdm"
 
 if [[ $# -lt 1 ]] || ! [[ $1 =~ ^[0-9]+$ ]] || [[ $1 -ne 0 && $1 -lt $MIN_WORKERS ]]; then
     echo "Usage: $0 <number of workers: 0 for one machine, or $MIN_WORKERS or more> [job options]" >&2
