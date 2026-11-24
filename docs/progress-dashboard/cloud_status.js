@@ -19,8 +19,8 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-24 16:26",
-  "now": "Colab is signed in with the Columbia account and is starting vLLM with Qwen3-8B on an L4 for the call snippets. The SEC test batch (100 snippets) is waiting at OpenAI, 0 answered so far.",
+  "updated": "2026-11-24 16:45",
+  "now": "Qwen3-8B passed its check in Colab (89.4% vs gpt-6-luna's 83.6% on the 60 hand-labelled snippets); the 7.9-hour call labelling run waits for a go-ahead. The SEC test batch (100 snippets) is still waiting at OpenAI.",
   "phases": [
     {
       "id": "setup",
@@ -421,9 +421,15 @@ window.CLOUD_STATUS = {
           "what": "In Colab, sign in to the bucket with `gcloud auth login --no-launch-browser --update-adc`, not Colab's `auth.authenticate_user()` pop-up. The sign-in runs in the background of one cell, and the verification code is pasted into the next cell.",
           "why": "Tried on 24 Nov: the pop-up only offers the Google account that owns the Colab session (the personal Colab Pro account), which has no access to the bucket. gcloud's link lets you pick the Columbia account. The code goes into a code cell because, in the desktop app's browser pane, typing does not reach a cell's input box or Colab's Terminal, and the input box stops working if the page reloads.",
           "tradeoff": "One extra copy-and-paste step per new runtime. The sign-in lasts for the runtime only, so a reconnect means signing in again."
+        },
+        {
+          "what": "Run Qwen3-8B in 16-bit (bf16) as checked, not in 8-bit (FP8), for the full call run.",
+          "why": "vLLM's log shows the weights leave room for only 26,112 tokens of requests in the L4's 23 GB, about 3 full 8,192-token requests; it still runs 32 at a time because every request starts with the same guide and examples, which vLLM stores once. FP8 would halve the weights and free room for more requests, but the gain is not measured, the 16-bit model is the one that scored 89.4%, and the run's 7.9 hours fit easily in the Colab credits.",
+          "tradeoff": "The run may take longer than an FP8 run would. Switching later would mean restarting vLLM and rerunning the 60-snippet check, since FP8 is a slightly different model.",
+          "open": false
         }
       ],
-      "result": "Cost check, 24 Nov, gpt-6-luna from the laptop: 1,000 SEC snippets in 251 seconds (4.0 a second), 0 errors, quoted sentence found word for word in 98.9%. 5.33 million input tokens (5,327 per snippet, mostly the guide and examples sent with every request) and 0.05 million output tokens. Projected for all 57,407: about 306 million input and 3.1 million output tokens, 4.0 hours at this speed. Stages in the 1,000: 679 talks, 171 none, 133 using, 17 testing.",
+      "result": "Cost check, 24 Nov, gpt-6-luna from the laptop: 1,000 SEC snippets in 251 seconds (4.0 a second), 0 errors, quoted sentence found word for word in 98.9%. 5.33 million input tokens (5,327 per snippet, mostly the guide and examples sent with every request) and 0.05 million output tokens. Projected for all 57,407: about 306 million input and 3.1 million output tokens, 4.0 hours at this speed. Stages in the 1,000: 679 talks, 171 none, 133 using, 17 testing.\n\nSEC Batch API test, 24 Nov: 100 snippets sent as one batch; still in progress with 0 of 100 answered at the end of the day, so no batch cost yet. The other 56,307 SEC snippets wait until it comes back clean.\n\nQwen3-8B check on a Colab L4, 24 Nov: on the 60 hand-labelled development snippets (SEC text, the only snippets with hand labels), counting the 47 that are not worked examples in the prompt: stage accuracy 89.4%, Cohen's kappa 0.622, use type 87.2%, quoted sentence found word for word 96.7%, 0 errors. gpt-6-luna on the same snippets: 83.6%, kappa 0.586. Speed 1.84 snippets a second (60 in 33 seconds, 32 at a time), so all 52,012 call snippets would take about 7.9 hours. Colab Pro charged about 2.33 compute units an hour for the L4, so about 18 units for the run (196 available). The full call run has not started.",
       "finished": "",
       "doing": "Cost check done on the first 1,000 SEC snippets; the remaining 56,407 wait for OpenAI Batch API support (Fable), so the run does not need the laptop to stay on."
     },
