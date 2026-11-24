@@ -27,7 +27,16 @@
 #   3. Creates a cluster with a name of its own, which installs our pinned
 #      Python packages on every machine.
 #   4. Submits the job and streams its output to this terminal.
-#   5. Deletes the cluster, also when the job fails, so it stops costing money.
+#   5. Saves a record of the run to gs://$BUCKET/logs/<cluster name>/ (see
+#      save_run_record below), then deletes the cluster, also when the job
+#      fails, so it stops costing money.
+#
+# To take screenshots for the report before the cluster is deleted, run with
+#   PAUSE_BEFORE_DELETE=1 scripts/run_spark_on_dataproc.sh 8
+# The script then waits for Enter before deleting the cluster. While it
+# waits, the cluster's page in the console (Dataproc > Clusters > the
+# cluster > Web Interfaces) links to Spark's own web pages, which show each
+# stage, each worker and their timings.
 
 # -e: stop at the first failing command. -u: an unset variable is an error,
 # not an empty string. pipefail: a pipeline fails if any part of it fails.
@@ -70,6 +79,12 @@ JOB_OPTIONS=("$@")
 : "${REGION:?Set REGION first, e.g. export REGION=us-east1}"
 : "${BUCKET:?Set BUCKET first, e.g. export BUCKET=\${PROJECT_ID}-data}"
 CODE_URL=gs://$BUCKET/code/$CLUSTER
+LOG_URL=gs://$BUCKET/logs/$CLUSTER
+# A job id of our own, so the run record below can look the job up by name.
+JOB_ID=$CLUSTER-job
+# 1 to wait for Enter before deleting the cluster; anything else (or unset)
+# deletes it as soon as the job ends.
+PAUSE_BEFORE_DELETE=${PAUSE_BEFORE_DELETE:-0}
 
 # The job reads and writes under cloud.yaml's data_root. If that still points
 # at another bucket, or at the REPLACE_ME placeholder, the job would fail
@@ -120,7 +135,35 @@ fi
 # Step 5 is set up before the cluster exists: the trap runs when the script
 # exits for any reason, including a failed job or Ctrl-C. The cluster name is
 # this run's own, so the delete can never hit someone else's cluster.
+#
+# Why a run record: once the cluster is deleted, its settings and the job's
+# details are gone from the console, and the report needs them (the number
+# of workers, how long each run took, for the Spark speed-up chart). Spark's
+# own event logs, which hold the time of every stage, are written straight to
+# $LOG_URL/spark-events by the job (see Step 4). The other three files are
+# copied here:
+#   cluster.yaml     the cluster's settings: machine types, number of workers
+#   job.yaml         the job's state and the time it entered each state
+#   job_output.txt   everything the job printed to this terminal
+# The "|| echo" on each command means one failed copy, e.g. job.yaml when the
+# cluster never started, still lets the cluster be deleted.
+save_run_record() {
+    echo "Saving the run record to $LOG_URL/"
+    gcloud dataproc clusters describe "$CLUSTER" --region="$REGION" > "$BUILD_DIR/cluster.yaml" \
+        || echo "Could not describe cluster $CLUSTER" >&2
+    gcloud dataproc jobs describe "$JOB_ID" --region="$REGION" > "$BUILD_DIR/job.yaml" \
+        || echo "Could not describe job $JOB_ID" >&2
+    for record in cluster.yaml job.yaml job_output.txt; do
+        if [[ -s $BUILD_DIR/$record ]]; then
+            gcloud storage cp "$BUILD_DIR/$record" "$LOG_URL/$record" || echo "Could not copy $record" >&2
+        fi
+    done
+}
 delete_cluster() {
+    save_run_record
+    if [[ $PAUSE_BEFORE_DELETE == 1 ]]; then
+        read -r -p "Cluster $CLUSTER is still up for screenshots. Press Enter to delete it. "
+    fi
     echo "Deleting cluster $CLUSTER"
     gcloud dataproc clusters delete "$CLUSTER" --region="$REGION" --quiet
 }
@@ -131,6 +174,7 @@ gcloud dataproc clusters create "$CLUSTER" --region="$REGION" \
     --master-machine-type="$MASTER_MACHINE" --master-boot-disk-size="$MASTER_DISK_GB" \
     "${SIZE_FLAGS[@]}" \
     --no-address \
+    --enable-component-gateway \
     --properties="^#^dataproc:pip.packages=$PINS" \
     --delete-max-idle="$DELETE_WHEN_IDLE_FOR" --delete-max-age="$DELETE_AFTER"
 
@@ -148,11 +192,18 @@ fi
 #   executor, so `import src.common...` works there.
 # --files copies cloud.yaml into the driver's working folder, and the job's
 #   own --config argument (after the "--") tells it to read that copy.
+# spark.eventLog.dir sends Spark's event logs to this run's log folder in our
+#   bucket instead of Dataproc's temporary bucket, which deletes them after
+#   90 days, before the report would be finished with them.
 # Any job options given to this script follow --config. The ${...+...} form
 # expands to nothing when there are none: macOS's bash 3.2 treats an empty
 # array as unset, which set -u above would stop on.
+# tee shows the output here and also keeps a copy for the run record; with
+# pipefail set above, a failed job still stops the script.
 gcloud dataproc jobs submit pyspark "$CODE_URL/$(basename "$JOB_SCRIPT")" \
-    --cluster="$CLUSTER" --region="$REGION" \
+    --cluster="$CLUSTER" --region="$REGION" --id="$JOB_ID" \
     --py-files="$CODE_URL/src.zip" \
     --files="$CODE_URL/$(basename "$CONFIG_FILE")" \
-    -- --config "$(basename "$CONFIG_FILE")" ${JOB_OPTIONS[@]+"${JOB_OPTIONS[@]}"}
+    --properties="spark.eventLog.dir=$LOG_URL/spark-events" \
+    -- --config "$(basename "$CONFIG_FILE")" ${JOB_OPTIONS[@]+"${JOB_OPTIONS[@]}"} \
+    2>&1 | tee "$BUILD_DIR/job_output.txt"

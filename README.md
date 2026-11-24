@@ -272,9 +272,15 @@ export CAPEX_CONFIG=config/cloud.yaml
 python -m src.ingest.wrds_sample
 python -m src.ingest.sec_index
 python -m src.ingest.sec_download
+python -m src.ingest.public_download
+gcloud storage cp data/trial/raw/public/oesm22in4.zip gs://$BUCKET/raw/public/
+python -m src.analysis.exposure
+python -m src.ingest.wrds_pull
+python -m src.ingest.wrds_calls
+python -m src.ingest.wrds_lenders
 ```
 
-and so on for steps 4 and 5.
+The `gcloud storage cp` line copies the BLS jobs file, which `exposure` needs. The BLS website refuses scripts, so `public_download` cannot fetch that file: it was downloaded once by hand in a browser for the trial (see Step 9 of the execution plan) and is copied up from there. Each `wrds_` script asks for one Duo approval. The SEC download takes about 70 minutes and the other scripts can run in a second terminal at the same time, since only the SEC download uses the SEC's limit of 10 requests a second.
 
 2. Run the Spark job (pipeline step 3) on Dataproc. The argument is the number of worker machines, 2 or more, or 0 for a single machine:
 
@@ -288,7 +294,10 @@ scripts/run_spark_on_dataproc.sh 8
 - It packs the committed `src` folder into `src.zip` and copies it, the job script and `cloud.yaml` to `gs://$BUCKET/code/`.
 - It creates a cluster named after you and the time, e.g. `capex-spark-jianyang-143005`, so two teammates' runs never touch each other's cluster. The cluster uses Dataproc image 2.2 (Spark 3.5 and Python 3.11, the versions `requirements.txt` pins) and installs the job's Python packages at the exact versions in `requirements.txt`. Its machines have private addresses only, since Columbia's Google Cloud settings forbid public ones. They download the packages through the project's Cloud NAT gateway, which lets private machines reach the internet while nothing outside can connect in.
 - It submits the job with `src.zip` and `cloud.yaml` attached and prints the job's output in the terminal.
+- It saves a record of the run to `gs://$BUCKET/logs/<cluster name>/`, since the console forgets a cluster once it is deleted and the report needs these details: `cluster.yaml` (machine types and number of workers), `job.yaml` (the job's state and timings), `job_output.txt` (what the job printed) and `spark-events/` (Spark's own log with the time of every stage, which the speed-up chart uses).
 - It deletes the cluster when the job ends, whether it passed or failed.
+
+To take screenshots for the report first, start it with `PAUSE_BEFORE_DELETE=1 scripts/run_spark_on_dataproc.sh 8`. The script then waits for Enter before deleting the cluster. While it waits, the cluster's Web Interfaces tab in the console opens Spark's own pages (stages, workers, timings). Screenshots go in `docs/screenshots/`.
 
 If the script itself is stopped, the cluster deletes itself after 30 minutes with no job running, or after 6 hours in any case. To check that nothing is left running, and so costing money:
 
