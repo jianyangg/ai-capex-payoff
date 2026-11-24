@@ -12,13 +12,13 @@ The same code runs in two places, and only a settings file changes between them.
 
 ## Where the project stands
 
-The laptop trial finished on 23 Nov 2026, and the full cloud run has not started. The preliminary results of the trial are summarised under [Preliminary results](#preliminary-results-trial-run) at the end of this README, with charts in `results/figures/` and tables in `results/`. Every number in this README comes from the trial, so it may change in the full run. Each chart checks its own title against the data, so a chart whose finding no longer holds stops with an error instead of printing an out-of-date title.
+The laptop trial finished on 23 Nov 2026, and the full cloud run started on 24 Nov 2026. So far it has downloaded the data for all 1,764 firms, pulled 61,888 AI passages out of 51,829 SEC filings with Spark on 8 Dataproc workers (14.7 minutes for the job), and built 109,419 labelling units (57,407 from SEC filings, 52,012 from earnings calls). The SEC units are being labelled through OpenAI's Batch API, and the call units by Qwen3-8B in Colab. The preliminary results of the trial are summarised under [Preliminary results](#preliminary-results-trial-run) at the end of this README, with charts in `results/figures/` and tables in `results/`. Every number in this README comes from the trial, so it may change in the full run. Each chart checks its own title against the data, so a chart whose finding no longer holds stops with an error instead of printing an out-of-date title.
 
 | Date | Milestone | Status |
 |---|---|---|
 | 13 Nov 2026 | Proposal presented | Done |
 | 14 to 23 Nov 2026 | Laptop trial of every step | Done |
-| By 7 Dec 2026 | Full cloud run, hand-labelled accuracy check, results frozen | Not started |
+| By 7 Dec 2026 | Full cloud run, hand-labelled accuracy check, results frozen | In progress |
 | 1 Dec 2026 | Paper draft | Not started |
 | 11 Dec 2026 | Oral presentation and working demo | Not started |
 | 18 Dec 2026 | Paper (10 pages), public code release, YouTube video | Not started |
@@ -154,7 +154,7 @@ python -m src.llm.keyword_baseline
 python -m src.llm.build_stage_table
 ```
 
-**Labelling SEC units without a computer left running.** `label_units.py` waits for every reply, so the full run's 57,000 SEC units would need the laptop awake for about four hours. `label_units_batch.py` sends the same requests through OpenAI's Batch API instead, which answers within 24 hours at half the price. `submit` uploads one request for every SEC unit that has no saved label yet and writes the batch ids to `<data_root>/derived/labels/sec_batches.json`. `collect`, run any time later, saves the labels of every batch that has ended into the same folder and format as `label_units.py`; the column `mode` says `batch` or `live`. A batch reply that is not a valid label is asked for once more, live, as in `label_units.py`. A request that got no reply (the 24 hours ran out, or OpenAI returned an error) is not saved, and the next `submit` sends it again, so repeat the two commands until `submit` reports 0 units to submit. Only `--source sec` is accepted: call text is WRDS data and never goes to a hosted service.
+**Labelling SEC units without a computer left running.** `label_units.py` waits for every reply, so the full run's 57,000 SEC units would need the laptop awake for about four hours. `label_units_batch.py` sends the same requests through OpenAI's Batch API instead, which answers within 24 hours at half the price. `submit` uploads one request for every SEC unit that has no saved label yet and writes the batch ids to `<data_root>/derived/labels/sec_batches.json`. `collect`, run any time later, saves the labels of every batch that has ended into the same folder and format as `label_units.py`; the column `mode` says `batch` or `live`. A batch reply that is not a valid label is asked for once more, live, as in `label_units.py`. A request that got no reply (the 24 hours ran out, or OpenAI returned an error) is not saved, and the next `submit` sends it again, so repeat the two commands until `submit` reports 0 units to submit. OpenAI sends no email or other notice when a batch ends, so running `collect` is how you find out; it prints each batch's state and how many of its requests have been answered. Only `--source sec` is accepted: call text is WRDS data and never goes to a hosted service.
 
 ```bash
 python -m src.llm.label_units_batch submit --source sec     # add --limit N to send at most N units
@@ -329,15 +329,25 @@ If the script itself is stopped, the cluster deletes itself after 30 minutes wit
 gcloud dataproc clusters list --region=$REGION
 ```
 
-3. Build the labelling units and label the SEC units (step 6) from the laptop, as in the trial.
-
-4. Label the call units in Colab. Make `code.zip` from the committed code and copy it to `My Drive/ai-capex-payoff-colab/`:
+3. Build the labelling units (step 6) from the laptop, as in the trial. Then label the SEC units through the Batch API, so the laptop does not have to stay on (see "Labelling SEC units without a computer left running" in step 6):
 
 ```bash
-git archive -o code.zip HEAD
+python -m src.llm.label_units_batch submit --source sec
+python -m src.llm.label_units_batch collect --source sec    # later, until every batch has ended
 ```
 
-Open [`notebooks/label_calls_colab.ipynb`](notebooks/label_calls_colab.ipynb) in Colab, set `RUN = "cloud"` in the first code cell and run the cells in order. Colab asks you to sign in with a Google account that can read the bucket, then checks that it can read the bucket before vLLM starts. The notebook reads the units from the bucket and writes the labels back to it.
+4. Label the call units in Colab. Make `code.zip` from the committed code and copy it to the bucket, where the notebook fetches it:
+
+```bash
+git archive --format=zip -o code.zip HEAD
+gcloud storage cp code.zip gs://$BUCKET/code/colab/code.zip
+```
+
+`--format=zip` matters only if the output name does not end in `.zip`: without it, `git archive` picks the format from the file name and writes a tar file, which `unzip` in the notebook rejects.
+
+Open [`notebooks/label_calls_colab.ipynb`](notebooks/label_calls_colab.ipynb) in Colab on any Google account with an L4 GPU, change the runtime type to L4, set `RUN = "cloud"` in the first code cell and run the cells in order. The first cell prints a Google sign-in link: open it, sign in with the account that can read the bucket (e.g. a Columbia account), and paste the code it shows back into the box under the cell. Colab's own sign-in pop-up is not used, because it only offers the account that owns the Colab session, and a personal Colab Pro account cannot read the bucket. The notebook then checks that it can read the bucket before vLLM starts, reads the units from the bucket and writes the labels back to it.
+
+The notebook first labels the 60 hand-labelled call units and prints the accuracy against the people's labels, so you can check the model before the long run. The full run labels about 52,000 call units in about 6 hours (estimated from the trial's speed, not yet measured on the full data). Colab Pro (unlike Pro+) has no background execution, so the runtime may be stopped if the notebook's browser tab is closed or the computer sleeps; keep both open. The labels are written to the bucket in files of 500 (`llm.labels_per_file` in `cloud.yaml`), and a restart skips every unit that already has a saved label. So a disconnect loses at most the last 500 labels' work: signing in again and rerunning the cells continues from there.
 
 5. Finish pipeline step 6 and run steps 7 and 8 from the laptop, as in the trial.
 
@@ -374,7 +384,7 @@ Two limits matter for reading Q2. First, in the two years before ChatGPT the AI-
 
 ## What is not done yet
 
-- The full run on Google Cloud with all 1,764 study firms.
+- Labelling the full run's units: the SEC units through the Batch API and the call units in Colab, then steps 7 and 8 on all 1,764 study firms.
 - The blind accuracy check of the AI labels against 250 hand-labelled units (Step 18).
 - The Spark scaling test on 2, 4 and 8 cloud machines (Step 21) and the full labelling speed and cost test (Step 19).
 - Loading the results into BigQuery (Step 28), the interactive explorer (Step 29), the paper, the demo and the video (Steps 30 to 32).
