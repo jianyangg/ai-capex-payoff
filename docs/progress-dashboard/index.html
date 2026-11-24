@@ -563,6 +563,7 @@ function renderDiagram() {
     const done = trial.filter((s) => s.status === "done").length;
     const el = document.createElement("div");
     el.className = "phase-head" + (selected?.kind === "phase" && selected.id === p.id ? " sel" : "");
+    el.dataset.phase = p.id;   // lets keepSelectionInView find it
     el.style.left = col * (COL_W + COL_GAP) + "px"; el.style.top = "0px";
     el.innerHTML = `<div class="pn">${col + 1}. ${esc(p.name)}</div>
       <div class="pc">${trial.length ? `${done} of ${trial.length} ${RUN.stepsWord} done` : RUN.notInRun}</div>`;
@@ -577,6 +578,7 @@ function renderDiagram() {
     const st = STATUSES[s.status];
     const rc = relClass(rel, s.n);
     el.className = `node s-${s.status}` + (focusN === s.n ? " sel" : "") + (rc ? " " + rc : "");
+    el.dataset.n = s.n;        // lets keepSelectionInView find it
     el.style.left = p.x + "px"; el.style.top = p.y + "px"; el.style.height = NODE_H + "px";
     el.tabIndex = 0;
     el.setAttribute("role", "button");
@@ -712,9 +714,38 @@ function chip(s) {
 // Interaction
 // ---------------------------------------------------------------------------
 
-// A new selection starts at the top of the panel. The 15-second reload calls
-// render() directly, not select(), so it never moves the reader's scroll.
-function select(sel) { selected = sel; render(); $("p-scroll").scrollTop = 0; }
+// A new selection starts at the top of the panel, and the diagram scrolls so
+// the selected step or phase is in view. The 15-second reload calls render()
+// directly, not select(), so it never moves the reader's scroll.
+function select(sel) { selected = sel; render(); $("p-scroll").scrollTop = 0; keepSelectionInView(); }
+
+// The opened panel covers the right of the window, and can hide the step that
+// was just clicked or reached with the arrow keys. If any part of that step
+// (or phase header) is outside the visible area, scroll it to the centre of
+// that area; if it is already fully visible, leave the scroll alone so the
+// diagram does not jump. Two scrollers are involved: <main> scrolls sideways
+// (its right margin already makes room for the panel, so its own width is the
+// visible width), and the page scrolls up and down.
+const VIEW_MARGIN = 24;   // px of clear space wanted around the selected element
+function keepSelectionInView() {
+  if (!selected) return;
+  const target = selected.kind === "step"
+    ? $("canvas").querySelector(`.node[data-n="${selected.n}"]`)
+    : $("canvas").querySelector(`.phase-head[data-phase="${selected.id}"]`);
+  if (!target) return;
+  const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+  const main = document.querySelector("main");
+  const box = target.getBoundingClientRect();
+  const left = main.getBoundingClientRect().left, right = left + main.clientWidth;
+  if (box.left < left + VIEW_MARGIN || box.right > right - VIEW_MARGIN) {
+    const shift = (box.left + box.width / 2) - (left + main.clientWidth / 2);
+    main.scrollTo({ left: main.scrollLeft + shift, behavior });
+  }
+  if (box.top < VIEW_MARGIN || box.bottom > window.innerHeight - VIEW_MARGIN) {
+    const shift = (box.top + box.height / 2) - window.innerHeight / 2;
+    window.scrollTo({ top: window.scrollY + shift, behavior });
+  }
+}
 // Changing level keeps the reader at the start of the new text: if they had
 // scrolled past the tabs, jump back so the tabs sit at the top.
 function setLevel(i) {
