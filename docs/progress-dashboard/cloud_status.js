@@ -19,8 +19,8 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-24T15:20",
-  "now": "Step 8 finished and its cluster is deleted. Next: the executor memory fix (open decision under Step 8), then the Spark speed test (Step 21).",
+  "updated": "2026-11-24T15:25",
+  "now": "Snippets are built (Step 13). Next: the LLM cost check on the first 1,000 SEC snippets, the team's hand labelling sheets, and Fable's fix for the Spark memory problem.",
   "phases": [
     {
       "id": "setup",
@@ -347,7 +347,7 @@ window.CLOUD_STATUS = {
       "activity": "process",
       "phase": "llm",
       "title": "Cut AI passages into snippets for the LLM",
-      "status": "pending",
+      "status": "done",
       "reason": "",
       "depends_on": [
         8,
@@ -357,8 +357,8 @@ window.CLOUD_STATUS = {
       "plain": "This step prepares the LLM's reading pile by cutting the AI text into short snippets. A Python script using pandas on the laptop does the cutting. This is not Spark: it reads the passages that Spark produced in Step 8.\n\nWhat goes in: every passage that mentions AI, from SEC reports (found in Step 8) and from earnings calls (collected in Step 11).\n\nWhat comes out: a list of snippets, each at most 4,000 characters (about one page). Each snippet is tagged with its company, its quarter (three-month period) and its source, report or call. Long answers from calls are split at the ends of sentences, and any piece left with no AI word in it is dropped, since there is nothing in it to judge.\n\nWhy it is needed: the LLM labels one snippet at a time. A short snippet means nothing gets cut off, and the LLM's answer points to one clear sentence. Later, Step 20 gives each company, for each quarter, the highest stage found among its snippets. A company with no AI snippets at all in a quarter gets `none` straight away, without the LLM.",
       "technical": "The script is `src/llm/build_units.py`. Filing passages and call turns share one packer, `src/common/chunking.py` `pack_pieces`, and one cap, `llm.unit_char_cap` = 4000. Outputs: `derived/units.parquet` (unit_id `{gvkey}_{quarter}_{source}_{n}`, text, n_chars, truncated, plus accession and para_id for filings, transcriptid, componentorder and piece for calls) and `derived/firm_quarters.parquet` (n_units, stage_prefilled). Spark output was checked unchanged on 173 real filings without a full rerun.",
       "decisions": [],
-      "result": "",
-      "finished": ""
+      "result": "Run on 24 Nov from the laptop, reading and writing the bucket: 109,419 snippets (57,407 from SEC filings, 52,012 from calls), at most 4,000 characters each, median 1,904; 226.6 million characters in all. 21,050 pieces were dropped because they had no AI term of their own. 2026 has the most snippets (33,652) and 2019 the fewest (3,267). 97,367 firm-quarters: 26,036 need the LLM, the rest are filled in without it (no AI passage, so stage none). The trial had 9,973 snippets, so the full run is about 11 times larger.",
+      "finished": "2026-11-24"
     },
     {
       "n": 14,
