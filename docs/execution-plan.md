@@ -616,8 +616,9 @@ This set is for tuning the prompt. It is never used to report accuracy.
 !pip install -q vllm openai gcsfs pandas pyarrow
 import vllm; print(vllm.__version__)          # record this version in the README
 
-from google.colab import auth
-auth.authenticate_user()                      # lets this notebook read our private bucket
+# Colab's auth.authenticate_user() pop-up only signs in the account that owns the
+# Colab session, so use gcloud's link instead and pick the account with bucket access.
+!gcloud auth login --no-launch-browser --update-adc   # lets this notebook read our private bucket
 ```
 
 4. Start the server in the background and wait until it is ready (the first start downloads about 15 GB of weights and takes several minutes):
