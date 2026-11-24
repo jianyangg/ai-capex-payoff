@@ -1,0 +1,684 @@
+// Live status of the full run of docs/execution-plan.md on Google Cloud.
+// index.html?run=cloud re-loads this file every 15 seconds and redraws, so
+// editing this file is the only thing needed to update the diagram. The
+// laptop trial's status stays in status.js, unchanged.
+//
+// How to update:
+//   updated  last edit, local time "YYYY-MM-DDTHH:MM"
+//   now      one sentence on what is happening right now (shown at the top)
+//   steps[i].activity  setup | pull | process | label-human | label-llm | label-rule | check | analyse | write
+//   steps[i].doing    required while status is running: one sentence on what
+//                     the step is doing at this moment
+//   steps[i].status   done | running | next | needs-user | pending
+//   steps[i].reason   optional; shown as "Note on the full run:"
+//   steps[i].decisions  list of { what, why, tradeoff } (add open: true for an
+//                     undecided issue); shown under the result as "Decisions made"
+//   steps[i].result / finished   counts or timings, and the date "YYYY-MM-DD" it finished
+//
+// Licence rule: no WRDS data in this file (no company names, gvkeys or values).
+// Counts of firms or files are fine.
+
+window.CLOUD_STATUS = {
+  "updated": "2026-11-24T14:30",
+  "now": "The SEC reports are downloading into the bucket (Step 7). Everything else Spark needs is in place, so the 8-worker Spark run (Step 8) starts when the download finishes.",
+  "phases": [
+    {
+      "id": "setup",
+      "name": "Setup",
+      "eli5": "You can't borrow books from a library without a library card. This first phase gets everyone their cards. It also gets a locked cupboard to keep the borrowed books in.",
+      "plain": "This phase gets the accounts, storage and code base ready so that every later step can actually run.\n\nWhat goes in: nothing yet. This is the starting point.\n\nWhat comes out: working logins for Google Cloud, WRDS and GitHub for each team member. WRDS (Wharton Research Data Services) is the paid financial database that Columbia gives us access to. The phase also produces a private storage bucket (a locked folder in the cloud), a code repository with tests, and one tested way for our code to connect to WRDS.\n\nWhy it is needed: every later step either reads licensed data or runs code, and none of that works without logins. The licensed data also needs a private place to live. In the full run, that place is the private bucket `gs://eecs6893-final-project-515623-data`.",
+      "technical": "The code has to move from the laptop to Google Cloud with only a settings file changing. So the repo `ai-capex-payoff/` has two settings files, `config/trial.yaml` and `config/cloud.yaml`. They have the same keys and different values. The code runs on Python 3.11 in a virtual environment, with `pytest` for tests. WRDS is a PostgreSQL database at `wrds-pgdata.wharton.upenn.edu:9737`. The password sits in `~/.pgpass`, never in the code."
+    },
+    {
+      "id": "public",
+      "name": "Public data",
+      "eli5": "We want to compare companies that use AI with companies that don't. First we write the list of companies we will look at. Then we go through their reports with a highlighter and mark every paragraph about AI.",
+      "plain": "This phase decides which companies the project studies and collects the free, public material about them.\n\nWhat goes in: the WRDS company list, plus public sources: SEC EDGAR (the US regulator's free archive of company reports), job counts from the BLS (the US Bureau of Labor Statistics) and published research scores of how much of each job AI can do.\n\nWhat comes out: three things. First, the list of companies the full project analyses (we call them the \"study firms\"). Second, the paragraphs from their SEC reports that mention AI, which an LLM (a large language model, like ChatGPT) will label later. Third, a score for each industry saying how much of its work AI could do.\n\nWhy it is needed: Q2, our second research question, asks whether companies whose work AI can do pulled ahead after ChatGPT came out, and whether the companies that really use AI did best. The industry score splits companies into a high-AI group and a low-AI group, and the AI paragraphs are what tell us who really uses AI.",
+      "technical": "Phase 2 is Steps 6 to 9. Step 6 queries WRDS (the Compustat tables) for the study firms. The full run uses all of them. Steps 7 to 9 use only public sources. Those are SEC EDGAR, BLS job counts and the published AI exposure files. Spark cleans the HTML in Step 8, because it can use many cores at once. Outputs: `wrds/sample_firms.parquet`, `raw/sec/`, `derived/sec/passages` and `derived/exposure.parquet`."
+    },
+    {
+      "id": "wrds",
+      "name": "WRDS data",
+      "eli5": "To tell whether AI paid off, we need each company's report cards over several years. It is like collecting pupils' grades from before and after a new teaching method arrived, so we can see whether the grades changed.",
+      "plain": "This phase downloads the measured business results that every research question is judged on.\n\nWhat goes in: the list of study firms from Phase 2, and our WRDS login.\n\nWhat comes out: for Q2, each company's profit margin, revenue per employee and changes in stock analysts' forecasts, for every quarter (three-month period). For Q1, the stock market values of the Big Tech companies. For Q3, the price lenders charge to insure against each AI builder failing to repay its debt. The phase also pulls the parts of earnings calls (the calls where managers present results to investors) that mention AI, which give the LLM a second source of evidence.\n\nWhy it is needed: without these numbers there is nothing to measure a payoff against. Columbia's licence says WRDS data must stay on our own machines or in our private bucket, so none of it can be published or pasted anywhere else.",
+      "technical": "Phase 3 is Steps 10 to 12. Each pull is one function in `src/ingest/wrds_pull.py`. Every query is limited to the study firms on the WRDS server. That matters because the raw tables are too big to download, e.g. the transcript table is 65 GB. The tables used are `comp.fundq`, `comp.funda`, `comp.secd`, `ibes.statsum_epsus`, `ciq_transcripts.*`, `ibes.statsum_xepsus`, `markit.cdsYYYY`, `fisd` and `trace_standard`. Each run signs in to WRDS once, which means one Duo push."
+    },
+    {
+      "id": "llm",
+      "name": "LLM labelling",
+      "eli5": "Talking about AI is cheap, so we want to know who actually uses it. A reading assistant reads what each company says about AI and sorts it into four boxes: no mention, just talk, trying it out, or really using it. Then we check its sorting against our own.",
+      "plain": "This phase works out, for each company and each quarter, how far along it is with AI.\n\nWhat goes in: the AI paragraphs from SEC reports (Phase 2) and from earnings calls (Phase 3).\n\nWhat comes out: an AI stage for each company in each quarter (three-month period). There are four stages: none, talks, testing and using. An LLM (large language model) reads the paragraphs and picks the stage. We also get a measure of how accurate those labels are.\n\nWhy it is needed: the second half of Q2 asks whether the gains came from companies that actually use AI. No existing dataset says which companies do, so we have to build one. To trust it, people label a test set by hand without seeing the LLM's answers, and a simple keyword rule sets a minimum bar the LLM has to beat. Together these let the paper state how accurate the labels are.",
+      "technical": "Phase 4 is Steps 13 to 20. The cloud plan serves Qwen3-8B with vLLM on a Colab L4 GPU. Temperature is 0, so the same text always gets the same label. Replies must follow a JSON schema, so every reply can be read by code. Accuracy is measured with Cohen's kappa. Kappa is agreement after removing the agreement you'd expect by chance. A kappa of 0.7 or more counts as good."
+    },
+    {
+      "id": "system",
+      "name": "System experiments",
+      "eli5": "Four cooks don't always make dinner four times faster, because they get in each other's way. This phase times the same job with more and more computers to see how much the extra computers really help.",
+      "plain": "This phase measures how our data-processing job speeds up when we give it more computers.\n\nWhat goes in: the Spark job from Step 8 (Spark is software that splits a big job across many computers) and all the 2024 SEC filings.\n\nWhat comes out: the time and the cost of running that job on 1, 2, 4 and 8 machines.\n\nWhy it is needed: the systems section is 25% of the paper's grade, and it needs a measured result on how the system scales. The full run measures it on Dataproc clusters of 1, 2, 4 and 8 machines.",
+      "technical": "Phase 5 is Step 21. It uses Dataproc clusters of four sizes: `--single-node`, then `--num-workers=2`, `4` and `8`. The input is all 2024 filings. Each size runs twice. The output is `results/spark_scaling.csv`, with 8 rows. Each row has the seconds taken, GB per minute, the speed-up and the cost per GB."
+    },
+    {
+      "id": "analysis",
+      "name": "Analysis",
+      "eli5": "This is where the three questions get answered. Is Big Tech's stock price expecting too much from AI? Did companies that AI could help pull ahead? And are lenders getting nervous about all the AI spending?",
+      "plain": "This phase answers the three research questions, using everything collected so far.\n\nWhat goes in: the company list, the business results, the AI industry score, the AI stages and the lender data from the earlier phases.\n\nWhat comes out: Q1 (Steps 22 and 23) works out how much AI revenue Big Tech would need to justify its stock market value, then checks how often any company has ever grown that fast. Q2 (Steps 24 and 25) compares high-AI and low-AI companies before and after ChatGPT, and checks whether the gains came from companies that actually use AI. Q3 (Step 26) checks whether lenders react badly when a company spends more on AI than expected.\n\nWhy it is needed: every earlier phase exists to feed this one. Q3 is an optional extra in the plan, included because you asked for it.",
+      "technical": "Every number in the paper has to be reproducible. So each analysis is a script that writes its output to `results/`. The scripts are `src/analysis/q1_reverse_dcf.py`, `q1_base_rate.py`, `q2_event_study.py`, `q2_usage.py` and `q3_lenders.py`. The Q2 event study uses pyfixest. Its errors are clustered by 4-digit NAICS industry, because the AI score is assigned by industry."
+    },
+    {
+      "id": "paper",
+      "name": "Pipeline and paper",
+      "eli5": "Results only count once other people can see them, rerun them and understand them. This phase writes down the recipe so anyone can cook it again, draws the charts and presents the work.",
+      "plain": "This phase turns the scripts and results into the things that get graded.\n\nWhat goes in: all the scripts and result files from the earlier phases.\n\nWhat comes out: an Airflow pipeline (Airflow is a scheduler that runs each task as soon as the tasks it depends on have finished, and draws the order as a diagram), the public results loaded into BigQuery (Google's cloud database), the charts, an explorer web page, the paper, the public code release and the demo.\n\nWhy it is needed: the grade comes from the paper, the code release and the demo, and the systems part asks for a pipeline that runs from start to finish. All of them are final deliverables, and Step 27 also needs one complete Airflow run in cloud mode.",
+      "technical": "Phase 7 is Steps 27 to 32. Airflow is version 2.10.5. The pipeline is `dags/capex_pipeline.py`, with one `BashOperator` per script and `schedule=None`. The BigQuery dataset is called `capex`. Charts come from `src/charts/make_charts.py` and go to `results/figures/`. The deadlines are a draft on 1 Dec, the demo on 11 Dec, and the paper and code on 18 Dec."
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "activity": "setup",
+      "phase": "setup",
+      "title": "Accounts",
+      "status": "done",
+      "reason": "Vy's and William's laptops are not set up for the cloud run yet (README, \"Each teammate's laptop\").",
+      "depends_on": [],
+      "eli5": "Almost every later step needs someone to sign in somewhere. So first, everyone gets their library card, locker key and workshop pass.",
+      "plain": "This step makes sure each person can sign in to everything the project uses. A person did this by hand: signing up for each account, and installing Ollama (a program that runs an LLM on your own computer) on the laptop.\n\nWhat goes in: each team member's details.\n\nWhat comes out: a working Google Cloud account, WRDS account and GitHub account for each person, and a GPU (graphics card) for whoever runs the LLM. In the full run, the LLM that reads earnings calls runs on a rented Google Colab GPU.\n\nWhy it is needed: no later step can read data or run code without working logins.",
+      "technical": "Step 5 needs the WRDS login, and Step 16 needs the GPU. The WRDS sign-in was tested with one Duo push. In the full run, Step 16 labels call snippets with vLLM on a rented Colab GPU instead of Ollama on the laptop.",
+      "decisions": [],
+      "result": "",
+      "finished": ""
+    },
+    {
+      "n": 2,
+      "activity": "setup",
+      "phase": "setup",
+      "title": "Google Cloud project",
+      "status": "done",
+      "reason": "",
+      "depends_on": [
+        1
+      ],
+      "eli5": "The full run needs rented computers. So before renting any, we open the rental account and set an alarm that goes off if we start spending too much.",
+      "plain": "This step opens the shared Google Cloud account that the full run will use. A person does this with Google's `gcloud` command-line tool.\n\nWhat goes in: the team's Google accounts and the $300 course credit.\n\nWhat comes out: a shared project called `capex-payoff` with billing linked to the $300 credit, a $50 budget alert so nobody overspends by accident, and the teammates added as members. It also asks Google to raise the CPU quota, which is the limit on how many virtual processors we may run at once.\n\nWhy it is needed: the full run uses Google Cloud for the download machine, the Spark clusters (groups of machines working together) and BigQuery. Step 21 needs 20 processors at the same time, and a quota request can take a day to be approved, so it has to be asked for early.",
+      "technical": "Steps 3, 7, 8, 21 and 28 need this project in the cloud run. Set up with `gcloud init`, then `gcloud services enable dataproc compute storage bigquery`. The shell variables are `PROJECT_ID`, `REGION=us-east1`, `ZONE=us-east1-b` and `BUCKET=${PROJECT_ID}-data`. The quota needed is 24 CPUs in us-east1. The step is done when `gcloud dataproc clusters list --region=$REGION` runs without an error.",
+      "decisions": [
+        {
+          "what": "Cluster machines get private addresses only, and reach the internet through a Cloud NAT gateway (`capex-nat`) with Private Google Access for the bucket.",
+          "why": "Columbia's Google Cloud organisation forbids public addresses on machines; the first test cluster never started because it asked for one.",
+          "tradeoff": "One extra router and gateway to set up once, at a few cents a day while in use."
+        }
+      ],
+      "result": "Project `eecs6893-final-project-515623`, gcloud configuration `capex-payoff`, 200 CPUs allowed in us-east1.",
+      "finished": "2026-11-23"
+    },
+    {
+      "n": 3,
+      "activity": "setup",
+      "phase": "setup",
+      "title": "Private storage bucket",
+      "status": "done",
+      "reason": "",
+      "depends_on": [
+        2
+      ],
+      "eli5": "Licensed data has to be kept under lock and key. So we get a locked cupboard that only the three of us can open, with a separate shelf for each kind of thing.",
+      "plain": "This step creates a private cloud folder (a \"bucket\") for all the project's data. A person does this with Google's `gcloud` command-line tool.\n\nWhat goes in: the Google Cloud project from Step 2.\n\nWhat comes out: a bucket with public access blocked, split into folders that keep different kinds of file apart. `raw/` holds public data. `wrds/` and `derived/` hold licensed WRDS data and anything calculated from it. `results/` holds results that are safe to publish.\n\nWhy it is needed: Columbia's WRDS licence says the data may only live on our own machines or in private storage. Keeping licensed and publishable files in separate folders means nothing licensed gets published by mistake.",
+      "technical": "Every later step reads and writes under this folder. It is created with `gcloud storage buckets create gs://$BUCKET --location=$REGION --uniform-bucket-level-access --public-access-prevention`. In the trial, `config/trial.yaml` sets `data_root: data/trial`. In the cloud, `config/cloud.yaml` points `data_root` at the bucket. Scripts use the same paths under `data_root` in both.",
+      "decisions": [],
+      "result": "Bucket `gs://eecs6893-final-project-515623-data` in us-east1, public access blocked. Folders: `raw/`, `wrds/`, `derived/`, `code/`, `logs/`, `scratch/`.",
+      "finished": "2026-11-23"
+    },
+    {
+      "n": 4,
+      "activity": "setup",
+      "phase": "setup",
+      "title": "Code repository",
+      "status": "done",
+      "reason": "",
+      "depends_on": [
+        1
+      ],
+      "eli5": "Three people will write code that has to fit together and still run months later. So we set up one labelled toolbox, where every tool has its own drawer.",
+      "plain": "This step creates the shared code repository (a version-tracked folder on GitHub) and its basic layout. A person set this up with Git and GitHub, and the tests run with pytest, a Python testing tool.\n\nWhat goes in: the GitHub accounts from Step 1.\n\nWhat comes out: a private repository called `ai-capex-payoff` with one folder per part of the pipeline, one settings file for the laptop and one for the cloud, and a set of automatic tests. Every script reads and writes files at clearly stated locations, and every script stops with an error if the data it needs is missing.\n\nWhy it is needed: the paper's numbers have to be reproducible, and the code has to move to the cloud without being rewritten. Stopping on missing data, rather than carrying on with placeholder values, means no result ever rests on made-up numbers.",
+      "technical": "Every later script lives in this repo. The code folders are `src/ingest`, `spark`, `llm`, `analysis`, `charts` and `common`. `config/trial.yaml` and `config/cloud.yaml` have identical keys and are read by `src/common/config.py`. `src/common/paths.py` builds every file path under `data_root`. `.gitignore` keeps data files, `.env` and `.pgpass` out of git, apart from the labelling CSVs. `pytest` passes 6 tests.",
+      "decisions": [],
+      "result": "Private GitHub repository `ai-capex-payoff`; 357 tests pass.",
+      "finished": ""
+    },
+    {
+      "n": 5,
+      "activity": "setup",
+      "phase": "setup",
+      "title": "WRDS connection helper",
+      "status": "done",
+      "reason": "",
+      "depends_on": [
+        1,
+        4
+      ],
+      "eli5": "Every time we sign in to WRDS, a phone buzzes asking for approval. So all our scripts share one front-door key, and the doorbell rings only once per visit instead of once per question.",
+      "plain": "This step writes one shared piece of code that every script uses to connect to WRDS. It is a Python function that uses psycopg2, a library for talking to PostgreSQL databases such as WRDS.\n\nWhat goes in: the WRDS login from Step 1.\n\nWhat comes out: a function that opens a single connection per run, which every query then goes through. It never retries by itself, and if the connection fails the run stops so a person can look first.\n\nWhy it is needed: Steps 6, 10, 11 and 12 all query WRDS. Each WRDS sign-in sends a Duo push, which is an approval request to someone's phone, and WRDS warns accounts that sign in too often. An automatic retry would be one more push, so the code avoids it.",
+      "technical": "Every WRDS pull uses this helper. It lives in `src/common/wrds.py` as `wrds_connection(cfg)`. It wraps `psycopg2.connect(..., sslmode=\"require\")`. The password comes from `~/.pgpass`. The username comes from `WRDS_USER` or `~/.pgpass`. The module never prints WRDS rows. That's because terminal output may be read by an AI assistant, which the licence forbids.",
+      "decisions": [],
+      "result": "",
+      "finished": ""
+    },
+    {
+      "n": 6,
+      "activity": "pull",
+      "phase": "public",
+      "title": "Pick the study firms",
+      "status": "done",
+      "reason": "",
+      "depends_on": [
+        5
+      ],
+      "eli5": "Before collecting anything, we need a guest list of the companies we will study. We also pick a small group from that list for the practice run on the laptop, like rehearsing a play with a few actors before the full cast arrives.",
+      "plain": "This step decides which companies are in the project. A Python script (using pandas and NumPy, run on the laptop) sends SQL queries that run on the WRDS server, so only the results come back.\n\nWhat goes in: the full list of companies in WRDS, with their country, industry, share prices and whether stock analysts follow them.\n\nWhat comes out: three lists. The first is the 1,764 companies the full project studies (the \"study firms\"). To be on it, a company must pass four rules: it is based in the US; it is not a bank or a utility, because their profits work differently and comparing them with other companies would mislead; it was worth at least $300M at the end of 2022, because smaller companies have patchy data; and stock analysts follow it, because Q2 uses analysts' forecast changes. The second list is the 106 companies used in the laptop trial (the \"trial sample\"): the 6 Big Tech companies, because Q1 and Q3 are about them, plus 100 study firms picked at random. The 100 are spread across sectors in proportion to how many study firms each sector has. The third list is the 434 study firms that are in the S&P 500.\n\nWhy it is needed: every later step works on a fixed list of companies, so this has to come first. Step 24 uses the S&P 500 list to check that the results also hold among large, well-known companies.",
+      "technical": "Step 7 downloads these firms' filings. Steps 9 and 10 limit every pull to them. The script is `src/ingest/wrds_sample.py`. It reads `comp.company`, keeping US firms and dropping banks (SIC codes 6000 to 6999) and utilities (4900 to 4999). It reads prices on 2022-12-30 from `comp.secd` and keeps firms worth at least $300M. It keeps firms with an analyst-database ticker (`ibtic`) in `comp.security`. The S&P 500 list comes from `comp.idxcst_his` with `gvkeyx='000003'`. The trial draw uses `n_random_firms: 100` and `random_seed: 6893`. In the full run the outputs go to `gs://$BUCKET/wrds/`. They are `study_firms.parquet`, `sp500_2022.parquet`, and `sample_firms.parquet`, which has an `is_big_tech` flag.",
+      "decisions": [],
+      "result": "1,764 study firms, 434 of them in the S&P 500.",
+      "finished": "2026-11-24"
+    },
+    {
+      "n": 7,
+      "activity": "pull",
+      "phase": "public",
+      "title": "Download SEC filings",
+      "status": "running",
+      "doing": "Downloading 48,754 reports into the bucket at about 10 a second, the SEC's limit (watch the progress bar in the \"Full SEC data\" terminal tab).",
+      "reason": "",
+      "depends_on": [
+        6,
+        3
+      ],
+      "eli5": "To know what each company says about AI, we need its reports. So we photocopy every annual and quarterly report since 2019. We copy just the main report and skip the attachments.",
+      "plain": "This step downloads the companies' official reports from the SEC. A Python script on the laptop does the downloading, using the requests library with 8 download threads at once, and saves the files with pyarrow (a library for the compact Parquet file format). In the full run it still runs on the laptop but saves straight to the bucket. The SEC allows 10 requests a second, so a cloud machine would not download any faster.\n\nWhat goes in: the list of study firms from Step 6, and the public SEC EDGAR archive (the US regulator's free website of company reports).\n\nWhat comes out: every 10-K (annual report) and 10-Q (quarterly report) that each company filed since 2019, saved as raw web pages (HTML) without the attachments.\n\nWhy it is needed: the LLM in Phase 4 labels the AI paragraphs, and those paragraphs come from these reports. Cleaning the pages is left to Step 8, because Spark can clean many reports at once on many computers, while one machine would take days.",
+      "technical": "Step 8 reads this output. `src/ingest/sec_index.py` reads the 32 quarterly index files, from 2019 Q1 to 2026 Q4. It keeps forms `10-K` and `10-Q` from study firms. `src/ingest/sec_download.py` streams each filing and stops at the first `</DOCUMENT>` tag, which skips the exhibits. It makes at most 10 requests a second over 8 threads, since the SEC blocks faster clients. Filings are saved as Parquet, 500 per file, under `raw/sec/year=YYYY/`. A manifest lets a restarted run carry on. A filing that fails 3 times goes to `failed.csv`.",
+      "decisions": [],
+      "result": "51,829 reports listed (12,921 annual, 38,908 quarterly); 3,075 reused from the trial, so 48,754 to fetch.",
+      "finished": ""
+    },
+    {
+      "n": 8,
+      "activity": "process",
+      "phase": "public",
+      "title": "Extract AI passages with Spark",
+      "status": "next",
+      "reason": "",
+      "depends_on": [
+        7
+      ],
+      "eli5": "Reports are long, and most of each one has nothing to do with AI. So we run a highlighter over them and keep only the paragraphs that mention AI. We also keep the paragraph just before and just after, so the highlighted bit still makes sense.",
+      "plain": "This step pulls out the paragraphs that mention AI from every downloaded report. Spark does the work (local mode on 4 laptop cores in the trial; a Dataproc cluster with 8 workers in the cloud).\n\nWhat goes in: the raw report pages from Step 7.\n\nWhat comes out: two tables. The first holds every passage that mentions AI, each with one paragraph of context on either side; the LLM reads these in Phase 4. The second counts how many AI passages each report has, including reports with zero. A company whose reports have zero AI passages gets the stage `none` without ever going to the LLM.\n\nWhy it is needed: having the LLM read whole reports would be slow and expensive, and most of the text is irrelevant. This step also gives the paper's systems section a real Spark job to measure.",
+      "technical": "Step 13 reads this output, and Step 21 times this job. The script is `src/spark/extract_ai_passages.py`. It strips HTML with regular expressions and keeps paragraphs of 40 or more characters. It looks for AI terms in two ways. A case-sensitive pattern finds AI, GenAI, LLM and GPT, so \"said\" never matches. A case-insensitive list finds phrases such as \"machine learning\". Each hit keeps one paragraph of context on each side. In the trial, Spark runs with `spark.master: local[4]`. In the cloud it runs on Dataproc with 8 workers.",
+      "decisions": [
+        {
+          "what": "NumPy is pinned at 2.4.6 and installed on the cluster.",
+          "why": "The cluster image ships NumPy 1.26, and pyarrow 26 needs NumPy 2; the second test cluster failed on that.",
+          "tradeoff": "None found: the laptop already used NumPy 2."
+        },
+        {
+          "what": "Each Dataproc run saves `cluster.yaml`, `job.yaml`, `job_output.txt` and Spark's event logs to `logs/<cluster name>/` in the bucket, and `PAUSE_BEFORE_DELETE=1` holds the cluster for screenshots.",
+          "why": "The console forgets a cluster once it is deleted, and the report needs the worker count, timings and screenshots.",
+          "tradeoff": "A forgotten pause costs at most about 30 minutes of cluster time, after which the cluster deletes itself."
+        },
+        {
+          "what": "The full run uses 8 workers.",
+          "why": "The quota allows one 20-CPU cluster at a time, and 8 workers is the top size of the Step 21 speed test."
+        }
+      ],
+      "result": "Smoke test passed on one Dataproc machine: 2024 reports gave 376 filings and 956 passages, the same as the laptop.",
+      "finished": ""
+    },
+    {
+      "n": 9,
+      "activity": "process",
+      "phase": "public",
+      "title": "Build the AI exposure score",
+      "status": "done",
+      "reason": "The BLS jobs file was copied to the bucket by hand from the trial's download, because the BLS site refuses scripts.",
+      "depends_on": [
+        6
+      ],
+      "eli5": "Did AI help most where it could help most? To check, we give each industry a score for how much of its everyday work a chatbot could do. Law firms score high and roofers score low.",
+      "plain": "This step gives each company a score for how much of its industry's work AI could do. A Python script using pandas on the laptop does the calculation. The BLS file has to be downloaded by a person in a web browser, because BLS blocks scripts.\n\nWhat goes in: BLS counts of how many people do each job in each industry, from May 2022, and published research scores saying how much of each job's tasks a language model can do.\n\nWhat comes out: a score for each industry, worked out as the average of its jobs' scores, weighted by how many people do each job. Each study firm takes its industry's score. The top third of companies form the high-AI group and the bottom third form the low-AI group.\n\nWhy it is needed: Q2 compares companies that AI could help a lot with companies it could help little. The score uses only data from before ChatGPT came out, so it cannot be influenced by what happened afterwards.",
+      "technical": "Step 24 reads this output. The script is `src/analysis/exposure.py`. The BLS file is the May 2022 jobs data by 4-digit industry, `oesm22in4.zip`. It has to be downloaded in a browser, since BLS refuses scripts. The main job score is `human_rating_beta` from Eloundou et al. 2023. `dv_rating_beta` from the same file is a check. The Felten et al. score is a second, independent check. An industry's score is the average of its jobs' scores, weighted by how many people do each job. The output is `derived/exposure.parquet`.",
+      "decisions": [],
+      "result": "",
+      "finished": "2026-11-24"
+    },
+    {
+      "n": 10,
+      "activity": "pull",
+      "phase": "wrds",
+      "title": "Company results and analyst forecasts",
+      "status": "done",
+      "reason": "",
+      "depends_on": [
+        6
+      ],
+      "eli5": "To see whether companies got better, we need their report cards every quarter. That means their sales, profit and number of staff, and whether the experts who follow them raised or lowered their predictions.",
+      "plain": "This step downloads each company's business results and builds one table to measure them in. A Python script sends SQL queries that run on the WRDS server, and a second Python script using pandas on the laptop builds the table.\n\nWhat goes in: the list of companies from Step 6, and WRDS tables of quarterly results, yearly staff counts, analysts' forecasts and daily share prices.\n\nWhat comes out: a table with one row for each company in each quarter (three-month period) from 2019 onwards. Each row holds three outcomes. The first is operating margin (operating profit as a share of sales). The second is revenue per employee. The third is forecast revisions: the share of analysts who raised their profit forecast minus the share who lowered it.\n\nWhy it is needed: Q2 measures whether high-AI companies improved more than low-AI companies after ChatGPT, and these are the measures of improvement. Q1 also needs Big Tech's share prices to work out their stock market values.",
+      "technical": "Steps 22, 24 and 26 read this output. Quarterly results come from `comp.fundq`, e.g. `saleq` (sales) and `oibdpq` (operating income). Yearly staff counts come from `comp.funda`. Analyst forecasts come from `ibes.statsum_epsus`, linked through `comp.security.ibtic`. Prices come from `comp.secd`. `src/analysis/panel.py` drops quarters with sales of zero or less. It clips each outcome at the 1st and 99th percentiles, so a few extreme values can't drive the result. The output is `derived/panel.parquet`.",
+      "decisions": [
+        {
+          "what": "Compustat rows with no fiscal year are dropped before revenue per employee is spread over quarters.",
+          "why": "The full pull had 6 empty placeholder rows with no fiscal year, which made the panel join stop on a duplicate that does not exist.",
+          "tradeoff": "None: the rows had no sales and no employee count."
+        }
+      ],
+      "result": "Financials, forecasts and prices pulled; the panel is built.",
+      "finished": "2026-11-24"
+    },
+    {
+      "n": 11,
+      "activity": "pull",
+      "phase": "wrds",
+      "title": "Earnings call passages",
+      "status": "done",
+      "reason": "",
+      "depends_on": [
+        6
+      ],
+      "eli5": "Managers often talk about AI on their phone calls with investors before they write about it in their reports. So we write down the parts of those calls where AI comes up.",
+      "plain": "This step collects the parts of earnings calls where AI is mentioned. A Python script sends SQL queries that run on the WRDS server. The AI word search also runs there, so only matching text is downloaded.\n\nWhat goes in: the list of companies from Step 6, and the WRDS table of earnings call transcripts. Earnings calls are calls where managers present their results to investors and answer questions.\n\nWhat comes out: every speaker's turn that mentions AI, from 2019 to today, plus a list of every call. The full list matters because a call with no AI mention should still count, as stage `none`.\n\nWhy it is needed: calls give the LLM a second source of what companies do with AI, and often an earlier one than the written reports. Calls are the second thing to drop if the team falls behind. Because of the licence, call text must never be pasted into a chat tool.",
+      "technical": "Step 13 reads this output. The tables are `ciq_transcripts.wrds_transcript_detail` and `ciqtranscriptcomponent`. The second one holds the text and is 65 GB. Only calls of type `'Earnings Calls'` are kept. For each call, only the latest transcript version is kept. The AI pattern runs on the WRDS server, so only matching turns are downloaded. Calls are linked to firms through `ciq.wrds_gvkey`. The outputs are `wrds/call_passages/` and `call_list.parquet`.",
+      "decisions": [],
+      "result": "Calls from January 2019 to October 2026: 94 monthly files in `wrds/call_passages/`.",
+      "finished": "2026-11-24"
+    },
+    {
+      "n": 12,
+      "activity": "pull",
+      "phase": "wrds",
+      "title": "Lender data for Q3",
+      "status": "done",
+      "reason": "",
+      "depends_on": [
+        6,
+        10
+      ],
+      "eli5": "Do lenders get nervous about AI spending? To find out, we collect the price of insurance against each AI builder failing to repay its loans. We also note each time the company surprised everyone by spending more or less than expected.",
+      "plain": "This step collects the data Q3 needs about AI builders and their lenders. A Python script sends SQL queries that run on the WRDS server and saves the results with pandas.\n\nWhat goes in: a list of about 30 AI builders (companies spending heavily to build AI, such as data centres), and WRDS tables of analysts' forecasts, CDS prices and bond trades.\n\nWhat comes out: for each builder, its capex surprises and its daily CDS prices. Capex is capital spending, money spent on things like buildings and equipment. A capex surprise is the actual capital spending minus what analysts forecast just before it was announced. A CDS (credit default swap) is insurance against a company not repaying its debt; its price rises when lenders get more worried. Bond prices are also collected, but they are optional.\n\nWhy it is needed: Q3 asks whether lenders worry when an AI builder spends more than expected. To test that, we need both the surprises and how lenders reacted to them.",
+      "technical": "Step 26 reads this output. The builder list is `labeling/builders.csv`. Surprises come from `ibes.statsum_xepsus` with `measure='CPX'`. Each surprise is `(actual - meanest) / abs(meanest)`. CDS prices come from `markit.cds2023` to `cds2026`. They are the 5-year, senior, US-dollar contracts. Bonds come from `fisd.fisd_mergedissue` and `trace_standard.trace`, and are the first thing to cut. The outputs are `capex_surprises.parquet`, `cds_daily.parquet` and `bond_daily.parquet`.",
+      "decisions": [],
+      "result": "Lender data (capex surprises, CDS prices, bond trades) from 2023 on.",
+      "finished": "2026-11-24"
+    },
+    {
+      "n": 13,
+      "activity": "process",
+      "phase": "llm",
+      "title": "Cut AI passages into snippets for the LLM",
+      "status": "pending",
+      "reason": "",
+      "depends_on": [
+        8,
+        11
+      ],
+      "eli5": "Before the LLM can read anything, the AI text has to be cut into bite-size pieces, like tearing an essay into index cards. Each card holds one bit of a report or call where a company mentions AI. The LLM then reads one card at a time.",
+      "plain": "This step prepares the LLM's reading pile by cutting the AI text into short snippets. A Python script using pandas on the laptop does the cutting. This is not Spark: it reads the passages that Spark produced in Step 8.\n\nWhat goes in: every passage that mentions AI, from SEC reports (found in Step 8) and from earnings calls (collected in Step 11).\n\nWhat comes out: a list of snippets, each at most 4,000 characters (about one page). Each snippet is tagged with its company, its quarter (three-month period) and its source, report or call. Long answers from calls are split at the ends of sentences, and any piece left with no AI word in it is dropped, since there is nothing in it to judge.\n\nWhy it is needed: the LLM labels one snippet at a time. A short snippet means nothing gets cut off, and the LLM's answer points to one clear sentence. Later, Step 20 gives each company, for each quarter, the highest stage found among its snippets. A company with no AI snippets at all in a quarter gets `none` straight away, without the LLM.",
+      "technical": "The script is `src/llm/build_units.py`. Filing passages and call turns share one packer, `src/common/chunking.py` `pack_pieces`, and one cap, `llm.unit_char_cap` = 4000. Outputs: `derived/units.parquet` (unit_id `{gvkey}_{quarter}_{source}_{n}`, text, n_chars, truncated, plus accession and para_id for filings, transcriptid, componentorder and piece for calls) and `derived/firm_quarters.parquet` (n_units, stage_prefilled). Spark output was checked unchanged on 173 real filings without a full rerun.",
+      "decisions": [],
+      "result": "",
+      "finished": ""
+    },
+    {
+      "n": 14,
+      "activity": "label-human",
+      "phase": "llm",
+      "title": "Write the labelling guide",
+      "status": "done",
+      "reason": "The labelling guide written during the trial is reused unchanged.",
+      "depends_on": [
+        13
+      ],
+      "eli5": "Two teachers only give the same essay the same grade if they agree on the marking scheme first. So we write the marking scheme down before anyone starts marking.",
+      "plain": "This step writes the rulebook that people and the LLM both follow when they label AI text. A person writes the guide by hand. A small Python labelling form (`src/llm/label_form.py`, using pandas) records the labels.\n\nWhat goes in: the snippets from Step 13, used to find realistic examples and tricky cases.\n\nWhat comes out: a guide that defines each stage with example wording. `talks` means AI is mentioned as a trend, a risk or a plan. `testing` means a pilot or a product that has not been released yet. `using` means AI is running in day-to-day work or is being sold to customers. The guide is copied into the LLM's instructions word for word.\n\nWhy it is needed: people and the LLM have to label to the same standard. Otherwise the accuracy check in Step 18 would be comparing two different things and would mean nothing.",
+      "technical": "Steps 15, 16 and 18 use this guide. It lives in `labeling/labeling_guide.md`. The rule is to pick the highest stage with explicit evidence. When unsure, pick the lower stage. Each label also gets a `use_type`: `internal`, `product`, `both` or `na`. Hard cases are written down with the decision taken. The step is done when all three people label the same 10 documents and at least 8 match.",
+      "decisions": [],
+      "result": "",
+      "finished": ""
+    },
+    {
+      "n": 15,
+      "activity": "label-human",
+      "phase": "llm",
+      "title": "Hand-label the practice set (60 snippets)",
+      "status": "done",
+      "reason": "The practice set labelled during the trial is reused.",
+      "depends_on": [
+        14
+      ],
+      "eli5": "To coach the reading assistant, we need practice questions with model answers. We use these for coaching only, never for the final exam.",
+      "plain": "This step builds a small set of correctly labelled examples for tuning the LLM's instructions. A person labels the snippets by hand, using the Python labelling form. In the plan, the agreement score is calculated with scikit-learn, a Python statistics library.\n\nWhat goes in: snippets from SEC reports and the labelling guide from Step 14.\n\nWhat comes out: in the full plan, 50 report snippets, 10 from each year from 2022 to 2026, each labelled separately by two people. Their agreement has to reach a kappa of 0.7 (kappa measures agreement after removing the agreement you would get by chance). In the trial, the set has 60 snippets labelled by one person.\n\nWhy it is needed: tuning the LLM's instructions needs examples whose correct answers we trust. A model cannot match people who disagree with each other, which is why the plan asks two people to agree first. These examples are used only for tuning, never for reporting accuracy, so the accuracy check in Step 18 stays fair.",
+      "technical": "Step 16 uses this set. Agreement is computed with `sklearn.metrics.cohen_kappa_score`. Disagreements are settled by discussion. The output is `labeling/dev_50.csv`, with `doc_id`, `text`, `stage` and `use_type`. SEC text is public, so this file can go in the repo.",
+      "decisions": [],
+      "result": "",
+      "finished": ""
+    },
+    {
+      "n": 16,
+      "activity": "label-llm",
+      "phase": "llm",
+      "title": "LLM labels every snippet",
+      "status": "pending",
+      "reason": "",
+      "depends_on": [
+        15
+      ],
+      "eli5": "There are far too many index cards to mark by hand. So the reading assistant marks each one, and writes down the sentence it based its mark on so we can check it.",
+      "plain": "This step has the LLM label every snippet. A Python script sends each snippet to the LLM through the openai client library and collects the replies. Report snippets go to the hosted model gpt-6-luna. Call snippets go to the LLM Qwen3-8B, served by vLLM on a rented Colab GPU (the original trial plan used Ollama on the laptop). The same script uses scikit-learn to score agreement with your hand labels.\n\nWhat goes in: the snippets from Step 13, the labelling guide from Step 14 and the tuning examples from Step 15.\n\nWhat comes out: for each snippet, an AI stage, a use type (internal, product, both or not applicable) and the sentence the LLM based its answer on.\n\nWhy it is needed: Q2's check on who actually uses AI needs an AI stage for every company in every quarter, and that means thousands of snippets, far too many to label by hand. In the plan, the LLM's instructions are first tuned on the 50 development examples, for at most about 5 rounds, and the cost is checked before the full run. If a reply can't be read, it is tried once more. If it fails again it is logged as an error; it is never given a default label.",
+      "technical": "Steps 18, 19 and 20 read this output. In the trial, Ollama serves `qwen3:8b-q8_0` at `http://localhost:11434/v1`. It uses `context_length 16384`, `temperature 0` and 4 requests at a time. In the cloud, vLLM serves `Qwen/Qwen3-8B` on a Colab L4, with 32 requests at a time. Replies follow a JSON schema with `stage`, `use_type` and `evidence`. The code is in `src/llm/prompt.py` and `src/llm/label_client.py`. Labels go to `derived/labels/`. The step is done when errors are under 0.5%.",
+      "decisions": [
+        {
+          "what": "In the full run, the Colab notebook fetches `code.zip` from `gs://.../code/colab/` instead of Google Drive.",
+          "why": "Drive tied Colab to one Google account; now Colab can run on a personal Colab Pro account while the sign-in pop-up uses the Columbia account that can read the bucket.",
+          "tradeoff": "The zip has to be re-uploaded after every code change the notebook needs."
+        }
+      ],
+      "result": "",
+      "finished": ""
+    },
+    {
+      "n": 17,
+      "activity": "label-rule",
+      "phase": "llm",
+      "title": "Keyword rule labels every snippet",
+      "status": "pending",
+      "reason": "",
+      "depends_on": [
+        13
+      ],
+      "eli5": "The reading assistant is only worth the cost if it does better than a simple word-spotting rule. So we build that simple rule first, as the bar it has to clear.",
+      "plain": "This step labels every snippet with a simple keyword rule, to compare against the LLM. Planned: a Python script on the laptop (`src/llm/keyword_baseline.py`, not written yet) applies the word lists.\n\nWhat goes in: the snippets from Step 13.\n\nWhat comes out: a keyword label for every snippet. A snippet is `using` if it contains words like \"deployed\" or \"launched\". Otherwise it is `testing` if it contains words like \"pilot\" or \"trial\". Otherwise it is `talks`.\n\nWhy it is needed: an LLM costs time and money, so the paper has to show it does better than something simple. The rules are written before anyone sees the test set in Step 18, and never changed afterwards, so the comparison stays fair.",
+      "technical": "Step 18 reads this output. The script is `src/llm/keyword_baseline.py`. The `using` words are `deployed|launched|in production|rolled out|generally available|now use|have implemented`. The `testing` words are `pilot|trial|testing|proof of concept|beta|preview|developing|experiment`. Every document gets a `baseline_stage`.",
+      "decisions": [],
+      "result": "",
+      "finished": ""
+    },
+    {
+      "n": 18,
+      "activity": "check",
+      "phase": "llm",
+      "title": "Check the LLM against a blind hand-labelled test set (250 snippets)",
+      "status": "pending",
+      "reason": "250 blind hand labels by the team, about 8 hours of work. This is the main schedule risk before results are frozen on 7 Dec.",
+      "depends_on": [
+        16,
+        17
+      ],
+      "eli5": "Before trusting the assistant's marks, we give it a final exam. We mark 250 cards ourselves without peeking at its answers. Then we count how often it agrees with us.",
+      "plain": "This step measures how accurate the LLM's labels are. People do the labelling by hand. The plan calculates the scores in Python with scikit-learn.\n\nWhat goes in: 250 report snippets picked at random, the LLM's labels from Step 16 and the keyword labels from Step 17.\n\nWhat comes out: an accuracy score for the LLM and for the keyword rule. Three people label the 250 snippets without seeing the LLM's answers, because seeing them tends to pull people towards agreeing. 50 of the snippets are labelled twice, to measure how well people agree with each other. The check passes if the LLM's kappa (agreement after removing chance agreement) is at least 0.7 and is higher than the keyword rule's kappa.\n\nWhy it is needed: the paper can only use the AI stages if it can say how accurate they are. If the check fails, the LLM's instructions are fixed using only the development examples, and a fresh 250 snippets are drawn. The test snippets are never used for tuning.",
+      "technical": "Step 20 depends on this check passing. The plan lists it as never to be cut. Labellers get only `doc_id` and `text`. The metrics are accuracy, Cohen's kappa and a 3 by 3 confusion table, for the LLM and for the baseline. If it still fails, `testing` and `using` are merged and two stages are reported. The outputs are `labeling/test_250.csv` and `results/llm_accuracy.json`.",
+      "decisions": [],
+      "result": "",
+      "finished": ""
+    },
+    {
+      "n": 19,
+      "activity": "check",
+      "phase": "llm",
+      "title": "LLM speed and cost test",
+      "status": "pending",
+      "reason": "",
+      "depends_on": [
+        16
+      ],
+      "eli5": "The course grades how well we ran the reading assistant. So we time two different engines on two kinds of graphics card, over the same 500 cards, to see which is fastest and cheapest.",
+      "plain": "This step measures how fast and how expensive it is to run the LLM in different ways. The same Python labelling script is pointed at vLLM and at Ollama on rented Colab GPUs. In the trial, only Ollama on the laptop GPU is tested.\n\nWhat goes in: the same 500 snippets, run through two programs that serve an LLM, vLLM and Ollama, on two kinds of GPU, the L4 and the A100.\n\nWhat comes out: for each of the four combinations, how many snippets it labels per second and what it costs per 1,000 snippets.\n\nWhy it is needed: the systems section needs measured LLM speed and cost, and our choice of serving program needs a reason. Ollama normally downloads a compressed 4-bit version of the model, while vLLM runs the full 16-bit version, so the paper compares the two tools the way people normally use them.",
+      "technical": "Chart 7 in Step 28 uses this output. The cloud run has 4 rows in `results/llm_benchmark.csv`: vLLM on L4, vLLM on A100, Ollama on L4 and Ollama on A100. Each row has documents per second, output tokens per second, compute units per hour and dollars per 1,000 documents. The 50 development documents also go through Ollama, to measure its agreement. The trial runs Ollama on the laptop only, with the same client code.",
+      "decisions": [],
+      "result": "",
+      "finished": ""
+    },
+    {
+      "n": 20,
+      "activity": "process",
+      "phase": "llm",
+      "title": "Build the AI-stage dataset",
+      "status": "pending",
+      "reason": "",
+      "depends_on": [
+        16,
+        18
+      ],
+      "eli5": "To compare companies that use AI with companies that only talk about it, we fill in a chart for each company, one box per quarter. Each box says none, talks, testing or using.",
+      "plain": "This step turns the snippet labels into one AI stage per company per quarter. Planned: a Python script on the laptop (`src/llm/build_stage_table.py`, not written yet).\n\nWhat goes in: the LLM labels from Step 16, which passed the accuracy check in Step 18.\n\nWhat comes out: a private table with one AI stage for each company in each quarter (three-month period). Where a company has labels from both its report and its call, it takes the higher stage. The table also records the first quarter each company reached `using`. There is also a public table showing the share of companies at each stage, by sector and quarter, with any box covering fewer than 5 companies left blank.\n\nWhy it is needed: Step 25 needs one stage per company per quarter. The public charts need a version where no single company can be identified, because the licence forbids showing one company's WRDS-based data.",
+      "technical": "Steps 25 and 28 read this output. The script is `src/llm/build_stage_table.py`. The stage order is `none < talks < testing < using`. The private output is `derived/ai_stage.parquet`. The public output is `results/stage_by_industry_quarter.csv`, by 2-digit NAICS sector. The check is that the share at `using` rises after 2022.",
+      "decisions": [],
+      "result": "",
+      "finished": ""
+    },
+    {
+      "n": 21,
+      "activity": "check",
+      "phase": "system",
+      "title": "Spark scaling test",
+      "status": "pending",
+      "reason": "",
+      "depends_on": [
+        8
+      ],
+      "eli5": "The course grades how well the system copes with more work. So we run the highlighter job with 1, 2, 4 and 8 helpers and time each run.",
+      "plain": "This step measures how Spark speeds up when it gets more machines. Spark runs on Dataproc clusters (groups of Google Cloud machines) of four sizes, started with the `gcloud` tool.\n\nWhat goes in: the Step 8 job and all the 2024 SEC reports.\n\nWhat comes out: for each of four group sizes, run twice each, the time taken, the amount of data handled per minute, the speed-up compared with one machine, and the cost.\n\nWhy it is needed: the systems section needs a measured answer to how the system scales. The plan expects that 8 machines will be less than 8 times as fast, because reading from storage and starting the machines take the same time however many machines there are. This limit is known as Amdahl's law, and the paper reports it.",
+      "technical": "Chart 7 in Step 28 uses this output. The clusters are Dataproc with `--single-node --master-machine-type=e2-standard-4`, then `--num-workers=2`, `4` and `8`. The elapsed time comes from the Dataproc Jobs page. The output is `results/spark_scaling.csv`, with 8 rows. Every cluster is deleted afterwards.",
+      "decisions": [],
+      "result": "",
+      "finished": ""
+    },
+    {
+      "n": 22,
+      "activity": "analyse",
+      "phase": "analysis",
+      "title": "Q1: AI revenue that stock prices require",
+      "status": "pending",
+      "reason": "",
+      "depends_on": [
+        10
+      ],
+      "eli5": "Q1 asks whether Big Tech's share price expects too much from AI. Picture a lemonade stand that is suddenly valued like a factory: how many extra cups would it need to sell each year to be worth that much?",
+      "plain": "This step works out how much AI revenue Big Tech would need to justify its stock market value. It is the main answer to Q1. Planned: a Python script (`src/analysis/q1_reverse_dcf.py`, not written yet) that uses SciPy's equation solver.\n\nWhat goes in: the market values of Microsoft, Alphabet, Amazon, Meta and Oracle (a second run adds Nvidia), and the AI revenue these companies have reported publicly.\n\nWhat comes out: the yearly AI revenue growth each company would need. The method is a reverse DCF (discounted cash flow): instead of predicting future profits to get a value, it starts from today's market value and works backwards to the growth that would justify it. First, it takes away the value the market already expected at the end of 2022; what is left is treated as the value of AI. Then it solves for the AI revenue growth that would pay for that value, and puts it next to the AI revenue the companies actually report.\n\nWhy it is needed: it turns \"are the prices too high?\" into a concrete number that can be checked against reality.",
+      "technical": "Step 23 and chart 1 use this output. The script is `src/analysis/q1_reverse_dcf.py`. Enterprise value is market value plus debt minus cash, on 30 Dec 2022 and on the latest day. The discount rate takes the values 8%, 9% and 10%. It is adjusted for the change in the 10-year Treasury yield (FRED `DGS10`). The AI free-cash-flow margin takes the values 15%, 25% and 35%. The solver is `scipy.optimize.brentq`. Reported AI revenue comes from `data_public/ai_revenue_reported.csv`, where every number has a quote and a URL. The output is `results/q1_required_path.csv`.",
+      "decisions": [],
+      "result": "",
+      "finished": ""
+    },
+    {
+      "n": 23,
+      "activity": "analyse",
+      "phase": "analysis",
+      "title": "Q1: has any firm grown that fast?",
+      "status": "pending",
+      "reason": "",
+      "depends_on": [
+        22
+      ],
+      "eli5": "A growth target only means something next to the record books. So we check how many big companies since 1980 ever grew as fast as Big Tech now needs to.",
+      "plain": "This step checks how rare the growth rate from Step 22 is in history. A Python script (`src/analysis/q1_base_rate.py`) reads yearly sales from WRDS.\n\nWhat goes in: the required growth rate from Step 22, and yearly sales for companies from 1980 to 2025.\n\nWhat comes out: the share of cases in which a company of comparable size grew its sales that fast for 9 years in a row, with sales adjusted for inflation. Each company is checked from every possible starting year. Companies that disappear before the 10 years are up count as not reaching the target.\n\nWhy it is needed: a reader can't judge whether a growth rate is realistic without knowing how often it has ever happened.",
+      "technical": "Chart 2 uses this output. The script is `src/analysis/q1_base_rate.py`. It reads yearly sales from `comp.funda`. Sales are converted to 2025 dollars with the price index FRED `CPIAUCSL`. Step 22's required growth includes inflation, so it is turned into real growth with the 10-year breakeven inflation rate (FRED `T10YIE`) on the valuation date. A firm counts as comparable if its real sales are at least half a 2026 starting point. The outputs are `results/q1_base_rate.csv` (share of cases at or above the required growth for all 36 Step 22 settings, firm counts and a 95% upper bound), `q1_base_rate_exceedance.csv` (how many firms reached 5, 10, 15 and 20% a year, down to $1bn firms) and `q1_base_rate_level.csv` (required 2035 AI revenue next to the five biggest firms' combined sales).",
+      "decisions": [],
+      "result": "",
+      "finished": ""
+    },
+    {
+      "n": 24,
+      "activity": "analyse",
+      "phase": "analysis",
+      "title": "Q2: did high-AI firms pull ahead after ChatGPT?",
+      "status": "pending",
+      "reason": "",
+      "depends_on": [
+        9,
+        10
+      ],
+      "eli5": "Q2 asks whether companies that AI could help pulled ahead. Picture two classes' test scores before and after a new tool arrived, when only one class's lessons suited the tool. If that class's scores jump and the other's don't, the tool probably helped.",
+      "plain": "This step compares high-AI and low-AI companies before and after ChatGPT. It is the main answer to Q2. Planned: a Python script (`src/analysis/q2_event_study.py`, not written yet) using pyfixest, a Python library for this kind of regression.\n\nWhat goes in: the AI exposure score from Step 9 and the quarterly results table from Step 10.\n\nWhat comes out: for each quarter before and after ChatGPT came out on 30 Nov 2022, the gap between the two groups in margin, revenue per employee and analysts' forecast revisions. It also checks that the two groups moved together before ChatGPT (a \"pre-trend\" check). And it reports the smallest effect the data could have detected.\n\nWhy it is needed: this is the core test of whether AI paid off. The comparison is only believable if the groups moved together beforehand. Reporting the smallest detectable effect means that if nothing is found, the reader knows how big an effect could have been missed.",
+      "technical": "Step 25 and chart 3 use this output. The script is `src/analysis/q2_event_study.py`. The model is pyfixest `feols(\"margin ~ i(rel_q, high_ai, ref=-1) | gvkey + quarter\", vcov={\"CRV1\": \"naics4\"})`. Quarters run from 15 before ChatGPT (2019 Q1), with 2022 Q3 as the reference. The smallest detectable effect is 2.8 times the standard error. The robustness runs swap the score, keep only S&P 500 firms, drop the tech sector, or start in 2021 Q3. The outputs are `results/q2_main.csv`, `q2_robustness.csv` and the plots.",
+      "decisions": [
+        {
+          "what": "Equivalence margins were fixed on 24 Nov, before the full run: 1 percentage point of operating margin, 0.02 in log revenue per employee (about 2%), and 0.2 pre-ChatGPT standard deviations of forecast revisions. Every outcome also reports the 0.2 standard deviation version.",
+          "why": "A non-significant result cannot show \"no gain\"; the 90% interval has to fall inside a margin chosen before the results exist.",
+          "tradeoff": "The 106-firm trial had already been seen, and the report says so."
+        },
+        {
+          "open": true,
+          "what": "Which version leads: the fixed economic margins, or 0.2 pre-ChatGPT standard deviations for all three outcomes.",
+          "tradeoff": "Waiting on Jian Yang. The fixed margins are easier to explain; the standard deviation version is computed from data before ChatGPT."
+        }
+      ],
+      "result": "",
+      "finished": ""
+    },
+    {
+      "n": 25,
+      "activity": "analyse",
+      "phase": "analysis",
+      "title": "Q2: do gains come from firms that use AI?",
+      "status": "pending",
+      "reason": "",
+      "depends_on": [
+        20,
+        24
+      ],
+      "eli5": "Say the class whose lessons suited the tool did improve. We still want to know who improved: the pupils who actually used the tool, or the ones who only talked about it.",
+      "plain": "This step checks whether the gains came from companies that actually use AI. It answers the second half of Q2. Planned: a Python script (`src/analysis/q2_usage.py`, not written yet).\n\nWhat goes in: the AI stages from Step 20 and the quarterly results table from Step 10.\n\nWhat comes out: how quickly high-AI and low-AI companies adopt AI; a comparison of high-AI companies that reached `using` by 2024 Q4 with those that never got past `talks`; and the \"hype gap\" for each sector, meaning the share of companies talking about AI minus the share actually using it.\n\nWhy it is needed: Step 24 can show that a group pulled ahead, but not which companies within it did. The paper calls this comparison descriptive only, not proof of cause, because stronger companies may simply be more likely to adopt AI in the first place.",
+      "technical": "Chart 5 uses this output. The script is `src/analysis/q2_usage.py`. It reads `derived/ai_stage.parquet` and `derived/panel.parquet`. Every published cell covers at least 5 firms. The outputs are `results/q2_usage.csv` and the adoption chart.",
+      "decisions": [],
+      "result": "",
+      "finished": ""
+    },
+    {
+      "n": 26,
+      "activity": "analyse",
+      "phase": "analysis",
+      "title": "Q3: do lenders see more risk?",
+      "status": "pending",
+      "reason": "",
+      "depends_on": [
+        10,
+        12
+      ],
+      "eli5": "Q3 asks whether lenders get nervous about AI spending. When a company announces it will spend more than expected, do shareholders cheer while the bank quietly raises the price of insuring its loans?",
+      "plain": "This step measures how shareholders and lenders react to surprise AI spending. It is the answer to Q3. Planned: a Python script (`src/analysis/q3_lenders.py`, not written yet).\n\nWhat goes in: the capex surprises and CDS prices from Step 12, and share prices from Step 10.\n\nWhat comes out: for each surprise, two price moves from the day before the announcement to the day after. The first is the share price's move compared with the S&P 500. The second is the CDS price's move compared with other builders. Each move is related to the size of the surprise, and builders with a lot of debt are compared with builders with little debt.\n\nWhy it is needed: the pattern we are looking for is a share price that doesn't fall while the CDS price rises, meaning shareholders are relaxed but lenders are worried. There are at most a few hundred surprises, so the results are reported with their wide margins of error.",
+      "technical": "Chart 6 uses this output. The script is `src/analysis/q3_lenders.py`. The window runs from the day before to the day after each announcement. Bond prices, if kept, use the volume-weighted price change. Errors are clustered by firm. Heavy and light borrowers are split at the median of debt divided by assets. The outputs are `results/q3_reactions.csv` and one chart.",
+      "decisions": [],
+      "result": "",
+      "finished": ""
+    },
+    {
+      "n": 27,
+      "activity": "setup",
+      "phase": "paper",
+      "title": "Wrap the pipeline in Airflow",
+      "status": "pending",
+      "reason": "",
+      "depends_on": [
+        8,
+        20,
+        22,
+        25
+      ],
+      "eli5": "The whole project has to run in the right order every time. So we write the recipe as a flowchart that a kitchen timer follows, where each dish only starts once its ingredients are ready.",
+      "plain": "This step joins all the scripts into one pipeline that runs in the right order by itself. Airflow (version 2.10.5) runs the scripts, with one task per script.\n\nWhat goes in: every script from the earlier steps.\n\nWhat comes out: one Airflow DAG. A DAG is a diagram of tasks with arrows showing which task must finish before the next can start. Airflow draws it as a picture, which goes into the paper and the demo. Because the earnings-call labelling runs by hand on Colab, one task waits until every call unit has a label before the tasks after it start.\n\nWhy it is needed: the systems section is graded on a pipeline that runs from start to finish, and reruns shouldn't depend on someone remembering the order.",
+      "technical": "Steps 31 and 32 use this pipeline. Airflow is version 2.10.5, started with `airflow standalone`. Its web page is at `localhost:8080`. The pipeline is `dags/capex_pipeline.py`, with one `BashOperator` per script and `schedule=None`. The `wait_for_call_labels` task runs `src.llm.labels_ready` every 30 minutes, up to 48 times. A run setting `refresh_ingest` (default true) lets a run skip the 7 download tasks and reuse the data already pulled. The trial screenshot is `results/figures/airflow_trial_run.jpg`; the paper's goes in after the cloud run.",
+      "decisions": [],
+      "result": "",
+      "finished": ""
+    },
+    {
+      "n": 28,
+      "activity": "write",
+      "phase": "paper",
+      "title": "BigQuery and charts",
+      "status": "pending",
+      "reason": "",
+      "depends_on": [
+        19,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26
+      ],
+      "eli5": "Results have to be shown to people. So we put the final answers in a searchable filing cabinet and draw the pictures for the paper.",
+      "plain": "This step publishes the results as a searchable database and as charts. Google's `bq` command-line tool loads the tables into BigQuery, and a Python script (`src/charts/make_charts.py`, using matplotlib) draws the charts.\n\nWhat goes in: the public result tables from Steps 19 to 26.\n\nWhat comes out: those tables loaded into BigQuery (Google's cloud database), and the 7 charts for the paper.\n\nWhy it is needed: the demo needs results it can search live, and the paper needs charts. Every public table and chart is checked before release so that no box rests on fewer than 5 companies and no single company's WRDS figures appear. The licence requires both.",
+      "technical": "Steps 29, 30 and 32 use this output. The dataset is made with `bq --location=$REGION mk -d capex`. Tables are loaded with `bq load --autodetect --source_format=CSV`. Charts come from `src/charts/make_charts.py` and are saved as PNG and PDF in `results/figures/`. The 7 charts cover Q1's path, Q1's base rate, the event study, stage shares, adoption, Q3's reactions, and Spark and LLM speed.",
+      "decisions": [],
+      "result": "",
+      "finished": ""
+    },
+    {
+      "n": 29,
+      "activity": "write",
+      "phase": "paper",
+      "title": "Interactive explorer",
+      "status": "pending",
+      "reason": "",
+      "depends_on": [
+        28
+      ],
+      "eli5": "The audience can explore the results themselves on a small website. They pick an industry and watch how its use of AI changes over time.",
+      "plain": "This step builds a simple web page where people can explore the results. It is a plain HTML page with a charting library, hosted on GitHub Pages.\n\nWhat goes in: the public table of AI stages by sector and quarter.\n\nWhat comes out: a web page where the viewer picks a sector and sees the share of companies at each AI stage over time. It also shows the Q1 chart, with controls for the profit margin and discount rate.\n\nWhy it is needed: a demo is stronger if the audience can try the results themselves. It is the third thing to drop if time runs short; if it is dropped, the demo uses fixed charts and a live BigQuery search instead.",
+      "technical": "Step 32 uses this page. It is plain HTML with a charting library. It is hosted on GitHub Pages from the repo's `docs/` folder. It reads `results/stage_by_industry_quarter.csv`. The step is done when it loads on a phone and on a laptop.",
+      "decisions": [],
+      "result": "",
+      "finished": ""
+    },
+    {
+      "n": 30,
+      "activity": "write",
+      "phase": "paper",
+      "title": "Paper",
+      "status": "pending",
+      "reason": "",
+      "depends_on": [
+        28
+      ],
+      "eli5": "Most of the grade comes from the write-up. So we write the work up as a 10-page report, where every claim points to the table it came from.",
+      "plain": "This step writes the final paper. The team writes it by hand.\n\nWhat goes in: the charts and result tables from Step 28.\n\nWhat comes out: a 10-page paper. The number of pages for each section follows the grading weights; the systems and methods sections together are half the grade.\n\nWhy it is needed: the paper is the main graded deliverable. It states its limits plainly: it covers only US companies listed on the stock market; each company defines its AI revenue differently; the AI exposure score is given by industry, not company by company; the comparison of AI users does not prove cause; and Q3 has few events to study.",
+      "technical": "The page budget is: abstract and introduction 1, related work 0.5, data 1, methods 2.5, experiments 2, system 2.5, conclusion 0.5. The draft is due 1 Dec and the final on 18 Dec. Every number traces to a file in `results/`. Each number is marked as measured or assumed.",
+      "decisions": [],
+      "result": "",
+      "finished": ""
+    },
+    {
+      "n": 31,
+      "activity": "write",
+      "phase": "paper",
+      "title": "Code release",
+      "status": "pending",
+      "reason": "",
+      "depends_on": [
+        27
+      ],
+      "eli5": "The code has to be published without leaking anything licensed. So we clean the kitchen thoroughly before inviting the public in.",
+      "plain": "This step makes the code public safely. A person does this with Git and GitHub. The history search uses `git log` and `grep`.\n\nWhat goes in: the code repository from Step 4, with its full history.\n\nWhat comes out: a public repository with an MIT licence and a README (instructions file) that lets a stranger run each stage. Before release, the whole history is searched for passwords and data files. Then a teammate on a fresh computer must reproduce a one-quarter run of Steps 7 and 8 using only the README.\n\nWhy it is needed: the course requires open-source code, while the WRDS licence forbids publishing its data or our passwords.",
+      "technical": "Step 32 follows this. The history check is `git log --all --stat | grep -iE \"parquet|pgpass|\\.env\"`, which should print nothing unexpected. The README lists which stages need a WRDS account. It also lists software versions, measured run times and costs. The release is due 18 Dec.",
+      "decisions": [],
+      "result": "",
+      "finished": ""
+    },
+    {
+      "n": 32,
+      "activity": "write",
+      "phase": "paper",
+      "title": "Demo, video and cleanup",
+      "status": "pending",
+      "reason": "",
+      "depends_on": [
+        29,
+        30,
+        31
+      ],
+      "eli5": "The work is graded live and on video, and the borrowed data has to be given back. So we show the machine working, film it, then switch everything off and shred the borrowed papers.",
+      "plain": "This step presents the project and then cleans up. The team presents live. Cleanup uses the `gcloud` and `gsutil` command-line tools to delete the cloud data.\n\nWhat goes in: the explorer page, the paper and the public code.\n\nWhat comes out: three things. First, a 5-minute live demo on 11 Dec, showing the Airflow diagram, a Spark job on a small slice of data, one SEC report snippet going through the LLM, and the charts. Second, a YouTube video. Third, after grades are in, all WRDS-based data is deleted and every cloud machine is stopped.\n\nWhy it is needed: the presentation and the video are graded, and the WRDS licence requires deleting its data at the end of term.",
+      "technical": "The demo is rehearsed once with Wi-Fi off, with screen recordings as backup. Only an SEC document goes through the LLM on screen, never a call transcript. Cleanup checks that `gcloud dataproc clusters list` and `gcloud compute instances list` are empty. It then runs `gsutil -m rm -r gs://$BUCKET/wrds gs://$BUCKET/derived`. WRDS extracts on laptops and in Colab are deleted too.",
+      "decisions": [],
+      "result": "",
+      "finished": ""
+    }
+  ]
+};

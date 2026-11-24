@@ -3,15 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI Capex Payoff: trial run</title>
+<title>AI Capex Payoff: progress</title>
 <!--
-  Live workflow diagram of the laptop trial run.
+  Live workflow diagram of a run of the execution plan: the laptop trial
+  (index.html, reads status.js) or the full run on Google Cloud
+  (index.html?run=cloud, reads cloud_status.js). The two runs share this page
+  and differ only in the RUNS table in the script below.
 
   How "live" works: browsers block fetch() of local files opened with file://,
-  so the data lives in status.js as `window.TRIAL_STATUS = {...}` and is loaded
+  so the data lives in a .js file as `window.TRIAL_STATUS = {...}` (or
+  CLOUD_STATUS) and is loaded
   with a <script> tag. Every 15 seconds the page adds a fresh <script> tag with
   a cache-busting query (?t=<time>), waits for it to load, and redraws. The
-  other session only ever edits status.js.
+  other session only ever edits the status file.
 
   No external libraries: the layout is a few dozen lines of plain JavaScript,
   so the page also works with no network connection.
@@ -248,9 +252,9 @@
   <div class="title-row">
     <div>
       <h1>AI Capex Payoff</h1>
-      <p class="subtitle">Laptop trial run of the execution plan</p>
+      <p class="subtitle"><span id="subtitle"></span> · <span id="run-switch"></span></p>
     </div>
-    <span class="meta" id="meta">Loading status.js</span>
+    <span class="meta" id="meta">Loading the status file</span>
   </div>
   <div class="summary">
     <div>
@@ -299,7 +303,34 @@
 // Constants
 // ---------------------------------------------------------------------------
 
-const RELOAD_MS = 15000;          // how often status.js is re-read
+// The two runs this page can show. ?run=cloud picks the full run; no ?run
+// shows the laptop trial, the page's original and only view before the full
+// run started. Any other value is an error shown on the page, not a guess.
+const RUNS = {
+  trial: {
+    file: "status.js", global: "TRIAL_STATUS", title: "trial run",
+    subtitle: "Laptop trial run of the execution plan",
+    stepsWord: "trial steps",          // "12 of 30 trial steps done"
+    notInRun: "Not in the trial",
+    reasonPrefix: "Trial differs: ",   // on a step card that has a reason
+    reasonLabel: "How the trial differs from the full cloud run: ",
+    statuses: ["done", "running", "next", "needs-user", "pending", "skipped-in-trial", "cloud-only"],
+  },
+  cloud: {
+    file: "cloud_status.js", global: "CLOUD_STATUS", title: "full run",
+    subtitle: "Full run on Google Cloud",
+    stepsWord: "steps",
+    notInRun: "No steps",
+    reasonPrefix: "Note: ",
+    reasonLabel: "Note on the full run: ",
+    // The two "not in the trial" statuses have no meaning in the full run.
+    statuses: ["done", "running", "next", "needs-user", "pending"],
+  },
+};
+const RUN_KEY = new URLSearchParams(location.search).get("run") ?? "trial";
+const RUN = RUNS[RUN_KEY];
+
+const RELOAD_MS = 15000;          // how often the status file is re-read
 const COL_W = 214, COL_GAP = 64;  // column width and the gap the arrows run through
 const NODE_H = 78, ROW_GAP = 14;  // fixed node height keeps rows aligned across columns
 const HEAD_H = 52;                // space for the phase name above each column
@@ -321,7 +352,7 @@ const NEEDS_REASON = NOT_IN_TRIAL;
 
 // The kind of work each step does, so a reader can tell at a glance whether
 // a step fetches data, reshapes it, labels it or analyses it. One fixed list,
-// so every step uses the same words; status.js gives each step one key.
+// so every step uses the same words; the status file gives each step one key.
 const ACTIVITIES = {
   "setup":   { label: "Setting up",  meaning: "Prepares accounts, tools or folders. No data is read or changed." },
   "pull":    { label: "Pulling data", meaning: "Fetches data from outside, i.e. from WRDS or a public website, onto our own machine." },
@@ -344,7 +375,7 @@ const LEVELS = [
 // State that survives a reload, so a redraw does not lose the reader's place
 // ---------------------------------------------------------------------------
 
-let data = null;                  // the last TRIAL_STATUS that loaded and passed checks
+let data = null;                  // the last status that loaded and passed checks
 let selected = null;              // { kind: "step", n } or { kind: "phase", id }
 let level = 0;                    // index into LEVELS
 let lastGoodLoad = null;          // Date of the last successful reload
@@ -352,7 +383,7 @@ let lastError = "";
 
 const $ = (id) => document.getElementById(id);
 
-// Escape text from status.js before putting it in the page, then turn
+// Escape text from the status file before putting it in the page, then turn
 // `backticks` into <code>. Escaping first means a stray "<" can never
 // become HTML.
 function esc(s) {
@@ -376,17 +407,21 @@ function fmtDate(s) {
 // ---------------------------------------------------------------------------
 
 function reload() {
+  if (!RUN) {
+    lastError = `Unknown run "${RUN_KEY}" in the address. Use ?run=cloud for the full run, or no ?run for the trial.`;
+    return renderMeta();
+  }
   const tag = document.createElement("script");
-  tag.src = "status.js?t=" + Date.now();
+  tag.src = RUN.file + "?t=" + Date.now();
   // Clear the global first: if the new file has a syntax error, the global
   // stays undefined and we report that, instead of silently redrawing the
   // previous data as if it were new.
-  window.TRIAL_STATUS = undefined;
+  window[RUN.global] = undefined;
   tag.onload = () => {
     tag.remove();
-    const fresh = window.TRIAL_STATUS;
+    const fresh = window[RUN.global];
     if (!fresh || !Array.isArray(fresh.steps) || !Array.isArray(fresh.phases)) {
-      lastError = "status.js loaded but did not set window.TRIAL_STATUS with phases and steps (check it for a syntax error).";
+      lastError = `${RUN.file} loaded but did not set window.${RUN.global} with phases and steps (check it for a syntax error).`;
     } else {
       data = fresh; lastGoodLoad = new Date(); lastError = "";
     }
@@ -394,14 +429,14 @@ function reload() {
   };
   tag.onerror = () => {
     tag.remove();
-    lastError = "Could not load status.js. It must sit next to index.html.";
+    lastError = `Could not load ${RUN.file}. It must sit next to index.html.`;
     render();
   };
   document.head.appendChild(tag);
 }
 
 // ---------------------------------------------------------------------------
-// Checks: problems in status.js are shown on the page, never patched over.
+// Checks: problems in the status file are shown on the page, never patched over.
 // ---------------------------------------------------------------------------
 
 function validate(d) {
@@ -409,7 +444,8 @@ function validate(d) {
   const phaseIds = new Set(d.phases.map((p) => p.id));
   const nums = new Set(d.steps.map((s) => s.n));
   for (const s of d.steps) {
-    if (!STATUSES[s.status]) problems.push(`Step ${s.n}: unknown status "${s.status}".`);
+    if (!STATUSES[s.status] || !RUN.statuses.includes(s.status))
+      problems.push(`Step ${s.n}: status "${s.status}" is not one of ${RUN.statuses.join(", ")}.`);
     if (NEEDS_REASON.has(s.status) && !String(s.reason || "").trim())
       problems.push(`Step ${s.n}: status "${s.status}" needs a reason.`);
     if (!ACTIVITIES[s.activity]) problems.push(`Step ${s.n}: unknown activity "${s.activity}".`);
@@ -530,7 +566,7 @@ function renderMeta() {
   } else if (data) {
     m.className = "meta";
     m.textContent = `Updated ${fmtDate(data.updated)} · checked ${checked}`;
-    m.title = "The page re-reads status.js every 15 seconds.";
+    m.title = `The page re-reads ${RUN.file} every 15 seconds.`;
   }
 }
 
@@ -539,14 +575,14 @@ function renderSummary() {
   for (const k of Object.keys(STATUSES)) counts[k] = 0;
   for (const s of data.steps) if (counts[s.status] !== undefined) counts[s.status]++;
   const inTrial = data.steps.filter((s) => !NOT_IN_TRIAL.has(s.status)).length;
-  $("progress").innerHTML = `${counts.done}<small>of ${inTrial} trial steps done</small>`;
+  $("progress").innerHTML = `${counts.done}<small>of ${inTrial} ${RUN.stepsWord} done</small>`;
   // Progress bar shows only steps in the trial, coloured by status.
   $("bar").innerHTML = Object.entries(STATUSES)
     .filter(([k]) => !NOT_IN_TRIAL.has(k) && counts[k])
     .map(([k, v]) => `<span title="${v.label}: ${counts[k]}" style="width:${(100 * counts[k]) / inTrial}%;background:${v.colour}"></span>`)
     .join("");
   $("now").innerHTML = rich(data.now);
-  $("legend").innerHTML = Object.entries(STATUSES).map(([k, v]) =>
+  $("legend").innerHTML = Object.entries(STATUSES).filter(([k]) => RUN.statuses.includes(k)).map(([k, v]) =>
     `<span><i style="background:${v.colour}"></i>${v.label} <b>${counts[k]}</b></span>`).join("");
 }
 
@@ -560,7 +596,7 @@ function renderDiagram() {
   canvas.style.width = W + "px"; canvas.style.height = H + "px";
 
   // Redraw from scratch: at 39 elements this is instant, and it means the
-  // page always matches status.js exactly, with no leftover nodes.
+  // page always matches the status file exactly, with no leftover nodes.
   canvas.querySelectorAll(".node, .phase-head, .rel-tag").forEach((el) => el.remove());
 
   const focusN = selected?.kind === "step" ? selected.n : null;
@@ -576,7 +612,7 @@ function renderDiagram() {
     el.className = "phase-head" + (selected?.kind === "phase" && selected.id === p.id ? " sel" : "");
     el.style.left = col * (COL_W + COL_GAP) + "px"; el.style.top = "0px";
     el.innerHTML = `<div class="pn">${col + 1}. ${esc(p.name)}</div>
-      <div class="pc">${trial.length ? `${done} of ${trial.length} trial steps done` : "Not in the trial"}</div>`;
+      <div class="pc">${trial.length ? `${done} of ${trial.length} ${RUN.stepsWord} done` : RUN.notInRun}</div>`;
     el.onclick = () => select({ kind: "phase", id: p.id });
     canvas.appendChild(el);
   });
@@ -595,7 +631,7 @@ function renderDiagram() {
     let sub = "";
     if (s.status === "running" && s.doing) sub = "<b>Now:</b> " + rich(s.doing);
     else if (s.result) sub = rich(s.result) + (s.finished ? ` (${fmtDate(s.finished)})` : "");
-    else if (s.reason) sub = (NOT_IN_TRIAL.has(s.status) ? "Skipped: " : "Trial differs: ") + rich(s.reason);
+    else if (s.reason) sub = (NOT_IN_TRIAL.has(s.status) ? "Skipped: " : RUN.reasonPrefix) + rich(s.reason);
     const missing = NEEDS_REASON.has(s.status) && !String(s.reason || "").trim();
     // Direct neighbours get a tag in words, so the meaning does not rest on
     // colour alone.
@@ -609,7 +645,7 @@ function renderDiagram() {
     el.innerHTML = `<div class="top"><span class="num">Step ${s.n}${ACTIVITIES[s.activity] ? ` <span class="act">· ${ACTIVITIES[s.activity].label}</span>` : ""}</span>
         <span class="badge b-${st ? s.status : "unknown"}">${st ? st.label : esc(s.status)}</span></div>
       <div class="ttl">${esc(s.title)}</div>
-      ${missing ? `<div class="warn">Reason missing in status.js</div>` : `<div class="res">${sub}</div>`}`;
+      ${missing ? `<div class="warn">Reason missing in ${RUN.file}</div>` : `<div class="res">${sub}</div>`}`;
     el.onclick = () => select({ kind: "step", n: s.n });
     el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select({ kind: "step", n: s.n }); } };
     canvas.appendChild(el);
@@ -691,7 +727,7 @@ function renderPanel() {
     const act = ACTIVITIES[item.activity];
     if (act) facts += `<div><span class="k">Kind of work: </span><b>${act.label}.</b> ${act.meaning}</div>`;
     if (item.status === "running" && item.doing) facts += `<div><span class="k">Doing right now: </span>${rich(item.doing)}</div>`;
-    if (item.reason) facts += `<div><span class="k">${item.status === "cloud-only" ? "Why it only runs in the cloud: " : NOT_IN_TRIAL.has(item.status) ? "Why it is skipped in the trial: " : "How the trial differs from the full cloud run: "}</span>${rich(item.reason)}</div>`;
+    if (item.reason) facts += `<div><span class="k">${item.status === "cloud-only" ? "Why it only runs in the cloud: " : NOT_IN_TRIAL.has(item.status) ? "Why it is skipped in the trial: " : RUN.reasonLabel}</span>${rich(item.reason)}</div>`;
     if (item.result) facts += `<div><span class="k">Result: </span>${rich(item.result)}${item.finished ? ` <span class="k">(finished ${fmtDate(item.finished)})</span>` : ""}</div>`;
     more += renderDecisions(item.decisions);
     more += `<div><span class="k">Waits on </span>${(item.depends_on || []).length ? item.depends_on.map((n) => chip(byN.get(n) || { n })).join("") : "nothing"}</div>`;
@@ -714,7 +750,7 @@ function renderPanel() {
 
   const text = item[LEVELS[level].key];
   $("p-body").className = "p-body l" + (level + 1);
-  $("p-body").innerHTML = text ? rich(text) : `<span class="k" style="color:var(--needs-user)">No ${LEVELS[level].name} text in status.js yet.</span>`;
+  $("p-body").innerHTML = text ? rich(text) : `<span class="k" style="color:var(--needs-user)">No ${LEVELS[level].name} text in ${RUN.file} yet.</span>`;
   $("lvl-up").disabled = level === 0;
   $("lvl-down").disabled = level === LEVELS.length - 1;
 }
@@ -778,7 +814,7 @@ document.addEventListener("keydown", (e) => {
 // Resizable panel. The width lives in the CSS variable --panel-w, which both
 // the panel and the margins that make room for it read. It is saved in
 // localStorage so it survives page refreshes; the 15-second reload only
-// re-reads status.js, so it never touches the width.
+// re-reads the status file, so it never touches the width.
 // ---------------------------------------------------------------------------
 
 const PANEL_MIN = 360, PANEL_MAX_SHARE = 0.85, PANEL_KEY_STEP = 40;
@@ -848,6 +884,13 @@ function setPanelWidth(w, save) {
   handle.setAttribute("aria-valuenow", Math.round(currentPanelWidth()));
 })();
 
+// Header: which run this is, and a link to the other one.
+if (RUN) {
+  document.title = `AI Capex Payoff: ${RUN.title}`;
+  $("subtitle").textContent = RUN.subtitle;
+  $("run-switch").innerHTML = RUN_KEY === "cloud"
+    ? `<a href="index.html">see the laptop trial</a>` : `<a href="index.html?run=cloud">see the full run</a>`;
+}
 reload();
 setInterval(reload, RELOAD_MS);
 </script>
