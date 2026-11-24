@@ -210,6 +210,13 @@ if [[ $CLUSTER_STATE != RUNNING ]]; then
     exit 1
 fi
 
+# Spark refuses to start when its event log folder does not exist yet
+# ("File not found: .../spark-events", which stopped the first full run).
+# Cloud Storage has no real folders: a "folder" exists once any file sits
+# under its path. Writing an empty .keep file there makes the folder exist,
+# so Spark's storage connector finds it and writes its event logs next to it.
+printf '' | gcloud storage cp - "$LOG_URL/spark-events/.keep"
+
 # Step 4: submit the job.
 # --py-files puts src.zip on the Python import path of the driver and of every
 #   executor, so `import src.common...` works there.
