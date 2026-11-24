@@ -14,7 +14,7 @@ Everything left between the laptop trial (finished 23 Nov 2026) and the end of t
 ## The full run (results frozen by 7 Dec)
 
 - [ ] Pull the WRDS data into the bucket: 4 scripts, each asking for one Duo approval (Steps 6, 10 to 12).
-- [ ] Download the SEC reports (about 51,000, 7.6 GB, about 2.7 hours) and the public files into the bucket (Steps 7 and 9).
+- [ ] Download the SEC reports (about 51,000, 7.8 GB, about 1.7 hours at the SEC limit of 10 requests a second; trial: 8.2 filings a second) and the public files into the bucket (Steps 7 and 9).
 - [ ] Run the Spark job on Dataproc with 8 workers (Step 8).
 - [ ] Run the Spark speed test: 1, 2, 4 and 8 workers, twice each, on the 2024 reports (Step 21).
 - [ ] Run the LLM speed and cost test: vLLM and Ollama, each on an L4 and an A100 GPU in Colab (Step 19).
