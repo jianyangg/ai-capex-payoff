@@ -19,8 +19,8 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-24T15:35",
-  "now": "Snippets are built (Step 13). Next: the LLM cost check on the first 1,000 SEC snippets, the team's hand labelling sheets, and Fable's fix for the Spark memory problem.",
+  "updated": "2026-11-24T15:40",
+  "now": "SEC cost check done (1,000 snippets, 0 errors). Fable is adding Batch API labelling; the Spark memory fix is committed and waits for its cloud test (the speed test).",
   "phases": [
     {
       "id": "setup",
@@ -398,7 +398,7 @@ window.CLOUD_STATUS = {
       "activity": "label-llm",
       "phase": "llm",
       "title": "LLM labels every snippet",
-      "status": "pending",
+      "status": "running",
       "reason": "",
       "depends_on": [
         15
@@ -411,10 +411,16 @@ window.CLOUD_STATUS = {
           "what": "In the full run, the Colab notebook fetches `code.zip` from `gs://.../code/colab/` instead of Google Drive.",
           "why": "Drive tied Colab to one Google account; now Colab can run on a personal Colab Pro account while the sign-in pop-up uses the Columbia account that can read the bucket.",
           "tradeoff": "The zip has to be re-uploaded after every code change the notebook needs."
+        },
+        {
+          "what": "The remaining SEC snippets go through OpenAI's Batch API instead of live requests from the laptop.",
+          "why": "The live run needs about 4 hours with the laptop awake and online. A batch job is submitted once, runs on OpenAI's side within 24 hours, and OpenAI normally prices it at about half the live rate.",
+          "tradeoff": "Needs new code to submit the batch, fetch the results and save them in the same format; whether gpt-6-luna is offered through the Batch API is not yet checked. Results can take up to 24 hours."
         }
       ],
-      "result": "",
-      "finished": ""
+      "result": "Cost check, 24 Nov, gpt-6-luna from the laptop: 1,000 SEC snippets in 251 seconds (4.0 a second), 0 errors, quoted sentence found word for word in 98.9%. 5.33 million input tokens (5,327 per snippet, mostly the guide and examples sent with every request) and 0.05 million output tokens. Projected for all 57,407: about 306 million input and 3.1 million output tokens, 4.0 hours at this speed. Stages in the 1,000: 679 talks, 171 none, 133 using, 17 testing.",
+      "finished": "",
+      "doing": "Cost check done on the first 1,000 SEC snippets; the remaining 56,407 wait for OpenAI Batch API support (Fable), so the run does not need the laptop to stay on."
     },
     {
       "n": 17,
