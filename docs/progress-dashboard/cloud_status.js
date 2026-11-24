@@ -5,7 +5,7 @@
 //
 // How to update:
 //   updated  last edit, local time "YYYY-MM-DDTHH:MM"
-//   now      one sentence on what is happening right now (shown at the top)
+//   now      one sentence on what is happening right now (a note for readers of this file; the page no longer shows it)
 //   steps[i].activity  setup | pull | process | label-human | label-llm | label-rule | check | analyse | write
 //   steps[i].doing    required while status is running: one sentence on what
 //                     the step is doing at this moment

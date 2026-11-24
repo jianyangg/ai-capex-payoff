@@ -56,10 +56,10 @@
     background: #f0efea; border-radius: 4px; padding: 1px 4px; word-break: break-word;
   }
 
-  /* ---------- Header and progress summary ----------
-     One spacing scale (4, 8, 12, 16, 24, 32 px). Two blocks side by side:
-     progress on the left, what is happening now on the right, split by a
-     hairline instead of a tinted box, so the header reads as one surface. */
+  /* ---------- Header ----------
+     One line: the title and run switch on the left, the load status on the
+     right, and under it the error line, which shows any problem in the
+     status file. One spacing scale (4, 8, 12, 16, 24, 32 px). */
   header { padding: 12px 24px 10px; border-bottom: 1px solid var(--line); background: var(--card); }
   .title-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   h1 { display: inline; font-size: 17px; line-height: 1.2; margin: 0; font-weight: 650; letter-spacing: -0.01em; }
@@ -69,37 +69,11 @@
   .meta::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--done); flex: none; }
   .meta.stale { color: var(--needs-user); white-space: normal; }
   .meta.stale::before { background: var(--needs-user); }
-  .summary { display: grid; grid-template-columns: minmax(280px, 400px) 1fr; gap: 24px; margin-top: 8px; }
-  .progress-big { font-size: 18px; line-height: 1; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-  .progress-big small { font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--muted); margin-left: 6px; }
-  /* Segments sit 2px apart so neighbouring status colours never blur together. */
-  .bar { height: 5px; margin-top: 6px; display: flex; gap: 2px; }
-  .bar span { display: block; height: 100%; border-radius: 3px; }
-  .legend { display: flex; gap: 2px 12px; flex-wrap: wrap; margin-top: 6px; font-size: 12px; color: var(--muted); }
-  .legend span { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
-  .legend span b { color: var(--ink); font-weight: 600; }
-  .legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
-  .now { border-left: 1px solid var(--line); padding-left: 24px; max-width: 90ch; }
-  .now b { font-size: 13px; font-weight: 600; color: var(--running); margin-right: 6px; }
-  .now span { font-size: 13px; line-height: 1.5; text-wrap: pretty; }
   @media (max-width: 760px) {
     header { padding: 20px 16px 16px; }
-    .summary { grid-template-columns: 1fr; gap: 20px; }
-    .now { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 16px; }
   }
-  .errors { margin-top: 10px; color: var(--needs-user); font-size: 12.5px; }
-  /* "Hide summary" collapses the header to its title row, so the diagram
-     gets the space. Only the summary and the focus key are hidden: the
-     title, the run switch, the load status (.meta) and the error line stay,
-     so a problem in the status file can never be hidden. */
-  .title-right { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-  .summary-toggle { font: inherit; font-size: 12px; padding: 2px 10px; border-radius: 6px;
-    border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
-  .summary-toggle:focus-visible { outline: 2px solid var(--running); outline-offset: 2px; }
-  body.summary-hidden header { padding-bottom: 8px; }
-  body.summary-hidden .summary,
-  body.summary-hidden .focus-key { display: none; }
-  body.summary-hidden .errors:empty { margin-top: 0; }
+  .errors { color: var(--needs-user); font-size: 12.5px; }
+  .errors:not(:empty) { margin-top: 10px; }
 
   /* ---------- Diagram ---------- */
   main { overflow: auto; padding: 18px 28px 40px; }
@@ -126,12 +100,6 @@
   #edges.focus polygon.e.up1, #edges.focus polygon.e.up2 { fill: var(--up); stroke: none; }
   #edges.focus polygon.e.down1, #edges.focus polygon.e.down2 { fill: var(--down); stroke: none; }
 
-  /* Key shown under the status legend while a step is selected. */
-  .focus-key { display: none; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 12px; color: var(--muted); align-items: center; }
-  body.panel-open .focus-key.on { display: flex; }
-  .focus-key b { color: var(--ink); }
-  .fk { display: inline-flex; align-items: center; gap: 6px; }
-  .fk svg { overflow: visible; }
 
   .phase-head {
     position: absolute; width: var(--col-w); padding: 6px 8px; border-radius: 6px;
@@ -266,20 +234,8 @@
       <h1>AI Capex Payoff</h1>
       <p class="subtitle"><span id="subtitle"></span> · <span id="run-switch"></span></p>
     </div>
-    <span class="title-right">
-      <span class="meta" id="meta">Loading the status file</span>
-      <button class="summary-toggle" id="summary-toggle" aria-controls="summary" aria-expanded="true">Hide summary</button>
-    </span>
+    <span class="meta" id="meta">Loading the status file</span>
   </div>
-  <div class="summary" id="summary">
-    <div>
-      <div class="progress-big" id="progress"></div>
-      <div class="bar" id="bar"></div>
-      <div class="legend" id="legend"></div>
-    </div>
-    <div class="now"><b>Happening now</b><span id="now"></span></div>
-  </div>
-  <div class="focus-key" id="focus-key"></div>
   <div class="errors" id="errors"></div>
 </header>
 
@@ -350,7 +306,6 @@ const COL_W = 214, COL_GAP = 64;  // column width and the gap the arrows run thr
 const NODE_H = 78, ROW_GAP = 14;  // fixed node height keeps rows aligned across columns
 const HEAD_H = 52;                // space for the phase name above each column
 
-// Order matters: it is the order of the legend and of the progress bar.
 const STATUSES = {
   "done":             { label: "Done",            colour: "var(--done)" },
   "running":          { label: "Running",         colour: "var(--running)" },
@@ -567,7 +522,6 @@ function render() {
   if (!data) return;
   const problems = validate(data);
   $("errors").innerHTML = problems.map(esc).join("<br>");
-  renderSummary();
   renderDiagram();
   renderPanel();
 }
@@ -583,22 +537,6 @@ function renderMeta() {
     m.textContent = `Updated ${fmtDate(data.updated)} · checked ${checked}`;
     m.title = `The page re-reads ${RUN.file} every 15 seconds.`;
   }
-}
-
-function renderSummary() {
-  const counts = {};
-  for (const k of Object.keys(STATUSES)) counts[k] = 0;
-  for (const s of data.steps) if (counts[s.status] !== undefined) counts[s.status]++;
-  const inTrial = data.steps.filter((s) => !NOT_IN_TRIAL.has(s.status)).length;
-  $("progress").innerHTML = `${counts.done}<small>of ${inTrial} ${RUN.stepsWord} done</small>`;
-  // Progress bar shows only steps in the trial, coloured by status.
-  $("bar").innerHTML = Object.entries(STATUSES)
-    .filter(([k]) => !NOT_IN_TRIAL.has(k) && counts[k])
-    .map(([k, v]) => `<span title="${v.label}: ${counts[k]}" style="width:${(100 * counts[k]) / inTrial}%;background:${v.colour}"></span>`)
-    .join("");
-  $("now").innerHTML = rich(data.now);
-  $("legend").innerHTML = Object.entries(STATUSES).filter(([k]) => RUN.statuses.includes(k)).map(([k, v]) =>
-    `<span><i style="background:${v.colour}"></i>${v.label} <b>${counts[k]}</b></span>`).join("");
 }
 
 function renderDiagram() {
@@ -694,24 +632,6 @@ function renderDiagram() {
     }
   }
   svg.innerHTML = Object.values(layers).join("");
-  renderFocusKey(focusN, rel);
-}
-
-// One line under the status legend that says what the colours mean for the
-// selected step, with the counts, so the reader does not have to guess.
-function renderFocusKey(n, rel) {
-  const box = $("focus-key");
-  box.classList.toggle("on", n != null);
-  if (n == null) { box.innerHTML = ""; return; }
-  const line = (c, op = 1) => `<svg width="30" height="10"><path d="M0,5 L21,5" stroke="${c}" stroke-width="2.4" opacity="${op}"/><polygon points="30,5 21,0.5 21,9.5" fill="${c}" opacity="${op}"/></svg>`;
-  const more = (all, direct) => all.size - direct.size;
-  // Name the steps, so a neighbour hidden behind the panel or off the right
-  // edge of the diagram is still identified.
-  const list = (set) => "Step" + (set.size === 1 ? " " : "s ") + [...set].sort((a, b) => a - b).join(", ");
-  box.innerHTML = `<b>Step ${n} selected.</b>
-    <span class="fk">${line("var(--up)")}Needed first: ${rel.up1.size ? list(rel.up1) : "none, it can start straight away"}</span>
-    <span class="fk">${line("var(--down)")}Unlocked next: ${rel.down1.size ? list(rel.down1) : "none, nothing waits on it"}</span>
-    <span class="fk">${line("var(--up)", .45)}${line("var(--down)", .45)}Faded: ${more(rel.up, rel.up1)} earlier and ${more(rel.down, rel.down1)} later steps further along the chain. Arrows point from a step to the step that needs it.</span>`;
 }
 
 function renderPanel() {
@@ -898,31 +818,6 @@ function setPanelWidth(w, save) {
   handle.setAttribute("aria-valuemax", Math.floor(window.innerWidth * PANEL_MAX_SHARE));
   handle.setAttribute("aria-valuenow", Math.round(currentPanelWidth()));
 })();
-
-// ---------------------------------------------------------------------------
-// "Hide summary": a class on <body>, which render() never touches, so the
-// 15-second reload cannot undo it. Saved in localStorage like the panel
-// width, and shared by the trial and full-run views. A <button> is reachable
-// with Tab and pressed with Enter or Space without extra code.
-// ---------------------------------------------------------------------------
-
-const SUMMARY_STORE_KEY = "trialDashboard.summaryHidden";
-
-function setSummaryHidden(hidden, save) {
-  document.body.classList.toggle("summary-hidden", hidden);
-  const button = $("summary-toggle");
-  button.textContent = hidden ? "Show summary" : "Hide summary";
-  button.setAttribute("aria-expanded", String(!hidden));
-  button.title = hidden ? "Show progress and what is happening now" : "Hide progress and what is happening now, to give the diagram more room";
-  // Storage can fail (private mode, file:// rules); then the choice is just not remembered.
-  if (save) { try { localStorage.setItem(SUMMARY_STORE_KEY, hidden ? "1" : "0"); } catch (_) {} }
-}
-(function restoreSummary() {
-  let saved = null;
-  try { saved = localStorage.getItem(SUMMARY_STORE_KEY); } catch (_) {}
-  setSummaryHidden(saved === "1", false);
-})();
-$("summary-toggle").onclick = () => setSummaryHidden(!document.body.classList.contains("summary-hidden"), true);
 
 // Header: which run this is, and a link to the other one.
 if (RUN) {
