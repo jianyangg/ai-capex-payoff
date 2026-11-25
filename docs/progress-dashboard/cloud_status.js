@@ -19,7 +19,7 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-25 10:50",
+  "updated": "2026-11-25 11:00",
   "now": "Call labelling done (52,012). SEC labelling is slow: about 10 hours per batch of 2,900 on the OpenAI Batch API, 4,021 of 57,407 done.",
   "phases": [
     {
@@ -438,6 +438,12 @@ window.CLOUD_STATUS = {
           "what": "Label the 53,386 SEC snippets left after the queue-limit failures with small Batch API jobs sent one at a time, not live requests (chosen 24 Nov).",
           "why": "Measured 24 Nov: OpenAI failed 7 batches at once with token_limit_exceeded, because gpt-6-luna allows 20,000,000 tokens waiting in the queue per organisation. Each batch of about 7,600 snippets held about 40 million tokens (5,315 a snippet), twice the limit on its own; only the 2,921-snippet batch (about 15.5 million) fit. Batches would have to hold at most about 3,600 snippets and run one after another, and the one that ran took about 4 hours, so about 15 rounds would take days. Live requests take about 3.7 hours at 4 a second and cost about twice as much.",
           "tradeoff": "About $3.70 instead of about $7.30, which keeps a margin on the roughly $9 of OpenAI credit; but the work may take 2 to 3 days instead of one evening, and the laptop has to run a loop that sends the next batch when the last finishes. Needs a code change: each batch capped below the 20 million token limit with a margin, and a new batch started only when the running ones leave room.",
+          "open": false
+        },
+        {
+          "what": "Keep the SEC snippets on small Batch API batches after batches slowed to about 10 hours each.",
+          "why": "Batches cost about $3.70 for the 53,386 left, half the live API's about $7.40, which would leave under $2 of the OpenAI credit to redo anything.",
+          "tradeoff": "At 4 to 10 hours per batch of about 2,900, the 18 or so batches left may take 4 to 10 days, which risks the Dec 1 draft and Dec 7 freeze; the live API could finish in about a day.",
           "open": false
         }
       ],
