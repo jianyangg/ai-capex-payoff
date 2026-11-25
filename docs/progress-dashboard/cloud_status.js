@@ -19,8 +19,8 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-24 23:30",
-  "now": "Restarting the Colab call run (17,500 of 52,012 done). SEC: 7 of 8 batches failed on OpenAI's queue limit, choosing between live and smaller batches for the 53,386 left.",
+  "updated": "2026-11-24 23:40",
+  "now": "Call run resumed in Colab (17,500 of 52,012 done). SEC snippets are going to OpenAI one small batch at a time through a loop on the laptop (about 20 batches).",
   "phases": [
     {
       "id": "setup",
@@ -443,7 +443,7 @@ window.CLOUD_STATUS = {
       ],
       "result": "Full call run under way on 24 Nov: 1,000 of 52,012 call snippets labelled by Qwen3-8B with 0 errors at 2.45 a second (one file of 500 every 204 seconds), about 5.8 hours left; in the check before it, Qwen got 89.4% of AI stages right on the 60 hand-labelled snippets against gpt-6-luna's 83.6%.\n\nFirst 1,000 call labels: 673 talks, 200 using, 107 testing, 20 none.\n\nSEC Batch API test, collected 24 Nov 18:55: 100 of 100 answered, 0 errors, 0 retries, quoted sentence found word for word in 99.0% (98.9% live), 5,315 input and 54 output tokens per snippet (5,327 and 54 live). So the batch gives the same labels' quality and token use as live requests, at OpenAI's batch price. The remaining 56,307 SEC snippets went in as 8 batches (7,663 to 2,921 requests each).\n\nCost check, 24 Nov, gpt-6-luna from the laptop: 1,000 SEC snippets in 251 seconds (4.0 a second), 0 errors, quoted sentence found word for word in 98.9%. 5.33 million input tokens (5,327 per snippet, mostly the guide and examples sent with every request) and 0.05 million output tokens. Projected for all 57,407: about 306 million input and 3.1 million output tokens, 4.0 hours at this speed. Stages in the 1,000: 679 talks, 171 none, 133 using, 17 testing.\n\nSEC Batch API test, 24 Nov: 100 snippets sent as one batch; still in progress with 0 of 100 answered at the end of the day, so no batch cost yet. The other 56,307 SEC snippets wait until it comes back clean.\n\nQwen3-8B check on a Colab L4, 24 Nov: on the 60 hand-labelled development snippets (SEC text, the only snippets with hand labels), counting the 47 that are not worked examples in the prompt: stage accuracy 89.4%, Cohen's kappa 0.622, use type 87.2%, quoted sentence found word for word 96.7%, 0 errors. gpt-6-luna on the same snippets: 83.6%, kappa 0.586. Speed 1.84 snippets a second (60 in 33 seconds, 32 at a time), so all 52,012 call snippets would take about 7.9 hours. Colab Pro charged about 2.33 compute units an hour for the L4, so about 18 units for the run (196 available). The full call run has not started.\n\nThe Colab runtime was deleted after the check on 24 Nov so it stops using credits; the next start needs the gcloud sign-in again and about 10 minutes of setup.",
       "finished": "",
-      "doing": "Calls: the Colab run stopped at 20:22 on 24 Nov after 17,500 of 52,012 snippets (cause not known); restarting on an L4, it resumes from the saved files. SEC: 7 of 8 Batch API jobs failed on OpenAI's 20 million token queue limit; 1 (2,921 snippets) is nearly done; 53,386 SEC snippets still need labels."
+      "doing": "Calls: the Colab run resumed on an L4 at about 23:15 on 24 Nov from 17,500 saved, with 34,512 left (about 4 hours). SEC: `label_units_batch run` is looping on the laptop; it sends batches of about 2,900 snippets (under 90% of OpenAI's 20 million token queue limit) one at a time, about 20 batches for the 56,307 left, after the 2,921-snippet batch still running finishes."
     },
     {
       "n": 17,
