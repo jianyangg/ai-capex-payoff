@@ -159,11 +159,16 @@ python -m src.llm.keyword_baseline
 python -m src.llm.build_stage_table
 ```
 
-**Labelling SEC units without a computer left running.** `label_units.py` waits for every reply, so the full run's 57,000 SEC units would need the laptop awake for about four hours. `label_units_batch.py` sends the same requests through OpenAI's Batch API instead, which answers within 24 hours at half the price. `submit` uploads one request for every SEC unit that has no saved label yet and writes the batch ids to `<data_root>/derived/labels/sec_batches.json`. `collect`, run any time later, saves the labels of every batch that has ended into the same folder and format as `label_units.py`; the column `mode` says `batch` or `live`. A batch reply that is not a valid label is asked for once more, live, as in `label_units.py`. A request that got no reply (the 24 hours ran out, or OpenAI returned an error) is not saved, and the next `submit` sends it again, so repeat the two commands until `submit` reports 0 units to submit. OpenAI sends no email or other notice when a batch ends, so running `collect` is how you find out; it prints each batch's state and how many of its requests have been answered. Only `--source sec` is accepted: call text is WRDS data and never goes to a hosted service.
+**Labelling SEC units without a computer left running.** `label_units.py` waits for every reply, so the full run's 57,000 SEC units would need the laptop awake for about four hours. `label_units_batch.py` sends the same requests through OpenAI's Batch API instead, which answers within 24 hours at half the price. `submit` uploads requests for SEC units that have no saved label yet and writes the batch ids to `<data_root>/derived/labels/sec_batches.json`. `collect`, run any time later, saves the labels of every batch that has ended into the same folder and format as `label_units.py`; the column `mode` says `batch` or `live`. A batch reply that is not a valid label is asked for once more, live, as in `label_units.py`. A request that got no reply (the 24 hours ran out, or OpenAI returned an error) is not saved, and the next `submit` sends it again. OpenAI sends no email or other notice when a batch ends, so running `collect` is how you find out; it prints each batch's state and how many of its requests have been answered. Only `--source sec` is accepted: call text is WRDS data and never goes to a hosted service.
+
+The units cannot all be sent at once. OpenAI limits how many tokens one organisation may have waiting in batches of one model at the same time. For `gpt-6-luna` on this account the limit is 20,000,000 tokens (measured on 24 Nov 2026: the first full submit made 8 batches of about 40 million tokens each, and OpenAI refused 7 of them straight away with the error `token_limit_exceeded`). It is not a daily quota: the room comes back as soon as a batch finishes. The limit is the setting `batch_max_enqueued_tokens` in the config file. `submit` now cuts each batch to at most 90% of it, which is about 2,900 SEC units, and starts a batch only if it fits beside the batches still running. So the batches go one at a time, about 20 of them for the 56,307 units that were left. The script has no tokenizer, so it estimates a request's tokens from its size in bytes, on the high side (about 15% above what OpenAI counted for the trial's units).
+
+`run` does the repeating for you. Every 10 minutes (`--wait-minutes` changes that) it runs `collect`, then `submit` if there is room, and prints one line of counts: labels saved, units left, batches running and estimated tokens waiting. It ends when every unit has a saved label or a logged error and no batch is running. The computer has to stay on only for `run` to start the next batch; a batch already started keeps running at OpenAI either way. `run` can be stopped with Ctrl-C and started again at any time, and running `collect` and `submit` by hand does the same job. It stops with an error if OpenAI refuses three batches in a row.
 
 ```bash
-python -m src.llm.label_units_batch submit --source sec     # add --limit N to send at most N units
-python -m src.llm.label_units_batch collect --source sec    # safe to run again and again
+python -m src.llm.label_units_batch run --source sec        # collect and submit, batch after batch, until all are labelled
+python -m src.llm.label_units_batch submit --source sec     # by hand: start the next batch if there is room; --limit N sends at most N units
+python -m src.llm.label_units_batch collect --source sec    # by hand: save what has ended; safe to run again and again
 ```
 
 In the trial, 4,882 SEC units and 5,091 call units were labelled. The blind accuracy check against 250 hand-labelled units (Step 18) has not been done yet, so the stages are not yet validated.
@@ -334,11 +339,17 @@ If the script itself is stopped, the cluster deletes itself after 30 minutes wit
 gcloud dataproc clusters list --region=$REGION
 ```
 
-3. Build the labelling units (step 6) from the laptop, as in the trial. Then label the SEC units through the Batch API, so the laptop does not have to stay on (see "Labelling SEC units without a computer left running" in step 6):
+3. Build the labelling units (step 6) from the laptop, as in the trial. Then label the SEC units through the Batch API, at half the live price (see "Labelling SEC units without a computer left running" in step 6). OpenAI lets this account have only 20,000,000 tokens waiting in batches at a time, so the units go as about 20 batches, one after the other. `run` sends each batch when the one before has ended and stops when every unit is labelled:
 
 ```bash
-python -m src.llm.label_units_batch submit --source sec
-python -m src.llm.label_units_batch collect --source sec    # later, until every batch has ended
+python -m src.llm.label_units_batch run --source sec        # add --wait-minutes N to change the 10 minutes between checks
+```
+
+If the laptop cannot stay on, stop `run` with Ctrl-C and start it again later, or run the two steps by hand:
+
+```bash
+python -m src.llm.label_units_batch collect --source sec    # save the labels of the batches that have ended
+python -m src.llm.label_units_batch submit --source sec     # start the next batch if there is room
 ```
 
 4. Label the call units in Colab. Make `code.zip` from the committed code and copy it to the bucket, where the notebook fetches it:

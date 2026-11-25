@@ -77,6 +77,15 @@ llm:
         reasoning_effort: none
       may_receive_wrds: false           # a hosted model: never WRDS text
       check_context_window: false       # a hosted API has no window setting to get wrong
+      # The most tokens this account may have waiting in the Batch API for this
+      # model at one time. Measured on 24 Nov 2026, when OpenAI refused 7 of 8
+      # batches of about 40 million tokens each with:
+      #   token_limit_exceeded | Enqueued token limit reached for gpt-6-luna in
+      #   organization org-.... Limit: 20,000,000 enqueued tokens. Please try
+      #   again once some in_progress batches have been completed.
+      # It is not a daily quota: the room comes back as batches finish.
+      # label_units_batch.py fills at most 90% of it (ENQUEUED_TOKENS_SHARE_TO_USE).
+      batch_max_enqueued_tokens: 20000000
     # Earnings calls are WRDS text, so they stay on Qwen3-8B inside our Colab
     # runtime. The laptop has no GPU fast enough (Ollama there managed about
     # 0.13 units a second against vLLM's 2.4 on a Colab L4), so the trial runs
@@ -100,6 +109,7 @@ llm:
           enable_thinking: false
       may_receive_wrds: true            # runs inside our own runtime: WRDS text never leaves it
       check_context_window: true
+      batch_max_enqueued_tokens: null   # call text never goes through the Batch API
 
 sec:
   # The SEC requires a User-Agent that identifies who is downloading.

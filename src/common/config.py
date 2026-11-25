@@ -105,6 +105,11 @@ class LabellerConfig:
     # for Ollama, which silently cuts longer prompts; a hosted API's window is
     # fixed and far larger, so there is no server setting to check.
     check_context_window: bool
+    # The most tokens the account may have waiting in OpenAI's Batch API for
+    # this model at one time ("enqueued tokens"). label_units_batch.py keeps
+    # its batches under it. None for a labeller that never uses the Batch
+    # API, which then refuses to build a batch for it.
+    batch_max_enqueued_tokens: int | None
 
 
 @dataclass(frozen=True)
