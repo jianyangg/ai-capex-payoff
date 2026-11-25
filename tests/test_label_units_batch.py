@@ -24,6 +24,7 @@ from src.llm.label_units import (
     openai_ask,
     read_labels,
     request_body,
+    units_not_in_a_running_batch,
 )
 from src.llm.label_units_batch import (
     BATCH_ENDPOINT,
@@ -627,9 +628,10 @@ def test_collect_saves_batch_replies_in_the_live_format(tmp_path: Path) -> None:
     assert labels.loc["u2", "stage"] == "none" and labels.loc["u3", "stage"] == "using"
     # Same columns and files as a live run: later steps read both the same way.
     assert list(read_labels(labels_folder(cfg, "sec")).columns) == live.LABEL_COLUMNS
-    assert sorted(p.name for p in (tmp_path / "derived" / "labels" / "sec").iterdir()) == [
-        "part-00000.parquet", "part-00001.parquet"
-    ]
+    # Three labels at two per file: two files, both of this one collect run.
+    names = sorted(p.name for p in (tmp_path / "derived" / "labels" / "sec").iterdir())
+    assert len(names) == 2 and all(name.startswith("part-") and name.endswith(".parquet") for name in names)
+    assert [name[-len("00000.parquet"):] for name in names] == ["00000.parquet", "00001.parquet"]
 
     outcome = read_state(state_path(cfg, "sec")).batches[0].outcome
     assert outcome == {
@@ -791,12 +793,72 @@ def test_labels_saved_before_the_mode_column_existed_read_as_live(tmp_path: Path
     client, cfg = FakeOpenAI(), config(tmp_path)
     folder = labels_folder(cfg, "sec")
     asyncio.run(live.label_units(FakeLive().ask, units("u1", "u2"), PROMPT, LLM, HOSTED, folder))
-    # Rewrite the file as the live path saved it before batch labelling existed.
-    old_file = tmp_path / "derived" / "labels" / "sec" / "part-00000.parquet"
-    pd.read_parquet(old_file).drop(columns="mode").to_parquet(old_file, index=False)
+    # Rewrite the file as the live path saved it before batch labelling
+    # existed: without the `mode` column, and under the old kind of name.
+    (new_file,) = (tmp_path / "derived" / "labels" / "sec").iterdir()
+    old_file = new_file.with_name("part-00000.parquet")
+    pd.read_parquet(new_file).drop(columns="mode").to_parquet(old_file, index=False)
+    new_file.unlink()
 
     run_submit(client, cfg, units("u1", "u2", "u3"))
     client.finish("batch-1", output=[output_line("u3")])
     labels = run_collect(client, cfg, units("u1", "u2", "u3"))
 
     assert labels["mode"].to_dict() == {"u1": MODE_LIVE, "u2": MODE_LIVE, "u3": MODE_BATCH}
+
+
+# ------------------------------------------- a live run while a batch is running
+
+
+def test_live_run_leaves_out_units_in_a_batch_not_yet_collected(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client, cfg, server = FakeOpenAI(), config(tmp_path), FakeLive()
+    table = units("u1", "u2", "u3")
+    run_submit(client, cfg, units("u1", "u2"))  # the batch is now running at OpenAI
+
+    # What `label_units --source sec` does: drop the units in the batch, then label the rest live.
+    to_label = units_not_in_a_running_batch(table, cfg, "sec")
+    asyncio.run(live.label_units(server.ask, to_label, PROMPT, LLM, HOSTED, labels_folder(cfg, "sec")))
+
+    assert list(to_label["unit_id"]) == ["u3"]
+    assert "in a batch not yet collected: 2" in capsys.readouterr().out
+    assert len(server.requests) == 1  # u1 and u2 were not asked for, so not paid for, a second time
+    assert list(read_labels(labels_folder(cfg, "sec"))["unit_id"]) == ["u3"]
+
+    # The batch's own collect still saves its two units, beside the live file.
+    client.finish("batch-1", output=[output_line("u1"), output_line("u2")])
+    labels = run_collect(client, cfg, table)
+    assert labels["mode"].to_dict() == {"u1": MODE_BATCH, "u2": MODE_BATCH, "u3": MODE_LIVE}
+
+
+def test_live_run_takes_a_unit_again_once_its_batch_is_collected(tmp_path: Path) -> None:
+    client, cfg = FakeOpenAI(), config(tmp_path)
+    run_submit(client, cfg, units("u1", "u2"))
+    client.finish("batch-1", status="expired", output=[output_line("u1")], errors=[error_line("u2")])
+    run_collect(client, cfg, units("u1", "u2"))
+
+    # u2 got no reply and its batch is finished with, so a live run may label it.
+    # (u1 comes back too; label_units is what skips a unit that is already saved.)
+    assert list(units_not_in_a_running_batch(units("u1", "u2"), cfg, "sec")["unit_id"]) == ["u1", "u2"]
+
+
+def test_live_run_keeps_every_unit_when_no_batch_was_ever_submitted(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    kept = units_not_in_a_running_batch(units("u1", "u2"), config(tmp_path), "sec")
+    assert list(kept["unit_id"]) == ["u1", "u2"]
+    assert capsys.readouterr().out == ""  # no state file: nothing to report
+
+
+def test_live_call_run_never_looks_for_a_state_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    cfg = config(tmp_path)
+    # A state file that should not exist: call units may never use the Batch
+    # API. Even so, it must not change which call units are labelled.
+    run_submit(FakeOpenAI(), cfg, units("u1"))
+    Path(state_path(cfg, "sec")).rename(state_path(cfg, "call"))
+    capsys.readouterr()  # forget what submit printed
+
+    call_units = units("u1", "u2", source="call")
+    assert units_not_in_a_running_batch(call_units, cfg, "call") is call_units
+    assert capsys.readouterr().out == ""

@@ -66,7 +66,7 @@ import math
 import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import pandas as pd
@@ -75,8 +75,16 @@ from openai.types import Batch
 from openai.types.chat import ChatCompletion
 
 from src.common.config import Config, LabellerConfig, LlmConfig, load_config
-from src.common.paths import data_path, list_files, open_file, read_parquet, write_text
-from src.llm.build_units import SOURCE_SEC
+from src.common.paths import data_path, read_parquet
+from src.llm.batch_state import (
+    BATCH_SOURCES,
+    BatchRecord,
+    BatchState,
+    read_state,
+    state_path,
+    unit_ids_still_in_a_batch,
+    write_state,
+)
 from src.llm.label_units import (
     API_MAX_RETRIES,
     SOURCES,
@@ -95,11 +103,6 @@ from src.llm.label_units import (
     units_still_to_label,
 )
 from src.llm.prompt import Prompt, build_prompt
-
-# The only sources whose units may go through the Batch API: public text.
-# The Batch API is a hosted service, so WRDS text (source `call`) can never
-# be added here.
-BATCH_SOURCES = {SOURCE_SEC}
 
 # The live path calls client.chat.completions.create, which sends an HTTP
 # POST to this address. A batch must name the same address to run the same
@@ -195,39 +198,6 @@ BATCH_TIME_FIELDS = [
 ]
 
 
-@dataclass
-class BatchRecord:
-    """What the state file keeps about one batch."""
-
-    batch_id: str
-    input_file_id: str
-    # The units whose requests are in this batch. While the batch is still
-    # running, `submit` leaves these out, so no unit is sent (and paid for) twice.
-    unit_ids: list[str]
-    submitted_at: str
-    # Our estimate of the tokens this batch holds in OpenAI's queue while it
-    # runs (the sum of estimated_request_tokens over its requests). None for
-    # a batch started before 24 Nov 2026, when this was not yet recorded;
-    # tokens_enqueued says how such a batch is counted.
-    estimated_tokens: int | None
-    # None until `collect` has finished with this batch, then what became of
-    # it: its final status, its times and how many replies it gave.
-    outcome: dict | None
-
-
-@dataclass
-class BatchState:
-    """The whole state file: every batch ever submitted for one source.
-
-    All batches of one file use one prompt version and one model, the same
-    rule as for the labels folder (label_units.units_still_to_label).
-    """
-
-    prompt_version: str
-    model: str
-    batches: list[BatchRecord]
-
-
 # ------------------------------------------------------------ the licence rule
 
 
@@ -259,28 +229,9 @@ def check_units_may_use_batch(units: pd.DataFrame, labeller: LabellerConfig) -> 
 
 
 # -------------------------------------------------------------- the state file
-
-
-def state_path(cfg: Config, source: str) -> str:
-    """The state file sits beside the source's labels folder, under data_root, not in the repo."""
-    return data_path(cfg, "derived", "labels", f"{source}_batches.json")
-
-
-def read_state(path: str) -> BatchState | None:
-    """Read the state file; None if no batch was ever submitted."""
-    if not list_files(path):
-        return None
-    with open_file(path, "r") as f:
-        raw = json.load(f)
-    # A record written before estimated_tokens existed has no such key. It
-    # is read as None ("not recorded"), never as a made-up number; a record
-    # that has the key keeps its own value (the later entry of a dict wins).
-    records = [BatchRecord(**{"estimated_tokens": None, **record}) for record in raw["batches"]]
-    return BatchState(**{**raw, "batches": records})
-
-
-def write_state(state: BatchState, path: str) -> None:
-    write_text(json.dumps(asdict(state), indent=1), path)
+# The file itself (BatchRecord, BatchState, state_path, read_state,
+# write_state, unit_ids_still_in_a_batch) is in src/llm/batch_state.py,
+# because the live path reads it too; that module's docstring says why.
 
 
 def check_same_prompt_and_model(state: BatchState, prompt: Prompt, labeller: LabellerConfig) -> None:
@@ -293,11 +244,6 @@ def check_same_prompt_and_model(state: BatchState, prompt: Prompt, labeller: Lab
         f"the batches on file used prompt {state.prompt_version}, not {prompt.version}"
     )
     assert state.model == labeller.model, f"the batches on file used model {state.model}"
-
-
-def unit_ids_still_in_a_batch(state: BatchState) -> set[str]:
-    """Return the units whose batch `collect` has not finished with yet."""
-    return {unit_id for record in state.batches if record.outcome is None for unit_id in record.unit_ids}
 
 
 # ------------------------------------------------------------- the token limit
@@ -609,7 +555,9 @@ def collect(
 
     1. Download the replies of the ended batches.
     2. Save their labels with label_units, which skips every unit that
-       already has a saved row.
+       already has a saved row. It writes files under a run id of its own
+       (label_units.part_file_name), so a live run that is saving into the
+       same folder at the same moment cannot have its files replaced.
     3. Only then mark those batches as collected in the state file.
 
     If the program dies during step 2 or before step 3, the next run

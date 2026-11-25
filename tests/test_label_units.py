@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 from dataclasses import replace
 from pathlib import Path
 
@@ -24,10 +25,13 @@ from src.llm.label_units import (
     dev_units,
     evidence_in_text,
     label_units,
+    new_run_id,
+    part_file_name,
     read_labels,
     sampling_settings,
     speed_report,
     stage_confusion,
+    write_part,
 )
 from src.llm.prompt import EVIDENCE_MAX_CHARS, WORKED_EXAMPLE_IDS, Prompt, label_schema, read_dev_set
 
@@ -42,6 +46,17 @@ SELF_HOSTED = LLM.labeller("call")
 GOOD = json.dumps({"evidence": "We use AI to price cars.", "stage": "using", "use_type": "product"})
 NOT_JSON = '{"evidence": "We use AI to'  # a reply cut off at the token limit
 BREAKS_THE_GUIDE = json.dumps({"evidence": "AI is a risk.", "stage": "talks", "use_type": "product"})
+
+# A run id as new_run_id makes it: the UTC start time, then 8 random
+# characters, e.g. 20261125T113000Z-a1b2c3d4.
+RUN_ID_PATTERN = r"\d{8}T\d{6}Z-[0-9a-f]{8}"
+# A label file's name: the run id, then the file's number within its run.
+PART_FILE_PATTERN = re.compile(rf"part-({RUN_ID_PATTERN})-(\d{{5}})\.parquet")
+
+
+def run_ids_and_numbers(folder: Path) -> list[tuple[str, str]]:
+    """Return (run id, file number) for every file in a labels folder, sorted."""
+    return sorted(PART_FILE_PATTERN.fullmatch(p.name).groups() for p in folder.iterdir())
 
 
 def units(*unit_ids: str, source: str = "sec") -> pd.DataFrame:
@@ -178,11 +193,64 @@ def test_evidence_must_be_in_the_unit_word_for_word() -> None:
 
 def test_labels_are_saved_in_files_of_labels_per_file(tmp_path: Path) -> None:
     labels = run(FakeServer(GOOD), units("u1", "u2", "u3", "u4", "u5"), tmp_path)
-    assert sorted(p.name for p in tmp_path.iterdir()) == [
-        "part-00000.parquet", "part-00001.parquet", "part-00002.parquet"
-    ]
-    assert len(pd.read_parquet(tmp_path / "part-00000.parquet")) == LLM.labels_per_file
+    # One run: one run id, and its files numbered from 0.
+    (run_id, first), (_, second), (_, third) = run_ids_and_numbers(tmp_path)
+    assert [first, second, third] == ["00000", "00001", "00002"]
+    assert {run_id for run_id, _ in run_ids_and_numbers(tmp_path)} == {run_id}
+    assert len(pd.read_parquet(tmp_path / part_file_name(run_id, 0))) == LLM.labels_per_file
     assert sorted(labels.index) == ["u1", "u2", "u3", "u4", "u5"]
+
+
+def test_a_run_id_is_the_utc_start_time_and_a_random_part() -> None:
+    assert re.fullmatch(RUN_ID_PATTERN, new_run_id())
+    assert new_run_id() != new_run_id()  # the random part differs even within one second
+    assert part_file_name("20261125T113000Z-a1b2c3d4", 7) == "part-20261125T113000Z-a1b2c3d4-00007.parquet"
+
+
+def test_two_runs_writing_into_one_folder_at_once_keep_all_their_labels(tmp_path: Path) -> None:
+    """Two writers, as when `collect` saves batch labels while a live run is going.
+
+    asyncio.gather runs the two side by side. Both start while the folder is
+    still empty, which is the case that used to lose labels: both numbered
+    their first file 00000, and one file replaced the other.
+    """
+    first, second = FakeServer(GOOD), FakeServer(GOOD)
+
+    async def both_at_once() -> None:
+        await asyncio.gather(
+            label_units(first.ask, units("u1", "u2", "u3"), PROMPT, LLM, HOSTED, str(tmp_path)),
+            label_units(second.ask, units("u4", "u5", "u6"), PROMPT, LLM, HOSTED, str(tmp_path)),
+        )
+
+    asyncio.run(both_at_once())
+
+    assert sorted(read_labels(str(tmp_path))["unit_id"]) == ["u1", "u2", "u3", "u4", "u5", "u6"]
+    # Each run wrote two files (2 labels + 1), each under its own run id.
+    files = run_ids_and_numbers(tmp_path)
+    assert len(files) == 4 and len({run_id for run_id, _ in files}) == 2
+
+
+def test_a_file_that_is_already_there_is_never_replaced(tmp_path: Path) -> None:
+    run(FakeServer(GOOD), units("u1"), tmp_path)
+    ((run_id, _),) = run_ids_and_numbers(tmp_path)
+
+    with pytest.raises(FileExistsError, match="already exists"):
+        write_part([], str(tmp_path), run_id, 0)
+
+    assert list(read_labels(str(tmp_path))["unit_id"]) == ["u1"]  # the file is as it was
+
+
+def test_files_named_the_old_way_are_still_read(tmp_path: Path) -> None:
+    run(FakeServer(GOOD), units("u1", "u2"), tmp_path)
+    (new_file,) = tmp_path.iterdir()
+    new_file.rename(tmp_path / "part-00000.parquet")  # the name used before run ids
+
+    restarted = FakeServer(GOOD)
+    labels = run(restarted, units("u1", "u2", "u3"), tmp_path)
+
+    assert len(restarted.requests) == 1  # u1 and u2 were found in the old file
+    assert sorted(labels.index) == ["u1", "u2", "u3"]
+    assert (tmp_path / "part-00000.parquet").exists()
 
 
 def test_restart_skips_units_already_saved(tmp_path: Path) -> None:
@@ -193,8 +261,9 @@ def test_restart_skips_units_already_saved(tmp_path: Path) -> None:
 
     assert len(restarted.requests) == 2  # only u4 and u5 were sent
     assert sorted(labels.index) == ["u1", "u2", "u3", "u4", "u5"]
-    # The new file is numbered after the two the first run saved.
-    assert (tmp_path / "part-00002.parquet").exists()
+    # The first run saved two files; the restart added one under a run id of its own.
+    files = run_ids_and_numbers(tmp_path)
+    assert len(files) == 3 and len({run_id for run_id, _ in files}) == 2
 
 
 def test_restart_does_not_ask_again_for_a_unit_saved_as_an_error(tmp_path: Path) -> None:

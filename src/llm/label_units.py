@@ -15,9 +15,11 @@ Each source has its own labeller (llm.labellers in the config): SEC units go
 to a cheap hosted model, call units to Qwen3-8B on a server we run ourselves.
 For each unit the model is sent the prompt of src/llm/prompt.py and must
 reply with a stage, a use type and the evidence sentence, as JSON. The
-labels are saved under <data_root>/derived/labels/<source>/ as
-part-00000.parquet, part-00001.parquet, ... with llm.labels_per_file labels
-in each file.
+labels are saved under <data_root>/derived/labels/<source>/ with
+llm.labels_per_file labels in each file. A file is named after the run that
+wrote it, e.g. part-20261125T113000Z-a1b2c3d4-00000.parquet (see
+part_file_name), so two runs writing into the same folder at the same time
+never replace each other's files.
 
 How it stays fast: one request takes seconds, almost all of it spent
 waiting for the server. So requests are sent with `asyncio`: while one
@@ -28,6 +30,11 @@ API; what differs between them is in the labeller's config.
 
 How it survives a crash: labels are saved every llm.labels_per_file units,
 and a restart skips every unit that already has a saved row.
+
+How it avoids paying twice: a unit that is inside a batch still running at
+OpenAI (label_units_batch.py) is left out of a --source run. That unit is
+already paid for, and `label_units_batch collect` saves its label later
+(see units_not_in_a_running_batch).
 
 What it never does: invent a label. A reply that is not valid JSON, or that
 breaks a rule of the guide, is asked for once more. If the second reply is
@@ -51,9 +58,11 @@ import argparse
 import asyncio
 import json
 import os
+import secrets
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from functools import partial
 from itertools import count
 
@@ -65,6 +74,7 @@ from tqdm import tqdm
 
 from src.common.config import Config, LabellerConfig, LlmConfig, load_config
 from src.common.paths import data_path, list_files, read_parquet, write_parquet
+from src.llm.batch_state import BATCH_SOURCES, read_state, state_path, unit_ids_still_in_a_batch
 from src.llm.build_units import SOURCE_CALL, SOURCE_SEC
 from src.llm.labels import STAGES, USE_TYPES, use_type_fits_stage
 from src.llm.prompt import (
@@ -147,6 +157,16 @@ LABEL_COLUMN_TYPES = {
     "mode": "string",
 }
 NO_LABELS_YET = pd.DataFrame(columns=LABEL_COLUMNS).astype(LABEL_COLUMN_TYPES)
+
+# The two parts of a run id (new_run_id), which goes into the name of every
+# file a run saves. The time is written like 20261125T113000Z: year, month,
+# day, "T", hour, minute, second, and "Z" for UTC, the one clock that reads
+# the same on every computer.
+RUN_ID_TIME_FORMAT = "%Y%m%dT%H%M%SZ"
+# 4 random bytes, written as 8 characters (hexadecimal: 0-9 and a-f). Two
+# runs get the same 8 characters once in about 4 billion (2 to the power 32)
+# tries, and they would also have to start within the same second.
+RUN_ID_RANDOM_BYTES = 4
 
 # `seconds` of a row whose reply came from a batch: empty (NaN, "not a
 # number"). Nobody waited for that one reply, so it has no time of its own.
@@ -495,9 +515,51 @@ def read_labels(folder: str) -> pd.DataFrame:
     return pd.concat([NO_LABELS_YET, *parts], ignore_index=True)
 
 
-def write_part(rows: list[dict], folder: str, part: int) -> None:
+def new_run_id() -> str:
+    """Return a name for one labelling run that no other run has, e.g. 20261125T113000Z-a1b2c3d4.
+
+    The start time in UTC to the second, then 8 random characters. The time
+    alone would not do: two runs can start within the same second. The
+    random part alone would do, but the time lets a person see at a glance
+    which files a run wrote and when.
+    """
+    started = datetime.now(UTC).strftime(RUN_ID_TIME_FORMAT)
+    return f"{started}-{secrets.token_hex(RUN_ID_RANDOM_BYTES)}"
+
+
+def part_file_name(run_id: str, part: int) -> str:
+    """Return the name of a run's file number `part`, e.g. part-20261125T113000Z-a1b2c3d4-00000.parquet.
+
+    Why the run id is in the name: files used to be numbered on from how
+    many the folder already held (part-00000.parquet, part-00001.parquet,
+    ...). Two programs writing into one folder at the same time, such as a
+    live run and `label_units_batch collect`, both counted the same files
+    at their start, so both picked the same next number, and the file of
+    one silently replaced the file of the other. Those labels were lost.
+    With the run id, each run numbers only its own files, from 0, and no
+    two runs can pick the same name.
+
+    The name still ends in .parquet, so label_files finds old and new files
+    alike. Nothing reads meaning from a file's name or from how many files
+    there are; the unit ids are inside the files.
+    """
+    return f"part-{run_id}-{part:05d}.parquet"
+
+
+def write_part(rows: list[dict], folder: str, run_id: str, part: int) -> None:
+    """Save one file of labels; stop instead of replacing a file that is already there.
+
+    part_file_name makes a clash of names all but impossible. Should one
+    happen all the same, replacing the file would lose its labels without a
+    trace, so the run stops here with the reason. An `if` and `raise`, not
+    `assert`, because Python drops asserts when run with -O. Stopping loses
+    only the labels of this one unsaved file, and a restart asks for them again.
+    """
+    path = f"{folder}/{part_file_name(run_id, part)}"
+    if list_files(path):
+        raise FileExistsError(f"{path} already exists. Nothing was replaced; start the run again.")
     labels = pd.DataFrame(rows, columns=LABEL_COLUMNS).astype(LABEL_COLUMN_TYPES)
-    write_parquet(labels, f"{folder}/part-{part:05d}.parquet")
+    write_parquet(labels, path)
 
 
 def units_still_to_label(
@@ -515,6 +577,43 @@ def units_still_to_label(
     other_models = set(saved["model"]) - {model}
     assert not other_models, f"folder already holds labels of model {other_models}"
     return units[~units["unit_id"].isin(saved["unit_id"])]
+
+
+def units_not_in_a_running_batch(units: pd.DataFrame, cfg: Config, source: str) -> pd.DataFrame:
+    """Drop the units that are inside a Batch API batch which has not been collected yet.
+
+    Why: such a unit was sent to OpenAI by `label_units_batch submit` and is
+    already paid for. Its label is saved later, by `label_units_batch
+    collect`. It has no saved row until then, so without this step a live
+    run would take it for unlabelled, ask for it again and pay a second time.
+
+    The batch script keeps the list of those units in its state file
+    (src/llm/batch_state.py). Only the sources in BATCH_SOURCES may use the
+    Batch API at all, so for any other source (`call`) no state file is
+    looked for and the units come back unchanged. The same holds when the
+    source has no state file: no batch was ever submitted.
+
+    Only the live --source run calls this (see main). label_units itself
+    must not: `collect` saves a batch's replies through label_units, and at
+    that moment the batch is still marked as running in the state file, so
+    the check would drop the very units `collect` is there to save.
+
+    A unit whose batch request got no reply (e.g. the batch ran out of time)
+    is dropped here as well, for as long as its batch is not collected.
+    Once `collect` has run, that unit is in no running batch any more, and
+    the next live run or the next `submit` labels it.
+    """
+    if source not in BATCH_SOURCES:
+        return units
+    state = read_state(state_path(cfg, source))
+    if state is None:
+        return units
+    in_a_batch = units["unit_id"].isin(unit_ids_still_in_a_batch(state))
+    print(
+        f"Units skipped because they are in a batch not yet collected: {in_a_batch.sum():,}. "
+        f"`python -m src.llm.label_units_batch collect --source {source}` saves their labels."
+    )
+    return units[~in_a_batch]
 
 
 def check_wrds_licence(units: pd.DataFrame, labeller: LabellerConfig) -> None:
@@ -574,18 +673,19 @@ async def label_units(
         asyncio.create_task(label_when_free(unit_id, text))
         for unit_id, text in zip(todo["unit_id"], todo["text"])
     ]
-    # New files are numbered on from the ones a previous run saved.
-    part_numbers = count(len(label_files(folder)))
+    # This run's files are numbered from 0 under its own run id, so they can
+    # never take the name of a file another run saves (see part_file_name).
+    run_id, part_numbers = new_run_id(), count()
     rows: list[dict] = []
     # as_completed hands back each unit as soon as its label arrives, in
     # whatever order the server finishes them.
     for finished in tqdm(asyncio.as_completed(tasks), total=len(tasks), desc="Labelling", unit="unit"):
         rows.append(await finished)
         if len(rows) == llm.labels_per_file:
-            write_part(rows, folder, next(part_numbers))
+            write_part(rows, folder, run_id, next(part_numbers))
             rows = []
     if rows:  # the last, shorter batch
-        write_part(rows, folder, next(part_numbers))
+        write_part(rows, folder, run_id, next(part_numbers))
     return RunStats(n_labelled=len(todo), seconds=time.perf_counter() - started)
 
 
@@ -765,6 +865,9 @@ def main() -> None:
         units = read_parquet(units_path, columns=["unit_id", "text", "source"])
         # iloc[:None] keeps every row, so no --limit means all of the source's units.
         units = units[units["source"] == args.source].iloc[: args.limit]
+        # After --limit, like the skipping of saved units: --limit names the
+        # first N units of the source, whatever has become of them so far.
+        units = units_not_in_a_running_batch(units, cfg, args.source)
         folder, report = labels_folder(cfg, args.source), run_summary
 
     ask = openai_ask(labeller, prompt.schema)
