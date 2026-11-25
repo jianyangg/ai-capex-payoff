@@ -19,8 +19,8 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-25 14:40",
-  "now": "LLM and keyword labels done for all 109,419 snippets. Next: the blind hand-labelled check of 250 SEC snippets (Step 18), which needs the team to label.",
+  "updated": "2026-11-25 14:50",
+  "now": "LLM and keyword labels done for all 109,419 snippets. The 250-snippet blind test set is drawn and waits for the team to hand-label it (Step 18).",
   "phases": [
     {
       "id": "setup",
@@ -490,7 +490,7 @@ window.CLOUD_STATUS = {
       "activity": "check",
       "phase": "llm",
       "title": "Check the LLM against a blind hand-labelled test set (250 snippets)",
-      "status": "pending",
+      "status": "needs-user",
       "reason": "250 blind hand labels by the team, about 8 hours of work. This is the main schedule risk before results are frozen on 7 Dec.",
       "depends_on": [
         16,
@@ -500,8 +500,9 @@ window.CLOUD_STATUS = {
       "plain": "This step measures how accurate the LLM's labels are. People do the labelling by hand. The plan calculates the scores in Python with scikit-learn.\n\nWhat goes in: 250 report snippets picked at random, the LLM's labels from Step 16 and the keyword labels from Step 17.\n\nWhat comes out: an accuracy score for the LLM and for the keyword rule. Three people label the 250 snippets without seeing the LLM's answers, because seeing them tends to pull people towards agreeing. 50 of the snippets are labelled twice, to measure how well people agree with each other. The check passes if the LLM's kappa (agreement after removing chance agreement) is at least 0.7 and is higher than the keyword rule's kappa.\n\nWhy it is needed: the paper can only use the AI stages if it can say how accurate they are. If the check fails, the LLM's instructions are fixed using only the development examples, and a fresh 250 snippets are drawn. The test snippets are never used for tuning.",
       "technical": "Step 20 depends on this check passing. The plan lists it as never to be cut. Labellers get only `doc_id` and `text`. The metrics are accuracy, Cohen's kappa and a 3 by 3 confusion table, for the LLM and for the baseline. If it still fails, `testing` and `using` are merged and two stages are reported. The outputs are `labeling/test_250.csv` and `results/llm_accuracy.json`.",
       "decisions": [],
-      "result": "",
-      "finished": ""
+      "result": "Blind test set drawn 25 Nov: 250 SEC snippets at random from the ones the LLM labelled, 50 from each year 2022 to 2026, none from the earlier practice sheets. Each of jl, vd and wd has 100 to label (labeling/test_250_sheet_<initials>_form.html); 50 snippets are on two people's sheets, in random places with no marker, to measure how often people agree. The sheets show only id, company, form type, filing date and text, with no LLM or keyword answer.",
+      "finished": "",
+      "doing": "Waiting for the team to hand-label the 250 blind SEC snippets: one form per person in labeling/ (jl, vd, wd)."
     },
     {
       "n": 19,
