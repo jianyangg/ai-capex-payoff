@@ -19,8 +19,8 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-25 14:25",
-  "now": "LLM labelling done: all 57,407 SEC and 52,012 call snippets labelled, 39 errors (0.04%). Next: keyword rule labels (Step 17) and the blind hand-labelled check (Step 18).",
+  "updated": "2026-11-25 14:40",
+  "now": "LLM and keyword labels done for all 109,419 snippets. Next: the blind hand-labelled check of 250 SEC snippets (Step 18), which needs the team to label.",
   "phases": [
     {
       "id": "setup",
@@ -473,7 +473,7 @@ window.CLOUD_STATUS = {
       "activity": "label-rule",
       "phase": "llm",
       "title": "Keyword rule labels every snippet",
-      "status": "pending",
+      "status": "done",
       "reason": "",
       "depends_on": [
         13
@@ -482,8 +482,8 @@ window.CLOUD_STATUS = {
       "plain": "This step labels every snippet with a simple keyword rule, to compare against the LLM. Planned: a Python script on the laptop (`src/llm/keyword_baseline.py`, not written yet) applies the word lists.\n\nWhat goes in: the snippets from Step 13.\n\nWhat comes out: a keyword label for every snippet. A snippet is `using` if it contains words like \"deployed\" or \"launched\". Otherwise it is `testing` if it contains words like \"pilot\" or \"trial\". Otherwise it is `talks`.\n\nWhy it is needed: an LLM costs time and money, so the paper has to show it does better than something simple. The rules are written before anyone sees the test set in Step 18, and never changed afterwards, so the comparison stays fair.",
       "technical": "Step 18 reads this output. The script is `src/llm/keyword_baseline.py`. The `using` words are `deployed|launched|in production|rolled out|generally available|now use|have implemented`. The `testing` words are `pilot|trial|testing|proof of concept|beta|preview|developing|experiment`. Every document gets a `baseline_stage`.",
       "decisions": [],
-      "result": "",
-      "finished": ""
+      "result": "All 109,419 snippets have a keyword-rule stage (25 Nov, 21 seconds on the laptop, written to derived/baseline_labels.parquet): 85,778 talks, 12,093 testing, 11,548 using. SEC: 45,056 talks, 8,009 testing, 4,342 using. Calls: 40,722 talks, 4,084 testing, 7,206 using.\n\nOn the 47 hand-labelled development snippets that are not worked examples in the LLM's prompt, the rule got 70.2% of stages right but a Cohen's kappa of only 0.025, about what guessing would give: most snippets are talks, so saying talks almost every time scores a high accuracy. It marked 7 talks snippets as testing and missed all 6 using snippets. On the same 47, gpt-6-luna scored 83.6% and kappa 0.586, and Qwen3-8B 89.4% and 0.622. The real comparison is the blind 250-snippet check in Step 18.",
+      "finished": "2026-11-25"
     },
     {
       "n": 18,
