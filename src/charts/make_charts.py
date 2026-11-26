@@ -396,14 +396,21 @@ def chart_robustness() -> Drawn:
         effect=table["effect"] * POINTS,
         ci_low=(table["effect"] - half_width) * POINTS, ci_high=(table["effect"] + half_width) * POINTS,
     )
-    require_finding(((table["ci_low"] < 0) & (table["ci_high"] > 0)).all(),
-                    "every variant's 95% interval includes zero")
+    # The full run (25 Nov 2026) changed the trial's finding: the main
+    # comparison still includes zero, but a few alternative exposure measures
+    # do not, and all of those lean the same way (a gain, not a loss). The
+    # title says exactly that, so both halves are checked.
+    main = table["variant"] == MAIN_VARIANT_LABEL
+    excludes_zero = (table["ci_low"] > 0) | (table["ci_high"] < 0)
+    require_finding(not excludes_zero[main].any(), "the main comparison's 95% interval includes zero for every outcome")
+    require_finding((table.loc[excludes_zero, "ci_low"] > 0).all(),
+                    "every variant whose 95% interval excludes zero shows a gain")
     figure = forms.forest(
         table, row="variant", estimate="effect", low="ci_low", high="ci_high", panel="outcome",
         panel_titles={outcome.name: OUTCOME_TEXT[outcome.name].title for outcome in OUTCOMES},
         row_order=list(dict.fromkeys(table["variant"])), highlight={MAIN_VARIANT_LABEL},
-        title="Every alternative way of running the comparison gives the same answer: no effect that can be "
-              "told apart from zero",
+        title="The main comparison finds no clear effect; a few other ways of measuring AI exposure find "
+              "small gains",
         note="Dots: average gap between high-AI and low-AI firms after ChatGPT, relative to before; lines: 95% "
              "intervals, cluster-robust by industry. Each row changes one choice of the main result (blue). "
              "The exposure-score row is per one standard deviation (s.d.) of exposure, so its size is not "
@@ -509,14 +516,21 @@ def chart_usage_effect() -> Drawn:
         raise KeyError(f"no plain-words label for adopter definition(s) {sorted(unnamed)}: add them to ADOPTION_LABELS")
     table = table.assign(variant=table["variant"].map(ADOPTION_LABELS),
                          **{column: table[column] * POINTS for column in ["b", "ci_low", "ci_high"]})
-    require_finding(((table["ci_low"] < 0) & (table["ci_high"] > 0)).all(),
-                    "no adopter definition shows a difference that can be told apart from zero")
+    # The full run (25 Nov 2026) changed the trial's finding: the yes/no
+    # definitions of "using" still include zero, but the intensity measure
+    # (share of quarters using) shows a gain for some outcomes. The title says
+    # that, so both halves are checked.
+    excludes_zero = (table["ci_low"] > 0) | (table["ci_high"] < 0)
+    require_finding(not excludes_zero[table["variant"] == MAIN_ADOPTION_LABEL].any(),
+                    "the main adopter definition includes zero for every outcome")
+    require_finding((table.loc[excludes_zero, "ci_low"] > 0).all(),
+                    "every adopter definition whose interval excludes zero shows a gain")
     main = table[table["variant"] == MAIN_ADOPTION_LABEL]
     figure = forms.forest(
         table, row="variant", estimate="b", low="ci_low", high="ci_high", panel="outcome",
         panel_titles={outcome.name: OUTCOME_TEXT[outcome.name].title for outcome in OUTCOMES},
         row_order=list(ADOPTION_LABELS.values()), highlight={MAIN_ADOPTION_LABEL},
-        title="Firms that use AI did no better after ChatGPT than firms that do not, however 'using' is defined",
+        title="Firms that use AI did not clearly do better after ChatGPT; heavier users did somewhat better on some measures",
         note="Dots: how much more each outcome changed after ChatGPT (average after minus average before) for "
              "firms whose filings or calls describe AI in regular use, than for firms that do not, with the "
              "industry exposure group held fixed. Lines: 95% intervals, cluster-robust by industry. "
