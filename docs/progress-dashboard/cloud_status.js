@@ -717,6 +717,11 @@ window.CLOUD_STATUS = {
           "what": "The cloud run reused the data already in the bucket (refresh_ingest=false) instead of downloading from WRDS, SEC and FRED again.",
           "why": "The downloads were done and checked in Steps 6 to 12, and downloading again could change the data under the frozen results (e.g. WRDS revises past quarters). The point of Step 27 is to show the steps run in order from start to finish on the real data.",
           "tradeoff": "The run doesn't show the 7 download tasks working in cloud mode. They ran on their own earlier, and the trial run shows the same switch."
+        },
+        {
+          "what": "The Airflow screenshots moved from results/figures and results/trial/figures to docs/screenshots.",
+          "why": "The chart script deletes any PNG or PDF in results/figures that no chart writes, so every full chart run deleted the cloud-run screenshot. Screenshots are not generated output, so they belong outside the folders the scripts own.",
+          "tradeoff": "Older links to the old paths broke; every link in the README, SETUP, TODO, walkthrough and dashboard was updated in the same commit."
         }
       ],
       "result": "Cloud run on 26 Nov 2026 (run manual__2026-11-26T15:56:40, config/cloud.yaml, refresh_ingest=false, 8 Dataproc workers) succeeded in 1 h 22 min. All 16 processing and analysis tasks passed on the first try, and the 7 download tasks were skipped on purpose, since the data was already in the bucket. Two tasks took most of the time: spark_extract on Dataproc 19.3 min and q2_event_study 52.4 min (its wild bootstrap p-values). Every other task took under 5 min. Every results CSV and PNG chart came out byte-for-byte the same as the committed version, so the pipeline reproduces the frozen results. The PDF charts differed only in bytes that matplotlib writes into each file (e.g. the creation time), so they were kept as committed. No Dataproc cluster was left running. Screenshot: docs/screenshots/airflow_cloud_run.png.",
