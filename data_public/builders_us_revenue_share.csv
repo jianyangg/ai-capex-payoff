@@ -1,0 +1,19 @@
+# Revenue from United States customers for the five AI builders, one row per firm, for the
+# customer payoff step (src/analysis/q1_customer_payoff.py). It gives u, the share of the
+# builders' revenue that US customers pay.
+# Sources: each firm's latest annual report on Form 10-K (SEC filing or the company's own
+# investor-relations site). Every number has its exact quote and the URL of the filing.
+#
+# fiscal_year_end     last day of the fiscal year the figures cover (the latest filed by Nov 2026)
+# us_revenue_musd     revenue the firm attributes to the United States, US$ millions as published
+# total_revenue_musd  the firm's total revenue for the same year, US$ millions
+# definition          how the firm decides a sale is a US sale; the rules differ a little by firm
+# Two figures need a note. Meta's table gives "United States and Canada" together and states
+# the United States alone in a footnote, in billions ($74.78 billion = 74,780). Microsoft's
+# United States figure includes some sales it cannot place by country (see its footnote).
+ticker,fiscal_year_end,us_revenue_musd,total_revenue_musd,definition,quote,url,source_date
+MSFT,2026-06-30,170794,331839,"Revenue by major geographic area, classified by customer location, fiscal year to 30 Jun 2026 (FY2026 10-K, segment and geographic note); includes billings to OEMs and some multinationals that cannot be placed by country","United States (a) $ 170,794 $ 144,546 $ 124,704 | Other countries 161,045 137,178 120,418 | Total $ 331,839 $ 281,724 $ 245,122",https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm,2026-07-29
+GOOGL,2025-12-31,194229,402836,"Revenues by geography, based on the addresses of customers, year to 31 Dec 2025 (2025 10-K, Note 2)","United States $ 146,286 47 % $ 170,447 49 % $ 194,229 48 % | Total revenues $ 307,394 100 % $ 350,018 100 % $ 402,836 100 %",https://s206.q4cdn.com/479360582/files/doc_financials/2025/q4/GOOG-10-K-2025.pdf,2026-02-05
+AMZN,2025-12-31,489657,716924,"Net sales attributed to the United States, year to 31 Dec 2025 (2025 10-K inside the 2025 Annual Report, segment note); retail and AWS together","United States $ 395,637 $ 438,015 $ 489,657 | Consolidated $ 574,785 $ 637,959 $ 716,924",https://s2.q4cdn.com/299287126/files/doc_financials/2026/ar/Amazon-2025-Annual-Report.pdf,2026-02-06
+META,2025-12-31,74780,200966,"Revenue by geography, based on the addresses of customers, year to 31 Dec 2025 (2025 10-K, revenue note); United States alone is given in footnote 1","(1) United States revenue was $74.78 billion, $59.73 billion, and $49.78 billion for the years ended December 31, 2025, 2024, and 2023, respectively. | Total revenue $ 200,966 $ 164,501 $ 134,902",https://www.sec.gov/Archives/edgar/data/1326801/000162828026003942/meta-20251231.htm,2026-01-29
+ORCL,2026-05-31,39835,67357,"Revenues by country, generally based on the location of customers, fiscal year to 31 May 2026 (FY2026 10-K, segment note, Geographic Information)","U.S. $ 39,835 $ 102,717 $ 32,075 $ 45,439 $ 29,055 $ 24,798 | Total $ 67,357 $ 133,264 $ 57,399 $ 60,143 $ 52,961 $ 32,260",https://s23.q4cdn.com/440135859/files/doc_downloads/2026/09/10K_Bookmarked.pdf,2026-06-22

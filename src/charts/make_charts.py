@@ -18,6 +18,7 @@ below does four things, in this order:
     q1_required_path   AI revenue today's share prices require, 2026 to 2035
     q1_base_rate       has any comparable firm ever grown that fast?
     q1_level_check     required 2035 revenue against the most five firms ever sold
+    q1_customer_payoff profit growth the builders' customers need, against history
     q2_event_study     did AI-exposed firms pull ahead after ChatGPT?
     q2_robustness      the same answer under every alternative choice
     q2_adoption        share of firms using AI, by exposure group
@@ -43,6 +44,7 @@ import pandas as pd
 from matplotlib.figure import Figure
 from scipy import stats
 
+from src.analysis import q1_customer_payoff as payoff
 from src.analysis.q1_reverse_dcf import (
     AI_FIRST_YEAR, AI_LAST_EXPLICIT_YEAR, AI_MARGINS, DISCOUNT_RATES, HIGH, LOW,
 )
@@ -73,6 +75,11 @@ WINDOW_YEARS = AI_LAST_EXPLICIT_YEAR - AI_FIRST_YEAR
 # Width of a base-rate bar and spacing of the x ticks, in growth per year.
 LADDER_BAR_WIDTH = 0.03
 GROWTH_TICK_STEP = 0.10
+# Customer payoff: the title says the needed profit growth was "rarely" kept
+# up only while fewer than this share of 9-year stretches reached it.
+RARELY_BELOW = 0.10
+PAYOFF_ROW_LABELS = {payoff.LOW: "Low assumptions", payoff.CENTRAL: "Central assumptions",
+                     payoff.HIGH: "High assumptions"}
 
 # ---- Q2
 MAIN_VARIANT = "main"
@@ -315,6 +322,63 @@ def chart_level_check(results: Path) -> Drawn:
     )
     # The record is a five-firm total by construction (q1_base_rate.LEVEL_FIRMS); the table has no firm counts.
     return Drawn(figure, counted=[])
+
+
+def format_growth(growth: float) -> str:
+    """Growth a year with one decimal: 0.0619 -> "6.2%"."""
+    return f"{growth:.1%}"
+
+
+def chart_customer_payoff(results: Path) -> Drawn:
+    """Chart D: the profit growth US businesses need to pay for the builders' AI revenue, against history."""
+    table = read_result(results, "q1_customer_payoff.csv", [
+        "case", "assumption_set", "us_share", "business_share", "value_multiple", "required_2035_musd",
+        "profit_lift_before_ai_bill", "extra_profit_growth", "profit_trend_real", "needed_real_profit_growth",
+        "share_of_windows_reaching", "best_window_real_growth", "best_window_start",
+    ])
+    windows = read_result(results, "q1_profit_growth_history.csv", ["start_year", "end_year", "real_growth"])
+    central = table[table["case"] == payoff.CENTRAL].iloc[0]
+    normal, best = central["profit_trend_real"], central["best_window_real_growth"]
+    best_start = int(central["best_window_start"])
+    reached = int((windows["real_growth"] >= central["needed_real_profit_growth"]).sum())
+
+    require_finding(0 < central["share_of_windows_reaching"] < RARELY_BELOW,
+                    f"the central case's profit growth was reached before, but in fewer than {RARELY_BELOW:.0%} "
+                    f"of {payoff.WINDOW_YEARS}-year stretches")
+
+    # One row per set of assumptions. Its line runs over Step 22's cases (the
+    # grid rows), from the smallest to the largest required revenue; the dot
+    # is the middle one.
+    grid = table[(table["case"] == payoff.GRID) & table["assumption_set"].isin(PAYOFF_ROW_LABELS)]
+    rows = grid.groupby("assumption_set")["needed_real_profit_growth"].agg(["min", "median", "max"])
+    rows = rows.loc[list(PAYOFF_ROW_LABELS)].assign(label=list(PAYOFF_ROW_LABELS.values()))
+    # The three sets of assumptions in words, e.g. "51%, 56%, 61%". No dollar
+    # signs: matplotlib reads a pair of them as the start and end of a formula.
+    named = table[table["case"] != payoff.GRID].set_index("case").loc[list(PAYOFF_ROW_LABELS)]
+    us, business = (", ".join(f"{share:.0%}" for share in named[column]) for column in ("us_share", "business_share"))
+    multiples = ", ".join(f"{multiple:g}" for multiple in named["value_multiple"])
+    figure = forms.range_rows(
+        rows, row="label", low="min", mid="median", high="max", reference=best,
+        reference_label=f"Best {payoff.WINDOW_YEARS} years ever: {format_growth(best)} "
+                        f"({best_start}-{best_start + payoff.WINDOW_YEARS})",
+        second_reference=(normal, f"Normal: {format_growth(normal)}"),
+        x_format=format_growth,
+        x_label=f"US corporate profit growth needed a year, {AI_FIRST_YEAR} to {AI_LAST_EXPLICIT_YEAR}, "
+                "after inflation",
+        title=f"To pay for the builders' AI revenue, US corporate profits must grow "
+              f"{central['extra_profit_growth'] * POINTS:.1f} points a year faster than normal in the central "
+              f"case, a pace kept up in only {reached} of {len(windows)} {payoff.WINDOW_YEARS}-year stretches "
+              f"since {int(windows['start_year'].min())}",
+        note=f"Needed: profits {central['profit_lift_before_ai_bill']:.0%} higher in {AI_LAST_EXPLICIT_YEAR} than "
+             "without AI in the central case, counted before the AI bill is paid. Dots: middle of the required "
+             "AI revenue over all discount-rate and margin cases; lines: lowest to highest. Low, central and high "
+             f"assumptions: US customers pay {us} of the builders' AI revenue; {business} of that needs new "
+             f"value; customers gain {multiples} dollars per dollar paid. Normal: real growth of US corporate "
+             f"profits (BEA) from {payoff.BASE_YEAR - payoff.TREND_YEARS} to {payoff.BASE_YEAR}. Stretches "
+             "overlap, so they are not independent.",
+    )
+    return Drawn(figure, counted=[])  # public national statistics and company filings only: no firm counts
+
 
 
 # ============================================================ Q2
@@ -649,6 +713,7 @@ CHARTS = [
     Chart("q1_required_path", chart_required_path),
     Chart("q1_base_rate", chart_base_rate),
     Chart("q1_level_check", chart_level_check),
+    Chart("q1_customer_payoff", chart_customer_payoff),
     Chart("q2_event_study", chart_event_study),
     Chart("q2_robustness", chart_robustness),
     Chart("q2_adoption", chart_adoption),

@@ -11,6 +11,7 @@ import pytest
 from matplotlib import pyplot as plt
 from matplotlib.figure import Figure
 
+from src.analysis import q1_customer_payoff as payoff
 from src.analysis.q3_lenders import ALL, DIFFERENCE, HEAVY, LIGHT
 from src.charts import forms, make_charts, theme
 from src.charts.helpers import (
@@ -181,6 +182,32 @@ def test_base_rate_title_is_refused_once_a_firm_reaches_the_required_growth(tmp_
     write_base_rate_results(tmp_path, n_firms_achieving=7)
     with pytest.raises(FindingChanged):
         make_charts.chart_base_rate(tmp_path)
+
+
+def write_customer_payoff_results(folder, best_stretch: float) -> None:
+    """Made-up customer payoff tables: 20 stretches of 2% real profit growth and one of `best_stretch`."""
+    windows = pd.DataFrame({"start_year": range(1950, 1971), "end_year": range(1959, 1980),
+                            "real_growth": [0.02] * 20 + [best_stretch]})
+    economy = payoff.Economy(
+        profits_2035=1_000.0, profit_trend_real=0.03, profit_windows=windows, sales_2035=10_000.0,
+        gdp_2035=5_000.0, it_boom_extra=0.016, latest_productivity_quarter="2026Q3")
+    required = pd.DataFrame({"anchor": ["low", "high"], "discount_rate": 0.09, "ai_margin": 0.25,
+                             "required_2035_musd": [400.0, 800.0]})
+    payoff.payoff_cases(required, payoff.Range(0.4, 0.5, 0.6), economy).to_csv(
+        folder / "q1_customer_payoff.csv", index=False)
+    windows.to_csv(folder / "q1_profit_growth_history.csv", index=False)
+
+
+def test_customer_payoff_title_is_refused_once_the_needed_growth_is_no_longer_rare(tmp_path) -> None:
+    # The central case needs about 6.4% a year. One stretch of 21 reached 8%, so "rarely" holds.
+    write_customer_payoff_results(tmp_path, best_stretch=0.08)
+    drawn = make_charts.chart_customer_payoff(tmp_path)
+    assert isinstance(drawn.figure, Figure) and "1 of 21" in drawn.figure.get_suptitle()
+
+    # No stretch ever reached it: the title's "kept up in only ..." would be wrong.
+    write_customer_payoff_results(tmp_path, best_stretch=0.04)
+    with pytest.raises(FindingChanged):
+        make_charts.chart_customer_payoff(tmp_path)
 
 
 def write_event_study_results(folder, p_wild: float) -> None:

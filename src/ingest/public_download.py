@@ -1,4 +1,4 @@
-"""Download the public files that Step 9 (the AI exposure score), Step 22 and Step 23 need.
+"""Download the public files that Step 9 (the AI exposure score), Step 22, Step 23 and the customer payoff step need.
 
 Run with:  python -m src.ingest.public_download
 
@@ -65,6 +65,51 @@ CPI_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCSL"
 BREAKEVEN_FILE = "T10YIE.csv"
 BREAKEVEN_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=T10YIE"
 
+# ---- FRED series for the customer payoff step (src/analysis/q1_customer_payoff.py),
+# which asks what US businesses must gain from AI to pay the builders' AI bill.
+
+# FRED (from the Bureau of Economic Analysis, BEA): yearly US corporate
+# profits "with inventory valuation and capital consumption adjustments",
+# before tax, in US$ billions. The two adjustments remove price gains on
+# stock held in warehouses and replace tax-law depreciation with BEA's own
+# estimate, so the series measures profit from running the business in that
+# year. That keeps 1950 and 2025 comparable even though tax rules changed.
+PROFITS_SERIES = "A051RC1A027NBEA"
+PROFITS_FILE = f"{PROFITS_SERIES}.csv"
+PROFITS_URL = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={PROFITS_SERIES}"
+
+# FRED (from BEA): quarterly gross output of private industries in US$
+# billions at a yearly rate, from 2005. Gross output is an industry's sales
+# or receipts, so the total is the closest public figure to "all sales of US
+# businesses". Like a company's own revenue line, it counts a sale from one
+# business to another as well as a sale to a shopper.
+GROSS_OUTPUT_SERIES = "GOPI"
+GROSS_OUTPUT_FILE = f"{GROSS_OUTPUT_SERIES}.csv"
+GROSS_OUTPUT_URL = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={GROSS_OUTPUT_SERIES}"
+
+# FRED: yearly US gross domestic product (GDP) in US$ billions, not adjusted
+# for inflation.
+GDP_SERIES = "GDPA"
+GDP_FILE = f"{GDP_SERIES}.csv"
+GDP_URL = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={GDP_SERIES}"
+
+# FRED (from the Congressional Budget Office, CBO): quarterly "nominal
+# potential GDP" in US$ billions, which CBO projects ten years ahead in its
+# Budget and Economic Outlook (to 2036 Q4 in the February 2026 edition). It is
+# the only CBO projection of the economy's dollar size that FRED carries.
+# Unlike the files above, CBO replaces the whole future path with each new
+# edition, so a download after the next edition gives different 2035 values.
+POTENTIAL_GDP_SERIES = "NGDPPOT"
+POTENTIAL_GDP_FILE = f"{POTENTIAL_GDP_SERIES}.csv"
+POTENTIAL_GDP_URL = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={POTENTIAL_GDP_SERIES}"
+
+# FRED (from the Bureau of Labor Statistics): quarterly output per hour
+# worked in the nonfarm business sector, as an index. This is the standard
+# measure of US labour productivity. It grows like DGS10.
+PRODUCTIVITY_SERIES = "OPHNFB"
+PRODUCTIVITY_FILE = f"{PRODUCTIVITY_SERIES}.csv"
+PRODUCTIVITY_URL = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={PRODUCTIVITY_SERIES}"
+
 PUBLIC_FILES = {
     ELOUNDOU_FILE: ELOUNDOU_URL,
     FELTEN_FILE: FELTEN_URL,
@@ -72,6 +117,11 @@ PUBLIC_FILES = {
     DGS10_FILE: DGS10_URL,
     CPI_FILE: CPI_URL,
     BREAKEVEN_FILE: BREAKEVEN_URL,
+    PROFITS_FILE: PROFITS_URL,
+    GROSS_OUTPUT_FILE: GROSS_OUTPUT_URL,
+    GDP_FILE: GDP_URL,
+    POTENTIAL_GDP_FILE: POTENTIAL_GDP_URL,
+    PRODUCTIVITY_FILE: PRODUCTIVITY_URL,
 }
 
 # Give up if the server sends nothing for this long, so a stuck connection

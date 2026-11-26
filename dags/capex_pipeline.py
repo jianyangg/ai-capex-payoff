@@ -157,7 +157,10 @@ with DAG(
     q2 = task("q2_event_study", "src.analysis.q2_event_study")
     q2_usage = task("q2_usage", "src.analysis.q2_usage")
     q3 = task("q3_lenders", "src.analysis.q3_lenders")
-    # One task draws every figure, from the result tables the five analysis tasks write.
+    # Reads Step 22's required revenue, Step 24's estimates and the public
+    # FRED series, so it waits for all three. No WRDS data.
+    q1_payoff = task("q1_customer_payoff", "src.analysis.q1_customer_payoff")
+    # One task draws every figure, from the result tables the analysis tasks write.
     charts = task("charts", "src.charts.make_charts")
 
     # --- Order --------------------------------------------------------------
@@ -173,4 +176,5 @@ with DAG(
     panel >> q2
     [panel, stage] >> q2_usage
     lenders >> q3
-    [q1, q1_base, q2, q2_usage, q3] >> charts
+    [q1, q2, public] >> q1_payoff
+    [q1, q1_base, q1_payoff, q2, q2_usage, q3] >> charts

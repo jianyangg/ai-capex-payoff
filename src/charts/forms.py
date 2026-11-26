@@ -280,9 +280,17 @@ def paired_bars(data: pd.DataFrame, *, row: str, measures: Mapping[str, Measure]
 
 
 def range_rows(data: pd.DataFrame, *, row: str, low: str, mid: str, high: str, reference: float,
-               reference_label: str, x_format: NumberToText, x_label: str, title: str, note: str) -> Figure:
-    """One horizontal low-to-high range per row, a dot at the middle value, and one reference line."""
-    fig, ax = plt.subplots(figsize=theme.figure_size(ROWS_BASE_ASPECT + 2 * ROW_ASPECT * len(data)))
+               reference_label: str, x_format: NumberToText, x_label: str, title: str, note: str,
+               second_reference: tuple[float, str] | None = None) -> Figure:
+    """One horizontal low-to-high range per row, a dot at the middle value, and one reference line.
+
+    `second_reference` (a value and its label) adds another line, for a chart
+    that needs both "the normal level" and "the record". Its label sits one
+    line lower, so the two labels cannot run into each other.
+    """
+    # A second reference label needs the height of about half a row more.
+    n_rows = len(data) + (0.5 if second_reference else 0)
+    fig, ax = plt.subplots(figsize=theme.figure_size(ROWS_BASE_ASPECT + 2 * ROW_ASPECT * n_rows))
     positions = range(len(data))
     ax.hlines(positions, data[low], data[high], color=theme.BLUE, linewidth=theme.LINE_WIDTH,
               alpha=3 * theme.BAND_ALPHA, capstyle="round")
@@ -291,9 +299,13 @@ def range_rows(data: pd.DataFrame, *, row: str, low: str, mid: str, high: str, r
         ax.annotate(x_format(value), xy=(value, position), xytext=(0, VALUE_LABEL_GAP + theme.MARKER_SIZE / 2),
                     textcoords="offset points", ha="center", va="bottom", fontsize=theme.SMALL_FONT)
     reference_line(ax, reference, reference_label)
+    if second_reference:
+        second_value, second_label = second_reference
+        reference_line(ax, second_value, "\n" + second_label)
     ax.set_yticks(positions, data[row])
     # Extra room on top: the first row's value label and the reference label both sit there.
-    ax.set_ylim(len(data) - 1 + ROW_PADDING, -2 * ROW_PADDING)
+    # A second reference label takes one more line, so it gets one more row of padding.
+    ax.set_ylim(len(data) - 1 + ROW_PADDING, -(3 if second_reference else 2) * ROW_PADDING)
     ax.xaxis.set_major_formatter(axis_formatter(x_format))
     ax.set_xlabel(x_label)
     horizontal_layout(ax)

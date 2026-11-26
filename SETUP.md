@@ -146,6 +146,7 @@ python -m src.llm.label_units_batch run --source sec
 | `q2_event_study.py` | 24 | Quarter by quarter, how far the AI-exposed firms moved ahead of the least exposed after ChatGPT, with robustness checks | `q2_main.csv`, `q2_robustness.csv`, `q2_event_coefficients.csv` |
 | `q2_usage.py` | 25 | How many firms use AI over time, the gap between talking about AI and using it, and whether users did better than non-users | `q2_usage*.csv`, `q2_adoption.csv`, `q2_hype_gap.csv` |
 | `q3_lenders.py` | 26 | Share price, CDS and bond moves around an announcement of capital spending above the analysts' forecast | `q3_reactions.csv` |
+| `q1_customer_payoff.py` | after 22 and 24 | What the builders' US customers must earn back from AI by 2035: the AI bill, the extra corporate profit growth it needs against every 9-year stretch since 1947, the bill per $100 of sales, and the productivity gain. Public statistics only | `q1_customer_payoff.csv`, `q1_profit_growth_history.csv`, `q1_productivity_history.csv` |
 
 ```bash
 python -m src.analysis.q1_reverse_dcf
@@ -153,6 +154,7 @@ python -m src.analysis.q1_base_rate
 python -m src.analysis.q2_event_study
 python -m src.analysis.q2_usage
 python -m src.analysis.q3_lenders
+python -m src.analysis.q1_customer_payoff
 ```
 
 Every table goes to the run's results folder (`results/trial/` or `results/`). Each script drops any group of fewer than 5 companies before writing, as the WRDS licence asks. On the full data `q2_event_study.py` takes about an hour, almost all of it in the wild cluster bootstrap (9,999 repeats that give honest p-values with only 162 industry groups).
