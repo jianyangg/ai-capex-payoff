@@ -19,8 +19,8 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-26 00:10",
-  "now": "All analysis steps done on the cloud data (Q1, Q2, Q3). Next: charts (Step 28) and the paper draft (due 1 Dec).",
+  "updated": "2026-11-26 00:05",
+  "now": "Spark speed test (Step 21) running on Dataproc, one cluster at a time. Trial results archived in results/trial/.",
   "phases": [
     {
       "id": "setup",
@@ -550,23 +550,29 @@ window.CLOUD_STATUS = {
       "activity": "check",
       "phase": "system",
       "title": "Spark scaling test",
-      "status": "pending",
+      "status": "running",
       "reason": "",
       "depends_on": [
         8
       ],
       "eli5": "The course grades how well the system copes with more work. So we run the highlighter job with 1, 2, 4 and 8 helpers and time each run.",
       "plain": "This step measures how Spark speeds up when it gets more machines. Spark runs on Dataproc clusters (groups of Google Cloud machines) of four sizes, started with the `gcloud` tool.\n\nWhat goes in: the Step 8 job and all the 2024 SEC reports.\n\nWhat comes out: for each of four group sizes, run twice each, the time taken, the amount of data handled per minute, the speed-up compared with one machine, and the cost.\n\nWhy it is needed: the systems section needs a measured answer to how the system scales. The plan expects that 8 machines will be less than 8 times as fast, because reading from storage and starting the machines take the same time however many machines there are. This limit is known as Amdahl's law, and the paper reports it.",
-      "technical": "Chart 7 in Step 28 uses this output. The clusters are Dataproc with `--single-node --master-machine-type=e2-standard-4`, then `--num-workers=2`, `4` and `8`. The elapsed time comes from the Dataproc Jobs page. The output is `results/spark_scaling.csv`, with 8 rows. Every cluster is deleted afterwards.",
+      "technical": "Chart 7 in Step 28 uses this output. The clusters are Dataproc with `--single-node --master-machine-type=e2-highmem-4`, then `--num-workers=2`, `4` and `8`. The elapsed time comes from the Dataproc Jobs page. The output is `results/spark_scaling.csv`, with 8 rows. Every cluster is deleted afterwards.",
       "decisions": [
         {
           "what": "The speed test waits for the executor memory fix of Step 8.",
           "why": "At 8 workers the current settings lose executors to Dataproc's memory guard, and redone work would make the larger cluster sizes look slower than they are.",
           "tradeoff": "The speed test starts later; it needs about 8 cluster runs anyway."
+        },
+        {
+          "what": "The one-machine cluster is an e2-highmem-4 (4 CPUs, 32 GB) instead of the plan's e2-standard-4 (4 CPUs, 16 GB). Decided by Jian Yang on 26 Nov 2026.",
+          "why": "On 26 Nov the first run on an e2-standard-4 failed after 100 seconds. Dataproc's out-of-memory killer stopped the Spark driver (job exit code 247). On one machine the driver, Hadoop's services and four executors of 3,277 MB each (13.1 GB) share 16 GB, whereas on a cluster the driver sits on a separate master machine.",
+          "tradeoff": "The one machine has more memory than the plan said, and costs a few cents more per run. It keeps the same 4 CPUs and the same executor size as the other cluster sizes, so the speed-up still compares the number of CPUs doing the work. The other fix, 3 executors on 16 GB, would leave a CPU idle and make the bigger clusters look faster than they are."
         }
       ],
       "result": "",
-      "finished": ""
+      "finished": "",
+      "doing": "Eight timed runs of the Spark job on the 2024 filings (0.91 GB): one machine, then 2, 4 and 8 workers, twice each, one cluster at a time."
     },
     {
       "n": 22,
@@ -713,6 +719,11 @@ window.CLOUD_STATUS = {
           "why": "The local gcloud login has expired, which `bq` needs; the Python client uses the same Application Default Credentials as the bucket.",
           "tradeoff": "One more package in requirements.txt. Loading is free and the 130 KB sits inside BigQuery's free tier.",
           "open": false
+        },
+        {
+          "what": "The trial's result tables and charts are kept in results/trial/, and each run now writes to its own results folder (results_dir in the config). Decided by Jian Yang on 26 Nov 2026.",
+          "why": "The cloud run had written its tables over the trial's in results/, so the trial numbers survived only in git history. Both runs write files of the same names, so a trial rerun would also have replaced the cloud results.",
+          "tradeoff": "results/ now holds two sets of tables. The BigQuery loader reads only the cloud set and refuses to run with the trial settings."
         }
       ],
       "result": "All 13 public result tables loaded into BigQuery dataset `capex` (us-east1) on 25 Nov with src/charts/load_bigquery.py, which loads only a fixed list of result files and refuses any row under 5 firms. Every chart redrawn from the cloud results on 25 Nov (results/figures/), except the Spark and LLM speed charts, whose tests (Steps 19 and 21) have not run. Two titles were rewritten because the full data changed the trial's finding: the Q2 robustness chart (the main comparison finds no clear effect; a few other exposure measures find small gains) and the AI-users chart (no clear gain for users; heavier users did somewhat better on some measures).",
