@@ -12,7 +12,9 @@ Those files are the public outputs: each number covers at least 5 firms
 and none holds a firm-level WRDS value (the analysis scripts check this
 before writing, and check_group_sizes checks it again here). Nothing from
 data/ or the private bucket is loaded: this script only reads the listed
-files in results/, and an unlisted CSV there stops the run.
+files in results/, and an unlisted CSV there stops the run. Only the cloud
+run's results are public: the script stops if CAPEX_CONFIG names the trial
+config, whose results folder is results/trial/.
 
 How: the Python client (google-cloud-bigquery), not the `bq` command-line
 tool. The client signs in with Application Default Credentials, the same
@@ -33,9 +35,9 @@ from pathlib import Path
 import pandas as pd
 from google.cloud import bigquery
 
-from src.common.config import PROJECT_ROOT
+from src.common.config import CLOUD_CONFIG_PATH, CONFIG_ENV_VAR, Config, load_config
+from src.common.paths import results_path
 
-RESULTS_DIR = PROJECT_ROOT / "results"
 # The only files that may be loaded. A fixed list, not "every CSV in
 # results/", so a firm-level file saved there by mistake can never reach
 # BigQuery: an unlisted CSV stops the run instead. Add a file here only
@@ -64,17 +66,39 @@ def table_name(stem: str) -> str:
     return stem
 
 
-def files_to_load() -> list[Path]:
-    """Return the listed result files; stop if one is missing or an unlisted CSV sits in results/."""
-    on_disk = {path.stem for path in RESULTS_DIR.glob("*.csv")}
+def cloud_results_folder(cfg: Config) -> Path:
+    """Return the results folder of the loaded config; stop unless it is the cloud run's.
+
+    BigQuery is the public demo database, so it may only ever hold the full
+    cloud run's numbers. The trial run covers about 100 firms and writes
+    files of the same names to results/trial/, so loading them would
+    replace every table with trial numbers without any error. The cloud
+    folder is read from config/cloud.yaml itself, not written here a second
+    time, so the two can never drift apart.
+    """
+    folder = results_path(cfg)
+    cloud_folder = results_path(load_config(CLOUD_CONFIG_PATH))
+    if folder != cloud_folder:
+        raise ValueError(f"the loaded config writes results to {folder}, not to the cloud run's {cloud_folder}. "
+                         f"Only cloud results go to BigQuery: rerun with {CONFIG_ENV_VAR}={CLOUD_CONFIG_PATH}; "
+                         "nothing was loaded.")
+    return folder
+
+
+def files_to_load(results: Path) -> list[Path]:
+    """Return the listed result files; stop if one is missing or an unlisted CSV sits in the results folder."""
+    # glob("*.csv") looks at this folder only, never at folders inside it.
+    # That matters because results/ holds the trial's archive in results/trial/
+    # (the same file names): a recursive search would count those too.
+    on_disk = {path.stem for path in results.glob("*.csv")}
     unlisted = on_disk - set(PUBLIC_TABLES)
     if unlisted:
-        raise ValueError(f"results/ holds CSVs not in PUBLIC_TABLES: {sorted(unlisted)}. "
+        raise ValueError(f"{results} holds CSVs not in PUBLIC_TABLES: {sorted(unlisted)}. "
                          "Check they are public aggregates, then add them; nothing was loaded.")
     missing = set(PUBLIC_TABLES) - on_disk
     if missing:
         raise FileNotFoundError(f"missing result files {sorted(missing)}; run the analysis steps first")
-    return [RESULTS_DIR / f"{name}.csv" for name in PUBLIC_TABLES]
+    return [results / f"{name}.csv" for name in PUBLIC_TABLES]
 
 
 def check_group_sizes(path: Path) -> None:
@@ -111,7 +135,7 @@ def main() -> None:
     project = parser.parse_args().project
 
     # Every check runs before anything is sent, so a failed check loads nothing.
-    files = files_to_load()
+    files = files_to_load(cloud_results_folder(load_config()))
     for path in files:
         check_group_sizes(path)
 

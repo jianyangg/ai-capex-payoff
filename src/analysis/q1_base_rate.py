@@ -64,9 +64,9 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from src.analysis.q1_reverse_dcf import AI_FIRST_YEAR, AI_LAST_EXPLICIT_YEAR, RESULTS_DIR, fred_rate_on
+from src.analysis.q1_reverse_dcf import AI_FIRST_YEAR, AI_LAST_EXPLICIT_YEAR, fred_rate_on
 from src.common.config import load_config
-from src.common.paths import data_path, read_parquet
+from src.common.paths import data_path, read_parquet, results_path
 from src.ingest.public_download import BREAKEVEN_FILE, CPI_FILE
 from src.ingest.wrds_pull import SALES_HISTORY_FIRST_YEAR, SALES_HISTORY_LAST_YEAR, pull_path
 from src.llm.build_stage_table import MIN_FIRMS_PER_PUBLIC_CELL
@@ -210,7 +210,10 @@ def main() -> None:
     sales = read_parquet(pull_path(cfg, "sales_history"))
     cpi = pd.read_csv(data_path(cfg, "raw", "public", CPI_FILE), parse_dates=["observation_date"])
     breakeven = pd.read_csv(data_path(cfg, "raw", "public", BREAKEVEN_FILE), parse_dates=["observation_date"])
-    required = pd.read_csv(RESULTS_DIR / "q1_required_path.csv")
+    # The same run's folder that Step 22 wrote to (results_dir in the config),
+    # so a trial run reads the trial's required path, never the cloud's.
+    results = results_path(cfg)
+    required = pd.read_csv(results / "q1_required_path.csv")
     sales = real_sales(sales, cpi)
 
     valuation_day = date.fromisoformat(required["valuation_date"].iloc[0])
@@ -267,9 +270,9 @@ def main() -> None:
 
     table = pd.DataFrame(rows)
     exceed = pd.DataFrame(exceed_rows)
-    table.to_csv(RESULTS_DIR / "q1_base_rate.csv", index=False)
-    exceed.to_csv(RESULTS_DIR / "q1_base_rate_exceedance.csv", index=False)
-    level.to_csv(RESULTS_DIR / "q1_base_rate_level.csv", index=False)
+    table.to_csv(results / "q1_base_rate.csv", index=False)
+    exceed.to_csv(results / "q1_base_rate_exceedance.csv", index=False)
+    level.to_csv(results / "q1_base_rate_level.csv", index=False)
 
     print(table.drop(columns=["size_cutoff_musd"]).round(4).to_string(index=False))
     print("How many comparable firms ever reached each real growth rate over 9 years:")

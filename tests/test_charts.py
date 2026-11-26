@@ -172,16 +172,15 @@ def write_base_rate_results(folder, n_firms_achieving: int) -> None:
         folder / "q1_base_rate_exceedance.csv", index=False)
 
 
-def test_base_rate_title_is_refused_once_a_firm_reaches_the_required_growth(tmp_path, monkeypatch, capsys) -> None:
-    monkeypatch.setattr(make_charts, "RESULTS_DIR", tmp_path)
+def test_base_rate_title_is_refused_once_a_firm_reaches_the_required_growth(tmp_path, capsys) -> None:
     write_base_rate_results(tmp_path, n_firms_achieving=0)
-    drawn = make_charts.chart_base_rate()
+    drawn = make_charts.chart_base_rate(tmp_path)
     assert isinstance(drawn.figure, Figure)
     assert "1 bar(s) left out" in capsys.readouterr().out  # the bar resting on 3 firms is not drawn
 
     write_base_rate_results(tmp_path, n_firms_achieving=7)
     with pytest.raises(FindingChanged):
-        make_charts.chart_base_rate()
+        make_charts.chart_base_rate(tmp_path)
 
 
 def write_event_study_results(folder, p_wild: float) -> None:
@@ -197,32 +196,29 @@ def write_event_study_results(folder, p_wild: float) -> None:
                   "n_firms_high": 30, "n_firms_low": 40}).to_csv(folder / "q2_main.csv", index=False)
 
 
-def test_event_study_chart_reads_the_new_columns_and_guards_its_title(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(make_charts, "RESULTS_DIR", tmp_path)
+def test_event_study_chart_reads_the_new_columns_and_guards_its_title(tmp_path) -> None:
     write_event_study_results(tmp_path, p_wild=0.7)
-    drawn = make_charts.chart_event_study()
+    drawn = make_charts.chart_event_study(tmp_path)
     assert len(drawn.figure.axes) == len(make_charts.OUTCOMES)
 
     write_event_study_results(tmp_path, p_wild=0.01)  # an effect appears: "did not pull ahead" is now wrong
     with pytest.raises(FindingChanged):
-        make_charts.chart_event_study()
+        make_charts.chart_event_study(tmp_path)
 
 
-def test_a_result_table_without_a_needed_column_is_reported_clearly(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(make_charts, "RESULTS_DIR", tmp_path)
+def test_a_result_table_without_a_needed_column_is_reported_clearly(tmp_path) -> None:
     write_event_study_results(tmp_path, p_wild=0.7)
     pd.read_csv(tmp_path / "q2_main.csv").drop(columns="pre_mean_high").to_csv(tmp_path / "q2_main.csv", index=False)
     with pytest.raises(KeyError, match="pre_mean_high"):
-        make_charts.chart_event_study()
+        make_charts.chart_event_study(tmp_path)
 
 
-def test_reactions_chart_draws_from_rows_with_their_own_firm_counts(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(make_charts, "RESULTS_DIR", tmp_path)
+def test_reactions_chart_draws_from_rows_with_their_own_firm_counts(tmp_path) -> None:
     terms = [ALL, LIGHT, HEAVY, DIFFERENCE]
     pd.DataFrame({"reaction": "stock_pct", "variant": "main", "term": terms, "slope": 0.1, "ci_low": -1.0,
                   "ci_high": 1.2, "n_events": [300, 160, 140, 300], "n_firms": [22, 15, 12, 12]}).to_csv(
         tmp_path / "q3_reactions.csv", index=False)
-    drawn = make_charts.chart_reactions()
+    drawn = make_charts.chart_reactions(tmp_path)
     save_figure(drawn.figure, tmp_path, "q3", drawn.counted, MIN_FIRMS)
     assert (tmp_path / "q3.pdf").exists()
 
@@ -244,24 +240,22 @@ def write_usage_results(folder, ci_low: float) -> None:
                   "n_firms_not_using": 30}).to_csv(folder / "q2_usage_association.csv", index=False)
 
 
-def test_usage_effect_chart_draws_and_guards_its_title(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(make_charts, "RESULTS_DIR", tmp_path)
+def test_usage_effect_chart_draws_and_guards_its_title(tmp_path) -> None:
     write_usage_results(tmp_path, ci_low=-0.03)
-    drawn = make_charts.chart_usage_effect()
+    drawn = make_charts.chart_usage_effect(tmp_path)
     assert len(drawn.figure.axes) >= len(make_charts.OUTCOMES)
 
     write_usage_results(tmp_path, ci_low=0.001)  # adopters now clearly ahead: "did no better" is wrong
     with pytest.raises(FindingChanged):
-        make_charts.chart_usage_effect()
+        make_charts.chart_usage_effect(tmp_path)
 
 
-def test_spark_scaling_chart_draws_one_point_per_cluster_size(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(make_charts, "RESULTS_DIR", tmp_path)
+def test_spark_scaling_chart_draws_one_point_per_cluster_size(tmp_path) -> None:
     # Two runs per size, as the speed test writes them. Averages: 1,000, 500 and 250 seconds.
     pd.DataFrame({"workers": [1, 1, 2, 2, 8, 8],
                   "wall_seconds": [900.0, 1100.0, 450.0, 550.0, 240.0, 260.0]}
                  ).to_csv(tmp_path / make_charts.SPARK_SCALING_FILE, index=False)
-    figure = make_charts.chart_spark_scaling().figure
+    figure = make_charts.chart_spark_scaling(tmp_path).figure
     # speedup_chart draws the ideal line first and the measured line second.
     ideal_line, measured_line = figure.axes[0].lines[:2]
     assert list(measured_line.get_xdata()) == [1, 2, 8]

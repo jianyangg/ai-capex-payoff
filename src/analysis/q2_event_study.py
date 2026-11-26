@@ -76,9 +76,8 @@ import pyfixest as pf
 from scipy import stats
 
 from src.analysis.exposure import NAICS4_LENGTH
-from src.analysis.q1_reverse_dcf import RESULTS_DIR
 from src.common.config import load_config
-from src.common.paths import data_path, read_parquet
+from src.common.paths import data_path, read_parquet, results_path
 from src.ingest.wrds_pull import pull_path
 from src.llm.build_stage_table import MIN_FIRMS_PER_PUBLIC_CELL
 
@@ -581,9 +580,13 @@ def main() -> None:
 
     main_table = pd.DataFrame([vars(s) for s in main_rows])
     robustness_table = pd.DataFrame([vars(s) for s in robustness])
-    main_table.to_csv(RESULTS_DIR / "q2_main.csv", index=False)
-    robustness_table.to_csv(RESULTS_DIR / "q2_robustness.csv", index=False)
-    pd.concat(coefficient_tables).to_csv(RESULTS_DIR / "q2_event_coefficients.csv", index=False)
+    # The results folder comes from the config, so the trial run writes to
+    # results/trial/ and can never overwrite the cloud run's results/.
+    results = results_path(cfg)
+    results.mkdir(parents=True, exist_ok=True)
+    main_table.to_csv(results / "q2_main.csv", index=False)
+    robustness_table.to_csv(results / "q2_robustness.csv", index=False)
+    pd.concat(coefficient_tables).to_csv(results / "q2_event_coefficients.csv", index=False)
 
     columns = ["outcome", "variant", "effect", "se", "p_cluster", "p_wild", "mde", "pre_slope",
                "p_pre_slope_wild", "pre_slope_recent", "p_pre_slope_recent_wild", "n_firms_high", "n_firms_low",

@@ -28,6 +28,7 @@ WRDS_USER_ENV_VAR = "WRDS_USER"
 # config.py sits at <repo>/src/common/config.py, so the repo is two folders up.
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config" / "trial.yaml"
+CLOUD_CONFIG_PATH = PROJECT_ROOT / "config" / "cloud.yaml"
 PGPASS_PATH = Path.home() / ".pgpass"
 
 
@@ -179,6 +180,10 @@ class WrdsConfig:
 @dataclass(frozen=True)
 class Config:
     data_root: str
+    # Folder of the public result tables and figures, relative to the repo's
+    # root: "results/trial" for the trial run and "results" for the cloud run.
+    # Scripts read it through results_path() in src/common/paths.py.
+    results_dir: str
     sample: SampleConfig
     big_tech_tickers: tuple[str, ...]
     spark: SparkConfig
@@ -201,6 +206,7 @@ def load_config(path: Path | None = None) -> Config:
     # makes the dataclass constructor raise, which is the validation we want.
     return Config(
         data_root=raw.pop("data_root"),
+        results_dir=raw.pop("results_dir"),
         sample=SampleConfig(**raw.pop("sample")),
         # A tuple, not a list, so the frozen Config cannot be changed in place.
         big_tech_tickers=tuple(raw.pop("big_tech_tickers")),

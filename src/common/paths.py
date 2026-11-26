@@ -14,7 +14,7 @@ from typing import IO
 import fsspec
 import pandas as pd
 
-from src.common.config import Config
+from src.common.config import PROJECT_ROOT, Config
 
 
 def data_path(cfg: Config, *parts: str) -> str:
@@ -24,6 +24,18 @@ def data_path(cfg: Config, *parts: str) -> str:
     always use "/" whatever the operating system.
     """
     return "/".join([cfg.data_root.rstrip("/"), *parts])
+
+
+def results_path(cfg: Config, *parts: str) -> Path:
+    """Build a path under the run's public results folder, e.g. results_path(cfg, "q2_main.csv").
+
+    The folder comes from the config (results_dir), not from a constant,
+    because the trial run and the cloud run write files of the same names:
+    the trial's go to results/trial/ and the cloud's to results/, so
+    rerunning one never overwrites the other. Unlike data_root this is
+    always a folder inside the repo, never a bucket, so a Path is returned.
+    """
+    return PROJECT_ROOT.joinpath(cfg.results_dir, *parts)
 
 
 def open_file(path: str, mode: str = "rb") -> IO:

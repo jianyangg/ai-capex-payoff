@@ -27,13 +27,16 @@ below does four things, in this order:
     sys_spark_scaling  Spark speedup by workers        (cloud run only)
     sys_llm_runs       labelling speed and cost        (cloud run only)
 
-Figures go to results/figures/<name>.png and .pdf.
+Figures go to the figures/ folder inside the run's results folder (results_dir
+in the config): results/trial/figures/ for the trial run and results/figures/
+for the cloud run, each as <name>.png and .pdf.
 """
 
 import argparse
 import statistics
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -41,7 +44,7 @@ from matplotlib.figure import Figure
 from scipy import stats
 
 from src.analysis.q1_reverse_dcf import (
-    AI_FIRST_YEAR, AI_LAST_EXPLICIT_YEAR, AI_MARGINS, DISCOUNT_RATES, HIGH, LOW, RESULTS_DIR,
+    AI_FIRST_YEAR, AI_LAST_EXPLICIT_YEAR, AI_MARGINS, DISCOUNT_RATES, HIGH, LOW,
 )
 from src.analysis.q2_event_study import (
     EVENT_FISCAL_YEAR, EVENT_QUARTER, FIRM_COUNT_COLUMNS, OUTCOMES, POWER,
@@ -53,9 +56,11 @@ from src.charts import forms, theme
 from src.charts.helpers import (
     format_millions_usd, format_share, require_finding, round_log_ticks, save_figure,
 )
+from src.common.config import load_config
+from src.common.paths import results_path
 from src.llm.build_stage_table import MIN_FIRMS_PER_PUBLIC_CELL, USING
 
-FIGURES_DIR = RESULTS_DIR / "figures"
+FIGURES_FOLDER = "figures"  # inside the run's results folder
 
 # ---- Q1
 MAIN_GROUP = "big5"
@@ -147,12 +152,18 @@ class Drawn:
     counted: Sequence[tuple[pd.DataFrame, Sequence[str]]]
 
 
-def read_result(file_name: str, columns: Sequence[str], **read_options) -> pd.DataFrame:
-    """Read results/<file_name>, stopping with a clear message if a needed column is not there."""
-    table = pd.read_csv(RESULTS_DIR / file_name, **read_options)
+def read_result(results: Path, file_name: str, columns: Sequence[str], **read_options) -> pd.DataFrame:
+    """Read <results>/<file_name>, stopping with a clear message if a needed column is not there.
+
+    `results` is the run's results folder (results_path(cfg)): results/trial
+    for the trial run and results for the cloud run. Every chart function
+    takes it as an argument, so a chart is always drawn from the same run's
+    tables that main() saves its figure next to.
+    """
+    table = pd.read_csv(results / file_name, **read_options)
     missing = [column for column in columns if column not in table.columns]
     if missing:
-        raise KeyError(f"results/{file_name} has no column {missing}: rerun the analysis script that writes it")
+        raise KeyError(f"{results / file_name} has no column {missing}: rerun the analysis script that writes it")
     return table
 
 
@@ -178,11 +189,11 @@ def is_middle_case(table: pd.DataFrame) -> pd.Series:
 # ============================================================ Q1
 
 
-def chart_required_path() -> Drawn:
+def chart_required_path(results: Path) -> Drawn:
     """Chart A: the AI revenue path today's prices require, from a low and a high starting point."""
     years = list(range(AI_FIRST_YEAR, AI_LAST_EXPLICIT_YEAR + 1))
     year_columns = [f"required_{year}" for year in years]
-    table = read_result("q1_required_path.csv", ["group", "anchor", "anchor_musd", *year_columns])
+    table = read_result(results, "q1_required_path.csv", ["group", "anchor", "anchor_musd", *year_columns])
     table = table[table["group"] == MAIN_GROUP]
 
     # One row per starting point and year: the middle case, and the lowest
@@ -224,13 +235,13 @@ def chart_required_path() -> Drawn:
     return Drawn(figure, counted=[])  # public market values and company reports only: no firm counts
 
 
-def chart_base_rate() -> Drawn:
+def chart_base_rate(results: Path) -> Drawn:
     """Chart B: how many comparable firms ever sustained each growth rate, against the rate required."""
-    required = read_result("q1_base_rate.csv", ["group", "anchor", "required_growth_real", "size_cutoff_musd",
+    required = read_result(results, "q1_base_rate.csv", ["group", "anchor", "required_growth_real", "size_cutoff_musd",
                                                "n_firms", "n_firms_achieving", "firm_share_upper_95"])
-    ladder = read_result("q1_base_rate_exceedance.csv",
+    ladder = read_result(results, "q1_base_rate_exceedance.csv",
                          ["size_cutoff_musd", "real_growth_at_least", "n_firms_reaching", "n_firms"])
-    anchors = read_result("q1_required_path.csv", ["group", "anchor", "anchor_musd"])
+    anchors = read_result(results, "q1_required_path.csv", ["group", "anchor", "anchor_musd"])
     required = required[required["group"] == MAIN_GROUP]
     anchor_musd = anchors[anchors["group"] == MAIN_GROUP].groupby("anchor")["anchor_musd"].first()
 
@@ -282,9 +293,9 @@ def chart_base_rate() -> Drawn:
     return Drawn(figure, counted=[(bars, ["n_firms"]), (required, ["n_firms"])])
 
 
-def chart_level_check() -> Drawn:
+def chart_level_check(results: Path) -> Drawn:
     """Chart C: the required 2035 AI revenue against the most any five firms ever sold in a year."""
-    level = read_result("q1_base_rate_level.csv", ["group", "anchor", "min", "median", "max",
+    level = read_result(results, "q1_base_rate_level.csv", ["group", "anchor", "min", "median", "max",
                                                    "largest_five_firm_sales_musd", "largest_five_firm_year"])
     record, record_year = level["largest_five_firm_sales_musd"].iloc[0], int(level["largest_five_firm_year"].iloc[0])
     require_finding(((level["min"] < record) & (record < level["max"])).all(),
@@ -331,18 +342,18 @@ OUTCOME_TEXT = {
 }
 
 
-def main_results() -> pd.DataFrame:
+def main_results(results: Path) -> pd.DataFrame:
     """Step 24's one-number summary per outcome, indexed by outcome."""
-    main = read_result("q2_main.csv", ["outcome", "variant", "effect", "se", "p_wild", "mde", "p_pre_slope_wild",
+    main = read_result(results, "q2_main.csv", ["outcome", "variant", "effect", "se", "p_wild", "mde", "p_pre_slope_wild",
                                       "p_pre_slope_recent_wild", "n_clusters", "pre_mean_high", *FIRM_COUNT_COLUMNS])
     return main[main["variant"] == MAIN_VARIANT].set_index("outcome")
 
 
-def chart_event_study() -> Drawn:
+def chart_event_study(results: Path) -> Drawn:
     """Chart D: high-AI minus low-AI firms, period by period around ChatGPT, for each outcome."""
-    coefficients = read_result("q2_event_coefficients.csv", ["k", "beta", "ci_low", "ci_high", "outcome",
+    coefficients = read_result(results, "q2_event_coefficients.csv", ["k", "beta", "ci_low", "ci_high", "outcome",
                                                             *FIRM_COUNT_COLUMNS])
-    main = main_results()
+    main = main_results(results)
     require_finding((main["p_wild"] > NOT_SIGNIFICANT_ABOVE).all(),
                     f"no outcome's after-ChatGPT effect has a bootstrap p-value below {NOT_SIGNIFICANT_ABOVE}")
 
@@ -381,10 +392,10 @@ def chart_event_study() -> Drawn:
     return Drawn(figure, counted=[(coefficients, FIRM_COUNT_COLUMNS), (main, FIRM_COUNT_COLUMNS)])
 
 
-def chart_robustness() -> Drawn:
+def chart_robustness(results: Path) -> Drawn:
     """Chart E: the after-ChatGPT effect under the main choice and every alternative."""
     columns = ["outcome", "variant", "effect", "se", "n_clusters", *FIRM_COUNT_COLUMNS]
-    table = pd.concat([read_result("q2_main.csv", columns), read_result("q2_robustness.csv", columns)])
+    table = pd.concat([read_result(results, "q2_main.csv", columns), read_result(results, "q2_robustness.csv", columns)])
     unnamed = set(table["variant"]) - set(VARIANT_LABELS)
     if unnamed:
         raise KeyError(f"no plain-words label for robustness variant(s) {sorted(unnamed)}: add them to VARIANT_LABELS")
@@ -443,10 +454,10 @@ def with_quarters(table: pd.DataFrame) -> pd.DataFrame:
     return table.assign(quarter=pd.PeriodIndex(table["quarter"], freq="Q"))
 
 
-def chart_adoption() -> Drawn:
+def chart_adoption(results: Path) -> Drawn:
     """Chart F: the share of firms at the `using` stage, by exposure group."""
     using = f"share_{USING}"
-    adoption = with_quarters(read_result("q2_adoption.csv", ["group", "quarter", using, "n_firms"]))
+    adoption = with_quarters(read_result(results, "q2_adoption.csv", ["group", "quarter", using, "n_firms"]))
     average = trailing_average(adoption, "group", [using]).dropna(subset=[using])
     before = average[average["quarter"] == EVENT_QUARTER].set_index("group")[using]
     latest = average[average["quarter"] == average["quarter"].max()].set_index("group")[using]
@@ -471,10 +482,10 @@ def chart_adoption() -> Drawn:
     return Drawn(figure, counted=[(adoption, ["n_firms"])])
 
 
-def chart_talk_vs_use() -> Drawn:
+def chart_talk_vs_use(results: Path) -> Drawn:
     """Chart G: per sector, firms that mention AI at all against firms that use it."""
     shares = ["share_talks_or_above", "share_using"]
-    gap = with_quarters(read_result("q2_hype_gap.csv", ["sector", "quarter", "n_firms", *shares],
+    gap = with_quarters(read_result(results, "q2_hype_gap.csv", ["sector", "quarter", "n_firms", *shares],
                                     dtype={"sector": str}))
     largest = gap.groupby("sector")["n_firms"].max()
     small_sectors = largest[largest < MIN_FIRMS_PER_SECTOR_PANEL].index
@@ -507,9 +518,9 @@ def chart_talk_vs_use() -> Drawn:
     return Drawn(figure, counted=[(gap, ["n_firms"])])
 
 
-def chart_usage_effect() -> Drawn:
+def chart_usage_effect(results: Path) -> Drawn:
     """Chart G2: firms that use AI against firms that do not, per outcome and adopter definition."""
-    table = read_result("q2_usage_association.csv", ["outcome", "variant", "b", "ci_low", "ci_high",
+    table = read_result(results, "q2_usage_association.csv", ["outcome", "variant", "b", "ci_low", "ci_high",
                                                      "n_firms_using", "n_firms_not_using"])
     unnamed = set(table["variant"]) - set(ADOPTION_LABELS)
     if unnamed:
@@ -545,9 +556,9 @@ def chart_usage_effect() -> Drawn:
 # ============================================================ Q3
 
 
-def chart_reactions() -> Drawn:
+def chart_reactions(results: Path) -> Drawn:
     """Chart H: how share prices, CDS spreads and bond prices move with surprise capex."""
-    slopes = read_result("q3_reactions.csv", ["reaction", "variant", "term", "slope", "ci_low", "ci_high",
+    slopes = read_result(results, "q3_reactions.csv", ["reaction", "variant", "term", "slope", "ci_low", "ci_high",
                                               "n_events", "n_firms"])
     main = slopes[(slopes["variant"] == MAIN_VARIANT) & slopes["reaction"].isin(REACTION_LABELS)]
     main = main.assign(**{column: main[column] * SURPRISE_STEP for column in ["slope", "ci_low", "ci_high"]},
@@ -583,9 +594,9 @@ def chart_reactions() -> Drawn:
 # ============================================================ systems
 
 
-def chart_spark_scaling() -> Drawn:
+def chart_spark_scaling(results: Path) -> Drawn:
     """Chart I(a): Spark run time with more workers, against the ideal."""
-    every_run = read_result(SPARK_SCALING_FILE, ["workers", "wall_seconds"])
+    every_run = read_result(results, SPARK_SCALING_FILE, ["workers", "wall_seconds"])
     # The speed test runs each cluster size twice (src/analysis/spark_scaling.py),
     # so the file has two rows per number of workers. The chart draws one point
     # per size, the average of its runs; drawn row by row, the line would jump
@@ -606,9 +617,9 @@ def chart_spark_scaling() -> Drawn:
     return Drawn(figure, counted=[])  # run times, no firm data
 
 
-def chart_llm_runs() -> Drawn:
+def chart_llm_runs(results: Path) -> Drawn:
     """Chart I(b): labelling speed and cost of each model setup, side by side."""
-    runs = read_result(LLM_RUNS_FILE, ["config", "docs_per_hour", "usd_per_1000_docs"])
+    runs = read_result(results, LLM_RUNS_FILE, ["config", "docs_per_hour", "usd_per_1000_docs"])
     fastest = runs.loc[runs["docs_per_hour"].idxmax()]
     cheapest = runs.loc[runs["usd_per_1000_docs"].idxmin()]
     figure = forms.paired_bars(
@@ -630,7 +641,7 @@ class Chart:
     """One figure: its file name, the function that draws it, and (for cloud-only charts) the file it waits for."""
 
     name: str
-    draw: Callable[[], Drawn]
+    draw: Callable[[Path], Drawn]  # given the run's results folder
     waits_for: str | None = None
 
 
@@ -649,10 +660,10 @@ CHARTS = [
 ]
 
 
-def remove_stale_figures() -> None:
-    """Delete PNG and PDF files in the figures folder that no current chart writes."""
+def remove_stale_figures(figures: Path) -> None:
+    """Delete PNG and PDF files in the run's figures folder that no current chart writes."""
     current = {chart.name for chart in CHARTS}
-    for path in sorted(FIGURES_DIR.glob("*")):
+    for path in sorted(figures.glob("*")):
         if path.suffix in {".png", ".pdf"} and path.stem not in current:
             path.unlink()
             print(f"Removed {path.name}: no chart of that name any more")
@@ -666,18 +677,24 @@ def main() -> None:
     if unknown:
         parser.error(f"no chart called {sorted(unknown)}; choose from {[chart.name for chart in CHARTS]}")
 
+    # The tables are read from, and the figures saved under, the results
+    # folder of the run CAPEX_CONFIG names, so trial figures are drawn from
+    # trial tables and never replace the cloud run's figures.
+    results = results_path(load_config())
+    figures = results / FIGURES_FOLDER
+
     theme.apply_theme()
     for chart in CHARTS:
         if names and chart.name not in names:
             continue
-        if chart.waits_for and not (RESULTS_DIR / chart.waits_for).exists():
-            print(f"Skipped {chart.name}: results/{chart.waits_for} is written by the cloud run only")
+        if chart.waits_for and not (results / chart.waits_for).exists():
+            print(f"Skipped {chart.name}: {results / chart.waits_for} is written by the cloud run only")
             continue
-        drawn = chart.draw()
-        png, _ = save_figure(drawn.figure, FIGURES_DIR, chart.name, drawn.counted, MIN_FIRMS_PER_PUBLIC_CELL)
+        drawn = chart.draw(results)
+        png, _ = save_figure(drawn.figure, figures, chart.name, drawn.counted, MIN_FIRMS_PER_PUBLIC_CELL)
         print(f"Wrote {png} and .pdf")
     if not names:
-        remove_stale_figures()
+        remove_stale_figures(figures)
 
 
 if __name__ == "__main__":

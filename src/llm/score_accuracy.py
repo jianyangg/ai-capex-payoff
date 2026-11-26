@@ -49,7 +49,7 @@ from pathlib import Path
 import pandas as pd
 
 from src.common.config import PROJECT_ROOT, Config, load_config
-from src.common.paths import data_path, read_csv, read_parquet
+from src.common.paths import data_path, read_csv, read_parquet, results_path
 from src.llm.build_units import SOURCE_SEC
 from src.llm.collect_labels import check_answers, read_answers
 from src.llm.draw_test_set import (
@@ -68,7 +68,7 @@ from src.llm.labels import STAGES
 PASS_MIN_KAPPA = 0.7
 PASS_RULE = f"LLM kappa >= {PASS_MIN_KAPPA} and LLM kappa > keyword baseline kappa"
 
-OUTPUT_PATH = PROJECT_ROOT / "results" / "llm_accuracy.json"
+OUTPUT_FILE = "llm_accuracy.json"
 # The plan's record of the SEC test set. SEC filing text is public.
 SEC_TEST_TABLE_PATH = PROJECT_ROOT / "labeling" / f"{BLIND_SETS[SOURCE_SEC].name}.csv"
 
@@ -327,8 +327,12 @@ def main() -> None:
             sheets = read_test_sheets(cfg, source)
             sec_test_table(sheets, answers, llm_labels, baseline_labels).to_csv(SEC_TEST_TABLE_PATH, index=False)
 
-    OUTPUT_PATH.write_text(json.dumps(results, indent=JSON_INDENT) + "\n")
-    print(f"Wrote {OUTPUT_PATH}")
+    # The results folder comes from the config, so the trial run writes to
+    # results/trial/ and can never overwrite the cloud run's results/.
+    output = results_path(cfg, OUTPUT_FILE)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(results, indent=JSON_INDENT) + "\n")
+    print(f"Wrote {output}")
     for source in sources:
         r = results[source]
         print(

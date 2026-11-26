@@ -37,7 +37,7 @@ It prints counts and shares only, never a firm.
 import pandas as pd
 
 from src.common.config import PROJECT_ROOT, load_config
-from src.common.paths import data_path, read_parquet, write_parquet
+from src.common.paths import data_path, read_parquet, results_path, write_parquet
 from src.llm.build_units import FIRM_QUARTER, SOURCE_CALL, SOURCE_SEC
 from src.llm.label_units import labels_folder, read_labels
 from src.llm.labels import STAGES
@@ -55,7 +55,7 @@ MIN_FIRMS_PER_PUBLIC_CELL = 5
 # The 2-digit NAICS sector is the first two digits of the 4-digit industry code.
 SECTOR_DIGITS = 2
 
-PUBLIC_TABLE_PATH = PROJECT_ROOT / "results" / "stage_by_industry_quarter.csv"
+PUBLIC_TABLE_FILE = "stage_by_industry_quarter.csv"
 
 
 def check_labels(units: pd.DataFrame, labels: pd.DataFrame) -> None:
@@ -168,10 +168,13 @@ def main() -> None:
 
     exposure = read_parquet(data_path(cfg, "derived", "exposure.parquet"), columns=["gvkey", "naics4"])
     public = industry_quarter_shares(stages, exposure)
-    PUBLIC_TABLE_PATH.parent.mkdir(exist_ok=True)
-    public.to_csv(PUBLIC_TABLE_PATH, index=False)
+    # The results folder comes from the config, so the trial run writes to
+    # results/trial/ and can never overwrite the cloud run's results/.
+    public_table = results_path(cfg, PUBLIC_TABLE_FILE)
+    public_table.parent.mkdir(parents=True, exist_ok=True)
+    public.to_csv(public_table, index=False)
 
-    print(f"Wrote {output} and {PUBLIC_TABLE_PATH.relative_to(PROJECT_ROOT)}")
+    print(f"Wrote {output} and {public_table.relative_to(PROJECT_ROOT)}")
     print_checks(stages)
 
 

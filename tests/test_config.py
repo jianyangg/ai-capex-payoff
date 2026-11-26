@@ -14,7 +14,7 @@ from src.common.config import (
     load_config,
     wrds_username,
 )
-from src.common.paths import data_path, list_files, read_parquet, write_parquet
+from src.common.paths import data_path, list_files, read_parquet, results_path, write_parquet
 
 CONFIG_DIR = PROJECT_ROOT / "config"
 CONFIG_FILES = [CONFIG_DIR / "trial.yaml", CONFIG_DIR / "cloud.yaml"]
@@ -53,6 +53,26 @@ def test_trial_draws_a_sample_and_cloud_covers_every_firm() -> None:
     # Both runs must pick study firms on the same day, or the two would disagree
     # about which firms exist.
     assert trial.sample.market_cap_date == cloud.sample.market_cap_date == "2022-12-30"
+
+
+def test_trial_and_cloud_write_results_to_different_folders() -> None:
+    trial, cloud = (load_config(path) for path in CONFIG_FILES)
+    # Both runs write files of the same names (q2_main.csv and so on). With
+    # one shared folder, rerunning the trial would overwrite the cloud results.
+    assert results_path(trial) == PROJECT_ROOT / "results" / "trial"
+    # The paper, the BigQuery loader and the dashboard read the final numbers here.
+    assert results_path(cloud) == PROJECT_ROOT / "results"
+    assert results_path(trial, "q2_main.csv") != results_path(cloud, "q2_main.csv")
+
+
+def test_a_config_without_a_results_folder_is_rejected(tmp_path: Path) -> None:
+    # No default: a run must never guess "results" and overwrite the cloud run's files.
+    raw = yaml.safe_load(CONFIG_FILES[0].read_text())
+    del raw["results_dir"]
+    bad_file = tmp_path / "bad.yaml"
+    bad_file.write_text(yaml.safe_dump(raw))
+    with pytest.raises(KeyError, match="results_dir"):
+        load_config(bad_file)
 
 
 def test_trial_sets_up_local_spark_and_cloud_leaves_it_to_the_cluster() -> None:

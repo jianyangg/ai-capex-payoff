@@ -5,6 +5,13 @@
 # Every input and output file lives under this folder or bucket.
 data_root: data/trial
 
+# Where the public result tables and figures are written, relative to the
+# repo's root. The two runs write files of the same names (q2_main.csv and so
+# on), so each run has a folder of its own: a trial rerun can then never
+# overwrite the cloud results. The cloud run keeps results/ itself because the
+# paper, the BigQuery loader and the dashboard read the final numbers there.
+results_dir: results/trial
+
 sample:
   n_random_firms: 100               # comparison firms drawn at random
   random_seed: 6893                 # fixed so the draw is the same on every run

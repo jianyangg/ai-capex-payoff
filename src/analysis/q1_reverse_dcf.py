@@ -64,7 +64,7 @@ import pandas as pd
 from scipy.optimize import brentq
 
 from src.common.config import PROJECT_ROOT, load_config
-from src.common.paths import data_path, read_parquet
+from src.common.paths import data_path, read_parquet, results_path
 from src.ingest.wrds_pull import pull_path
 
 # ------------------------------------------------------------------ the groups
@@ -120,7 +120,6 @@ AI_MARGINS = [0.15, 0.25, 0.35]
 GROWTH_SEARCH_RANGE = (-0.5, 2.0)
 
 AI_REVENUE_PATH = PROJECT_ROOT / "data_public" / "ai_revenue_reported.csv"
-RESULTS_DIR = PROJECT_ROOT / "results"
 
 
 # ============================================================ the pure maths
@@ -395,11 +394,14 @@ def main() -> None:
             + ", ".join(f"{anchor} {amount / 1e3:,.0f}bn" for anchor, amount in anchors.items())
         )
 
-    RESULTS_DIR.mkdir(exist_ok=True)
+    # The results folder comes from the config, so the trial run writes to
+    # results/trial/ and can never overwrite the cloud run's results/.
+    results = results_path(cfg)
+    results.mkdir(parents=True, exist_ok=True)
     # The valuation date travels with the results, so Step 23 can look up
     # expected inflation on the same day.
     table = pd.concat(paths, ignore_index=True).assign(valuation_date=today)
-    table.to_csv(RESULTS_DIR / "q1_required_path.csv", index=False)
+    table.to_csv(results / "q1_required_path.csv", index=False)
     print(f"Share prices on {BASE_DATE} and {today}; 10-year yield {yield_base:.2%} on "
           f"{base_yield_day} and {yield_today:.2%} on {today_yield_day}")
     shown = table.assign(

@@ -58,12 +58,11 @@ import pandas as pd
 import pyfixest as pf
 from scipy import stats
 
-from src.analysis.q1_reverse_dcf import RESULTS_DIR
 from src.analysis.q2_event_study import (
     EVENT_QUARTER, HIGH, LAST_QUARTER, LOW, MARGIN_BOUNDS, OUTCOMES, SIGNIFICANCE, wild_p,
 )
 from src.common.config import load_config
-from src.common.paths import data_path, read_parquet
+from src.common.paths import data_path, read_parquet, results_path
 from src.llm.build_stage_table import MIN_FIRMS_PER_PUBLIC_CELL, SECTOR_DIGITS, STAGE_RANK, USING
 from src.llm.labels import STAGES
 
@@ -213,10 +212,14 @@ def main() -> None:
     means = means_by_group(firms)
     linked = associations(firms)
 
-    means.to_csv(RESULTS_DIR / "q2_usage.csv", index=False)
-    linked.to_csv(RESULTS_DIR / "q2_usage_association.csv", index=False)
-    curve.to_csv(RESULTS_DIR / "q2_adoption.csv", index=False)
-    gap.to_csv(RESULTS_DIR / "q2_hype_gap.csv", index=False)
+    # The results folder comes from the config, so the trial run writes to
+    # results/trial/ and can never overwrite the cloud run's results/.
+    results = results_path(cfg)
+    results.mkdir(parents=True, exist_ok=True)
+    means.to_csv(results / "q2_usage.csv", index=False)
+    linked.to_csv(results / "q2_usage_association.csv", index=False)
+    curve.to_csv(results / "q2_adoption.csv", index=False)
+    gap.to_csv(results / "q2_hype_gap.csv", index=False)
 
     year = curve["quarter"].dt.year
     print("Share at `using`, average over the year's quarters:")

@@ -67,9 +67,8 @@ import yaml
 from google.auth.transport.requests import AuthorizedSession
 from tqdm import tqdm
 
-from src.analysis.q1_reverse_dcf import RESULTS_DIR
 from src.common.config import Config, load_config
-from src.common.paths import data_path, open_file
+from src.common.paths import data_path, open_file, results_path
 from src.ingest.sec_download import ANY, shard_path
 
 # ------------------------------------------------------------------ run records
@@ -656,13 +655,16 @@ def main() -> None:
     prices = fetch_prices(sku_searches(region, disk_type))
     table = scaling_table(runs, n_input_bytes, {price.item: price for price in prices})
 
-    RESULTS_DIR.mkdir(exist_ok=True)
-    table.to_csv(RESULTS_DIR / RESULT_FILE, index=False)
+    # The results folder comes from the config, so the trial run writes to
+    # results/trial/ and can never overwrite the cloud run's results/.
+    results = results_path(cfg)
+    results.mkdir(parents=True, exist_ok=True)
+    table.to_csv(results / RESULT_FILE, index=False)
     fetched_on = datetime.now(UTC).date().isoformat()
     pd.DataFrame([vars(price) for price in prices]).assign(fetched_on=fetched_on).to_csv(
-        RESULTS_DIR / PRICES_FILE, index=False)
+        results / PRICES_FILE, index=False)
 
-    print(f"{len(table)} runs written to results/{RESULT_FILE}; prices of {fetched_on} in results/{PRICES_FILE}")
+    print(f"{len(table)} runs written to {results / RESULT_FILE}; prices of {fetched_on} in {results / PRICES_FILE}")
     print(table.drop(columns="cluster").round(3).to_string(index=False))
 
 

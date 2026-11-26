@@ -57,11 +57,10 @@ import pandas as pd
 import pyfixest as pf
 from scipy import stats
 
-from src.analysis.q1_reverse_dcf import RESULTS_DIR
 from src.analysis.q2_event_study import BOOTSTRAP_REPS, BOOTSTRAP_SEED
 from src.common.config import load_config
 from src.ingest.wrds_pull import pull_path
-from src.common.paths import read_parquet
+from src.common.paths import read_parquet, results_path
 from src.llm.build_stage_table import MIN_FIRMS_PER_PUBLIC_CELL
 
 BASIS_POINTS = 10_000  # CDS spreads are stored as decimals: 0.005 = 50 bp
@@ -333,7 +332,11 @@ def main() -> None:
         slopes += regress(data, reaction, "surprise rank (0 to 1)", "surprise_rank")
     slopes += regress(data, "cds_log", "log CDS change")
     table = pd.DataFrame([vars(s) for s in slopes])
-    table.to_csv(RESULTS_DIR / "q3_reactions.csv", index=False)
+    # The results folder comes from the config, so the trial run writes to
+    # results/trial/ and can never overwrite the cloud run's results/.
+    results = results_path(cfg)
+    results.mkdir(parents=True, exist_ok=True)
+    table.to_csv(results / "q3_reactions.csv", index=False)
     print(f"Events: {len(raw_events):,} pulled, {len(events):,} kept from {events['gvkey'].nunique()} firms; "
           f"with a reaction: stock {reactions['stock_pct'].notna().sum()}, CDS {reactions['cds_bp'].notna().sum()}, "
           f"bond {reactions['bond_pct'].notna().sum()}")
