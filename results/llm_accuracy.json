@@ -1,0 +1,91 @@
+{
+  "pass_rule": "LLM kappa >= 0.7 and LLM kappa > keyword baseline kappa",
+  "stages": [
+    "none",
+    "talks",
+    "testing",
+    "using"
+  ],
+  "sec": {
+    "n_units": 250,
+    "n_labelled_by_two_people": 0,
+    "n_labels_per_labeller": {
+      "fable": 250
+    },
+    "llm_vs_human": {
+      "n_units": 250,
+      "accuracy": 0.812,
+      "kappa": 0.6053073563990594,
+      "confusion_human_rows": {
+        "none": {
+          "none": 8,
+          "talks": 0,
+          "testing": 0,
+          "using": 0,
+          "error": 0
+        },
+        "talks": {
+          "none": 17,
+          "talks": 152,
+          "testing": 0,
+          "using": 5,
+          "error": 0
+        },
+        "testing": {
+          "none": 0,
+          "talks": 1,
+          "testing": 0,
+          "using": 1,
+          "error": 0
+        },
+        "using": {
+          "none": 8,
+          "talks": 15,
+          "testing": 0,
+          "using": 43,
+          "error": 0
+        }
+      }
+    },
+    "baseline_vs_human": {
+      "n_units": 250,
+      "accuracy": 0.584,
+      "kappa": 0.07631092795225247,
+      "confusion_human_rows": {
+        "none": {
+          "none": 0,
+          "talks": 6,
+          "testing": 2,
+          "using": 0,
+          "error": 0
+        },
+        "talks": {
+          "none": 0,
+          "talks": 138,
+          "testing": 24,
+          "using": 12,
+          "error": 0
+        },
+        "testing": {
+          "none": 0,
+          "talks": 1,
+          "testing": 0,
+          "using": 1,
+          "error": 0
+        },
+        "using": {
+          "none": 0,
+          "talks": 44,
+          "testing": 14,
+          "using": 8,
+          "error": 0
+        }
+      }
+    },
+    "human_vs_human": null,
+    "passes": false,
+    "answers_files": [
+      "labeling/test_250_answers_fable.csv"
+    ]
+  }
+}

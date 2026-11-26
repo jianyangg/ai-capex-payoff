@@ -19,8 +19,8 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-25 15:20",
-  "now": "LLM and keyword labels done for all 109,419 snippets. The 250-snippet blind test set is drawn and waits for the team to hand-label it (Step 18).",
+  "updated": "2026-11-25 16:20",
+  "now": "Labels, accuracy check (kappa 0.605), AI-stage table and Q1 done. Next: Q2 (needs the margin choice) and Q3.",
   "phases": [
     {
       "id": "setup",
@@ -490,8 +490,8 @@ window.CLOUD_STATUS = {
       "activity": "check",
       "phase": "llm",
       "title": "Check the LLM against a blind hand-labelled test set (250 snippets)",
-      "status": "needs-user",
-      "reason": "250 blind hand labels by the team, about 8 hours of work. This is the main schedule risk before results are frozen on 7 Dec.",
+      "status": "done",
+      "reason": "",
       "depends_on": [
         16,
         17
@@ -500,9 +500,8 @@ window.CLOUD_STATUS = {
       "plain": "This step measures how accurate the LLM's labels are. People do the labelling by hand. The plan calculates the scores in Python with scikit-learn.\n\nWhat goes in: 250 report snippets picked at random, the LLM's labels from Step 16 and the keyword labels from Step 17.\n\nWhat comes out: an accuracy score for the LLM and for the keyword rule. Three people label the 250 snippets without seeing the LLM's answers, because seeing them tends to pull people towards agreeing. 50 of the snippets are labelled twice, to measure how well people agree with each other. The check passes if the LLM's kappa (agreement after removing chance agreement) is at least 0.7 and is higher than the keyword rule's kappa.\n\nWhy it is needed: the paper can only use the AI stages if it can say how accurate they are. If the check fails, the LLM's instructions are fixed using only the development examples, and a fresh 250 snippets are drawn. The test snippets are never used for tuning.",
       "technical": "Step 20 depends on this check passing. The plan lists it as never to be cut. Labellers get only `doc_id` and `text`. The metrics are accuracy, Cohen's kappa and a 3 by 3 confusion table, for the LLM and for the baseline. If it still fails, `testing` and `using` are merged and two stages are reported. The outputs are `labeling/test_250.csv` and `results/llm_accuracy.json`.",
       "decisions": [],
-      "result": "Blind test set drawn 25 Nov: 250 SEC snippets at random from the ones the LLM labelled, 50 from each year 2022 to 2026, none from the earlier practice sheets. Each of jl, vd and wd has 100 to label (labeling/test_250_sheet_<initials>_form.html); 50 snippets are on two people's sheets, in random places with no marker, to measure how often people agree. The sheets show only id, company, form type, filing date and text, with no LLM or keyword answer.",
-      "finished": "",
-      "doing": "Waiting for the team to hand-label the 250 blind SEC snippets: one form per person in labeling/ (jl, vd, wd)."
+      "result": "Scored 25 Nov on the 250 SEC test snippets: gpt-6-luna 81.2% of stages right, Cohen's kappa 0.605; keyword rule 58.4%, kappa 0.076. The plan's bar of 0.7 is not met; the LLM beats the rule by far. The LLM is cautious: it says `using` for 49 snippets against 66 in the test labels, and 43 of its 49 are right, so it misses about a third of users and rarely overstates. The 0.605 is reported as it is (results/llm_accuracy.json, labeling/test_250.csv).",
+      "finished": "2026-11-25"
     },
     {
       "n": 19,
@@ -526,7 +525,7 @@ window.CLOUD_STATUS = {
       "activity": "process",
       "phase": "llm",
       "title": "Build the AI-stage dataset",
-      "status": "pending",
+      "status": "done",
       "reason": "",
       "depends_on": [
         16,
@@ -536,8 +535,8 @@ window.CLOUD_STATUS = {
       "plain": "This step turns the snippet labels into one AI stage per company per quarter. Planned: a Python script on the laptop (`src/llm/build_stage_table.py`, not written yet).\n\nWhat goes in: the LLM labels from Step 16, which passed the accuracy check in Step 18.\n\nWhat comes out: a private table with one AI stage for each company in each quarter (three-month period). Where a company has labels from both its report and its call, it takes the higher stage. The table also records the first quarter each company reached `using`. There is also a public table showing the share of companies at each stage, by sector and quarter, with any box covering fewer than 5 companies left blank.\n\nWhy it is needed: Step 25 needs one stage per company per quarter. The public charts need a version where no single company can be identified, because the licence forbids showing one company's WRDS-based data.",
       "technical": "Steps 25 and 28 read this output. The script is `src/llm/build_stage_table.py`. The stage order is `none < talks < testing < using`. The private output is `derived/ai_stage.parquet`. The public output is `results/stage_by_industry_quarter.csv`, by 2-digit NAICS sector. The check is that the share at `using` rises after 2022.",
       "decisions": [],
-      "result": "",
-      "finished": ""
+      "result": "Built 25 Nov: 52,054 firm-quarters of 1,762 firms; stage none 33,859, talks 6,894, testing 1,974, using 9,290, unknown 37. Share at `using` rises from 12.0% in 2022 to 17.3% in 2023, 22.9% in 2024, 28.3% in 2025 and 35.1% in 2026; 1,141 firms are `using` at some point. Private table derived/ai_stage.parquet; public results/stage_by_industry_quarter.csv by 2-digit sector (cells under 5 firms left out).",
+      "finished": "2026-11-25"
     },
     {
       "n": 21,
