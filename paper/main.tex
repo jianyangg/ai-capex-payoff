@@ -22,7 +22,10 @@
 \usepackage{url}
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows.meta,fit}
-\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}      % lets long links break anywhere, not only at slashes
+\usepackage{hyperref}
+\raggedbottom          % a short column ends short instead of stretching paragraph gaps
+\hypersetup{colorlinks=true, linkcolor=blue!60!black, citecolor=blue!60!black, urlcolor=blue!60!black}
 
 % Figures are copied from ../results/figures/ so the folder also builds on Overleaf.
 % airflow_cloud_run.png is cropped to the Airflow page (browser frame removed).
@@ -196,7 +199,7 @@ The required revenue $R$ for 2035 is somebody's cost, and the customer payoff st
 \begin{equation}
 \text{bill} = R \times u \times b,
 \end{equation}
-where $u$ is the share of the builders' revenue paid by US customers (51\%, 56\%, 61\%). The middle value is the US share of the five firms' total revenue in their 10-K filings, most of it Amazon's retail sales, so using it for AI revenue is an assumption; without Amazon the share is 48\%\todo{check the Microsoft and Meta US revenue figures in data\_public/builders\_us\_revenue\_share.csv against the SEC tables; they were read from PDF copies}. Next, $b$ is the share that businesses must earn back with new value (60\%, 75\%, 90\%, assumed), since consumer subscriptions and advertising money moved from one seller to another need no new value. Each \$1 paid must bring back $m$ dollars of extra cash flow before the bill is paid ($m$ = 1, 1.5, 2, assumed; $m=1$ is break-even). The needed gain over projected 2035 US corporate profits $P_{2035}$ gives the profit lift $L$, and the real profit growth needed a year is
+where $u$ is the share of the builders' revenue paid by US customers (51\%, 56\%, 61\%). The middle value is the US share of the five firms' total revenue in their 10-K filings, most of it Amazon's retail sales, so using it for AI revenue is an assumption; without Amazon the share is 48\%. Next, $b$ is the share that businesses must earn back with new value (60\%, 75\%, 90\%, assumed), since consumer subscriptions and advertising money moved from one seller to another need no new value. Each \$1 paid must bring back $m$ dollars of extra cash flow before the bill is paid ($m$ = 1, 1.5, 2, assumed; $m=1$ is break-even). The needed gain over projected 2035 US corporate profits $P_{2035}$ gives the profit lift $L$, and the real profit growth needed a year is
 \begin{equation}
 1 + g_{\text{need}} = (1 + g_{\text{trend}})\,(1 + L)^{1/9}, \qquad L = \frac{m \cdot \text{bill}}{P_{2035}},
 \end{equation}
@@ -373,7 +376,7 @@ The system turns the raw data into the result tables above and can re-run every 
 \centering
 \footnotesize
 \begin{tikzpicture}[
-  box/.style={draw, rounded corners=2pt, align=center, minimum height=0.8cm, text width=2.3cm, inner sep=2pt},
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=1.0cm, text width=2.6cm, inner sep=2pt},
   src/.style={box, fill=gray!12},
   cloud/.style={box, fill=blue!8},
   gpu/.style={box, fill=orange!12},
@@ -388,10 +391,10 @@ The system turns the raw data into the result tables above and can re-run every 
 \node[src, above=0.3cm of units] (calls) {WRDS call transcripts\\AI search on server};
 % Row 2: company data and the two language models.
 \node[src, below=0.4cm of sec] (pub) {Public statistics\\jobs, profits, ratings};
-\node[box, right=0.45cm of pub] (panel) {Panel and exposure\\(pandas)};
-\node[src, right=0.45cm of panel] (wrds) {WRDS (SQL on server)\\accounts, forecasts, debt};
-\node[gpu, right=0.45cm of wrds] (oai) {\texttt{gpt-6-luna}\\OpenAI API (SEC)};
-\node[gpu, right=0.45cm of oai] (qwen) {Qwen3-8B on vLLM\\Colab L4 (calls)};
+\node[box, below=0.4cm of dl] (panel) {Panel and exposure\\(pandas)};
+\node[src, below=0.4cm of gcs] (wrds) {WRDS (SQL on server)\\accounts, forecasts, debt};
+\node[gpu, below=0.4cm of spark] (oai) {\texttt{gpt-6-luna}\\OpenAI API (SEC)};
+\node[gpu, below=0.4cm of units] (qwen) {Qwen3-8B on vLLM\\Colab L4 (calls)};
 % Row 3: analysis and outputs, right to left.
 \node[box, below=0.4cm of oai] (stage) {AI-stage table\\52,054 firm-quarters};
 \node[box, below=0.4cm of wrds] (an) {Analysis Q1 to Q3\\SciPy, pyfixest};
@@ -416,17 +419,18 @@ The system turns the raw data into the result tables above and can re-run every 
 \label{tab:system}
 \centering
 \footnotesize
-\begin{tabular}{@{}L{1.7cm}L{1.8cm}L{1.6cm}L{2.3cm}@{}}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}L{2.0cm}L{1.8cm}L{1.7cm}L{2.4cm}@{}}
 \toprule
 Part & Tool & Where & Size \\
 \midrule
-Download filings & Python, 8 threads & Laptop to bucket & 51,829 filings (48,754 new in 1.7 h) \\ \addlinespace[3pt]
-AI passages & PySpark & Dataproc, 8 workers & 61,888 passages in 14.7 min \\ \addlinespace[3pt]
+Download filings & Python, 8 threads & Laptop to bucket & 51,829 filings (48,754 new in 1.7~h) \\ \addlinespace[3pt]
+AI passages & PySpark & Dataproc, 8 workers & 61,888 passages in 14.7~min \\ \addlinespace[3pt]
 WRDS pulls & SQL & WRDS server & 1,764 firms \\ \addlinespace[3pt]
 Label SEC text & \texttt{gpt-6-luna} & OpenAI API & 57,407 snippets \\ \addlinespace[3pt]
 Label call text & Qwen3-8B, vLLM & Colab, one L4 & 52,012 snippets \\ \addlinespace[3pt]
 Analysis & pandas, pyfixest, SciPy & Laptop & 52,054 firm-quarters \\ \addlinespace[3pt]
-Orchestration & Airflow 2.10.5 & Laptop & 23 tasks (16 ran), 1 h 22 min \\ \addlinespace[3pt]
+Orchestration & Airflow 2.10.5 & Laptop & 23 tasks (16 ran), 1~h~22~min \\ \addlinespace[3pt]
 Query results & BigQuery & Google Cloud & 20 tables \\
 \bottomrule
 \end{tabular}
@@ -488,27 +492,27 @@ Table~\ref{tab:llm} gives the speed and cost of the three ways the labels were m
 \toprule
 Setup & Snippets & Per hour & Hours & \$/1,000 \\
 \midrule
-\texttt{gpt-6-luna}, live API, 7 at a time & 51,583 & 17,496 & 2.9 & 0.56 \\ \addlinespace[3pt]
+\texttt{gpt-6-luna}, live (7 at once) & 51,583 & 17,496 & 2.9 & 0.56 \\ \addlinespace[3pt]
 \texttt{gpt-6-luna}, Batch API & 5,824 & 231 & 25.2 & 0.28 \\ \addlinespace[3pt]
-Qwen3-8B, vLLM, one L4, 32 at a time & 52,012 & 8,748 & 5.9 & 0.03 \\
+Qwen3-8B, vLLM, L4 (32 at once) & 52,012 & 8,748 & 5.9 & 0.03 \\
 \bottomrule
 \end{tabular}
 \tablenote{Cost is per 1,000 snippets at list prices (Colab compute units for the GPU).}
 \end{table}
 
-\textbf{Batch against live API.} OpenAI's Batch API charges half the live price per token, so we started there. But the account may have only 20 million tokens waiting at once, and a batch of about 7,600 snippets held about 40 million (5,315 a snippet), so seven of the first eight batches failed. Batches small enough to fit ran one after another and took 4 to 10 hours each, so the rest would have taken more than a week. We switched to live requests at 7 at a time, which used about 75\% of the account's limit of 2 million tokens a minute (8 at a time had hit the limit). The live run finished in 2.9 hours. The API costs are list prices times the tokens in the label files, \$28.84 for the live run; cached prompt tokens were not recorded, so the invoice may be lower. \todo{check the OpenAI usage page and give the invoiced cost, or keep this list-price estimate}
+\textbf{Batch against live API.} OpenAI's Batch API charges half the live price per token, so we started there. But the account may have only 20 million tokens waiting at once, and a batch of about 7,600 snippets held about 40 million (5,315 a snippet), so seven of the first eight batches failed. Batches small enough to fit ran one after another and took 4 to 10 hours each, so the rest would have taken more than a week. We switched to live requests at 7 at a time, which used about 75\% of the account's limit of 2 million tokens a minute (8 at a time had hit the limit). The live run finished in 2.9 hours. At list prices the tokens in the label files cost \$28.84 for the live run and \$1.63 for the batches. The bill for every OpenAI request in the project was only \$12.82 (usage page, 26 Nov 2026), because each request starts with the same labelling guide and 93\% of input tokens came from OpenAI's cheaper prompt cache.
 
 \textbf{Why vLLM.} vLLM~\cite{kwon2023vllm} keeps many requests on one GPU at once. It stores the attention cache in pages, so memory is not wasted, and requests that start with the same text share that part of the cache. Every labelling request starts with the same guide and examples. The L4's 23 GB left room for only 26,112 tokens of request memory after the 16-bit weights, about 3 full requests, yet vLLM ran 32 at a time because the shared guide is stored once. We dropped the planned comparison of vLLM with Ollama on two GPU types because no A100 was available on Colab Pro, and report the labelling runs in Table~\ref{tab:llm} instead, so the case for vLLM rests on this mechanism and not on a measured comparison. Our own GPU was the cheapest per unit (\$1.38 of Colab compute for the labelling hours) and is also the only option the licence allows for call text.
 
 \subsection{Orchestration with Airflow}
 \label{sec:airflow}
 
-An Airflow 2.10.5 pipeline runs the processing and analysis steps in order, with one Bash task per script, so they all re-run from one trigger. The BigQuery load, the label accuracy check and the Spark speed test are run by hand. Fig.~\ref{fig:airflow} shows the cloud run of 26 Nov 2026. Its grid on the left has one column per run, and the right-hand column is this run. Dark green tasks succeeded and pink ones were skipped on purpose. Of the two earlier runs, the first stopped at a failed Spark task (red), so the tasks after it did not run (orange), and the second ran before two later tasks were added. We skipped the 7 download tasks on purpose with a run setting, since downloading again could change the data under the frozen results, e.g. when WRDS revises past quarters. The other 16 tasks passed on the first try in 1 hour 22 minutes. Two took most of the time, the Spark job on Dataproc (19.3 minutes) and the Q2 event study (52.4 minutes, mostly the wild bootstrap). Every result CSV and PNG chart came out byte for byte the same as the committed version, so the pipeline reproduces the paper's numbers. The Colab labelling step is the one manual step, since Airflow cannot hold a Colab GPU session. The pipeline has a task that waits until the call labels are in the bucket.
+An Airflow 2.10.5 pipeline runs the processing and analysis steps in order, with one Bash task per script, so they all re-run from one trigger. The BigQuery load, the label accuracy check and the Spark speed test are run by hand. Fig.~\ref{fig:airflow} shows the task graph of the cloud run of 26 Nov 2026, where each arrow means a task waits for the one before it. Green tasks ran and succeeded, and pink ones were skipped on purpose. Two earlier runs came before it. The first stopped at a failed Spark task, and the second ran before two later tasks were added. We skipped the 7 download tasks on purpose with a run setting, since downloading again could change the data under the frozen results, e.g. when WRDS revises past quarters. The other 16 tasks passed on the first try in 1 hour 22 minutes. Two took most of the time, the Spark job on Dataproc (19.3 minutes) and the Q2 event study (52.4 minutes, mostly the wild bootstrap). Every result CSV and PNG chart came out byte for byte the same as the committed version, so the pipeline reproduces the paper's numbers. The Colab labelling step is the one manual step, since Airflow cannot hold a Colab GPU session. The pipeline has a task that waits until the call labels are in the bucket.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{airflow_cloud_run.png}
-\caption{Airflow view of the full cloud run on 26 Nov 2026}
+\caption{Airflow task graph of the full cloud run on 26 Nov 2026 (green ran, pink skipped)}
 \label{fig:airflow}
 \end{figure}
 
@@ -528,7 +532,7 @@ AI spending has not visibly paid off yet, and it is too early to rule out that i
 
 The limits are these. The study firms are US listed firms worth at least \$300M with analyst coverage, without banks and utilities, so the gains measure misses consumers, private firms and foreign buyers of AI. The firms define AI revenue in different ways, and only two of the five give a dollar figure. The customer payoff rests on three assumed inputs ($u$, $b$, $m$), which move the needed growth from 4.1\% to 11.9\%. The 70 profit stretches overlap, so they hold about 8 independent ones. Corporate profits include foreign earnings and leave out non-corporate firms. Exposure is set for whole industries rather than for each firm. The labels missed about a third of users against a reference that is itself a language model, and call labels have no blind test. The use comparison is not causal, and Q3 has only a few hundred events. The most useful next step is for us to re-run Q2 each quarter as more post-ChatGPT data arrives. The smallest margin effect the data can detect (3.5 points) is still larger than the margin rise of about 1 point that the central case implies after the AI bill is paid, so the present data cannot yet tell whether customers are on track.
 
-Every number in this paper comes from the result tables in the \texttt{results} folder of the code repository, and the intervals and tests come from its script \texttt{src/analysis/paper\_stats.py}. The code is at \url{https://github.com/jianyangg/ai-capex-payoff}\todo{make the repository public before submission}, and the video is at \todo{YouTube link}.
+Every number in this paper comes from the result tables in the \texttt{results} folder of the code repository, and the intervals and tests come from its script \texttt{src/analysis/paper\_stats.py}. The code is at \href{https://github.com/jianyangg/ai-capex-payoff}{github.com/jianyangg/ai-capex-payoff} \todo{make the repository public before submission}, and the video is at \todo{YouTube link}.
 
 \bibliographystyle{IEEEtran}
 \bibliography{references}
