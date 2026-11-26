@@ -25,7 +25,7 @@ Everything left until the end of the project. Step numbers are those of [`docs/e
 ## Paper and demo
 
 - [ ] Fill in the paper's 5 placeholders, which the draft build counts on page 1. These are the three authors' UNIs, the video link, and making the repository at the paper's link (github.com/jianyangg/ai-capex-payoff) public. If the code is released as a new clean repository instead (Step 31), the link changes too.
-- [ ] Submit the paper draft (due 1 Dec) and the final paper (due 18 Dec), under 10 pages; it is 9 (Step 30).
+- [ ] Submit the final paper (due 18 Dec), under 10 pages; it is 9 (Step 30). The 1 Dec draft date was our own and is met.
 - [ ] Slides and demo for 11 Dec.
 - [ ] The YouTube video.
 

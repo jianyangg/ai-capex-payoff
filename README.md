@@ -172,7 +172,7 @@ Most of the data comes from WRDS (Wharton Research Data Services) under Columbia
 | 13 Nov 2026 | Proposal presented | Done |
 | 14 to 23 Nov 2026 | Laptop trial of every step | Done |
 | 24 to 26 Nov 2026 | Full cloud run of every step | Done |
-| 1 Dec 2026 | Paper draft | Drafted (26 Nov), not yet submitted |
+| 1 Dec 2026 | Our own deadline for the full paper draft (nothing is submitted) | Done (26 Nov) |
 | 7 Dec 2026 | Results frozen | Every result final since 26 Nov |
 | 11 Dec 2026 | Oral presentation and working demo | Not started |
 | 18 Dec 2026 | Paper (under 10 pages), code, YouTube video of at most 10 minutes | Paper drafted, code and video not started |
