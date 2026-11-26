@@ -108,7 +108,7 @@ This paper asks whether the AI spending of the five largest cloud and AI builder
 No public dataset says which firms use AI quarter by quarter, so we build one for Q2. We download every annual and quarterly report (10-K and 10-Q) filed with the SEC from 2019 to 2026 by 1,764 US firms, pull out the passages that mention AI with Spark, and have language models label each passage with a stage of AI use. This is the big data part of the project, and Section~\ref{sec:system} describes the system and measures its speed and cost.
 
 % =====================================================================
-\section{Related work}
+\section{Related work}\label{sec:related}
 % =====================================================================
 
 \textbf{Reading expectations from prices.} Rappaport and Mauboussin~\cite{rappaport2001expectations} solve for the growth a share price implies, one stock at a time. Mauboussin and colleagues~\cite{mauboussin2016baserate,mauboussin2026bayes} add base rates, i.e. how often companies of a given size have reached a given sales growth, and in 2026 used them on single AI firms. Q1 applies both steps to the five builders as a group.
@@ -117,7 +117,7 @@ No public dataset says which firms use AI quarter by quarter, so we build one fo
 
 \textbf{Which jobs and firms AI touches.} Eloundou et al.~\cite{eloundou2024gpts,eloundou2023gpts} rate how much of each job's tasks a large language model can do, and Felten, Raj and Seamans~\cite{felten2021aioe,felten2023language} score exposure from the abilities each job needs. Eisfeldt, Schubert and Zhang~\cite{eisfeldt2023genai} find that share prices of firms with more exposed workforces rose after ChatGPT. That is a change in expectations, and Q2 asks whether results followed. Babina et al.~\cite{babina2024ai} find that firms that invested more in AI grew more, mainly through new products. Studies of single tasks find large gains, e.g. for customer support agents~\cite{brynjolfsson2025work} and 40\% less time on professional writing~\cite{noy2023experimental}, but Acemoglu~\cite{acemoglu2025simple} scales such gains up to the economy and finds no more than a 0.66\% rise in total factor productivity over ten years.
 
-\textbf{Labelling text with language models.} Hassan et al.~\cite{hassan2019political} showed that earnings-call text can measure a firm's exposure to political risk quarter by quarter. Gilardi, Alizadeh and Kubli~\cite{gilardi2023chatgpt} found that ChatGPT labelled text more consistently than trained annotators.
+\textbf{Labelling text with language models.} Hassan et al.~\cite{hassan2019political} showed that earnings-call text can measure a firm's exposure to political risk quarter by quarter. Language models have since matched expert labels better than paid human coders~\cite{gilardi2023chatgpt,bermejo2025llms}.
 
 % =====================================================================
 \section{Data and preparation}
@@ -232,7 +232,7 @@ The labelling gives each piece of AI text a stage, using two language models and
 
 We use two models, because the licence allows call text only on a model we run ourselves. SEC text is public and goes to \texttt{gpt-6-luna} through the OpenAI API (57,407 snippets). Call text goes to Qwen3-8B~\cite{qwen2025qwen3}, an open-weights model, on a Colab GPU (52,012 snippets). Of all 109,419 snippets, 39 (0.04\%) came back as errors. The evidence sentence was found word for word in 99.2\% of SEC labels and 92.6\% of call labels.
 
-\textbf{Blind test.} We drew 250 SEC snippets at random, 50 from each year from 2022 to 2026, and kept out of prompt design. The reference labels come from Claude Fable 5.2, which labelled them blind from the guide and the text only, without seeing any other labels. We chose this in place of labelling by hand, since language models have been found to label text more consistently than trained annotators~\cite{gilardi2023chatgpt}. That study still scored the model against human labels, and our reference is itself a language model, so it may share blind spots with the model it checks. Agreement is reported as accuracy and Cohen's kappa~\cite{cohen1960kappa}, i.e. agreement beyond what chance would give. A keyword rule, written before the test set was seen, is the baseline (\using{} if the text says e.g. ``deployed'' or ``in production'', else \testing{} if it says e.g. ``pilot'', else \talks{}).
+\textbf{Blind test.} We drew 250 SEC snippets at random, 50 from each year from 2022 to 2026, and kept out of prompt design. The reference labels come from Claude Fable 5.2, which labelled them blind from the guide and the text only. We chose this in place of labelling by hand, since language models have matched expert labels better than paid human coders (Section~\ref{sec:related}). Those studies still scored the models against human labels, and our reference is itself a language model, so it may share blind spots with the model it checks. Agreement is reported as accuracy and Cohen's kappa~\cite{cohen1960kappa}, i.e. agreement beyond what chance would give. A keyword rule, written before the test set was seen, is the baseline (\using{} if the text says e.g. ``deployed'' or ``in production'', else \testing{} if it says e.g. ``pilot'', else \talks{}).
 
 % =====================================================================
 \section{Experiments and results}
@@ -384,14 +384,14 @@ The system turns the raw data into the result tables above and can re-run every 
 % Row 2: company data and the two language models.
 \node[src, below=0.3cm of sec] (pub) {Public statistics\\jobs, profits, ratings};
 \node[box, below=0.3cm of dl] (panel) {Panel and exposure\\(pandas)};
-\node[src, below=0.3cm of gcs] (wrds) {WRDS (SQL on server)\\accounts, forecasts, debt};
+\node[src, below=0.3cm of gcs] (wrds) {WRDS via SQL\\accounts, forecasts};
 \node[gpu, below=0.3cm of spark] (oai) {\texttt{gpt-6-luna}\\OpenAI API (SEC)};
 \node[gpu, below=0.3cm of units] (qwen) {Qwen3-8B on vLLM\\Colab L4 (calls)};
 % Row 3: analysis and outputs, right to left.
 \node[box, below=0.3cm of oai] (stage) {AI-stage table\\52,054 firm-quarters};
-\node[box, below=0.3cm of wrds] (an) {Analysis Q1 to Q3\\SciPy, pyfixest};
-\node[box, below=0.3cm of panel] (res) {Result CSVs\\and charts};
-\node[cloud, below=0.3cm of pub] (bq) {BigQuery\\20 public tables};
+\node[box] (an) at (wrds |- stage) {Analysis Q1 to Q3\\SciPy, pyfixest};
+\node[box] (res) at (panel |- stage) {Result CSVs\\and charts};
+\node[cloud] (bq) at (pub |- stage) {BigQuery\\20 public tables};
 \draw[arr] (sec) -- (dl); \draw[arr] (dl) -- (gcs); \draw[arr] (gcs) -- (spark); \draw[arr] (spark) -- (units);
 \draw[arr] (calls) -- (units);
 \draw[arr] (units.south) -- (qwen.north);
@@ -400,7 +400,7 @@ The system turns the raw data into the result tables above and can re-run every 
 \draw[arr] (pub) -- (panel); \draw[arr] (wrds) -- (panel);
 \draw[arr] (wrds) -- (an); \draw[arr] (panel.south east) -- (an.north west);
 \draw[arr] (stage) -- (an); \draw[arr] (an) -- (res); \draw[arr] (res) -- (bq);
-\node[draw, dashed, rounded corners, inner sep=5pt, fit=(sec)(calls)(bq)(stage)(qwen), label={[anchor=north west, yshift=-2pt]north west:{\ Airflow 2.10.5, 23 tasks}}] {};
+\node[draw, dashed, rounded corners, inner sep=5pt, fit=(sec)(calls)(bq)(an)(stage)(qwen), label={[anchor=north west, yshift=-2pt]north west:{\ Airflow 2.10.5, 23 tasks}}] {};
 \end{tikzpicture}
 \caption{System architecture}
 \label{fig:arch}
@@ -442,7 +442,7 @@ One \texttt{e2-highmem-4} & 4 & 606 [604, 607] & 1.00 & 0.042 \\
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.85\columnwidth]{sys_spark_scaling.pdf}
+\includegraphics[width=0.8\columnwidth]{sys_spark_scaling.pdf}
 \caption{Spark speed-up against the ideal}
 \label{fig:spark}
 \end{figure}
@@ -481,7 +481,7 @@ An Airflow 2.10.5 pipeline runs the processing and analysis steps in order, with
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{airflow_cloud_run.png}
+\includegraphics[width=0.92\columnwidth]{airflow_cloud_run.png}
 \caption{Airflow task graph of the full cloud run on 26 Nov 2026 (green ran, pink skipped)}
 \label{fig:airflow}
 \end{figure}
@@ -498,9 +498,9 @@ The same code runs as a laptop trial (106 firms) and as the full cloud run (1,76
 
 AI spending has not visibly paid off yet, and it is too early to rule out that it will. The builders' share prices ask their customers for profit growth close to the best nine years US companies have ever had, kept up to 2035. The customers are adopting AI quickly, but their results show no clear gain so far, and investors and lenders do not react when the builders spend more than expected.
 
-The limits are these. The study covers only US listed firms with analyst coverage, so the gains measure misses consumers, private firms and foreign buyers of AI. The builders define AI revenue in different ways, and only two of the five give a dollar figure. The 70 profit stretches overlap, so they hold about 8 independent ones. Corporate profits include foreign earnings and leave out non-corporate firms. Exposure is set for whole industries rather than for each firm. The most useful next step is for us to re-run Q2 each quarter as more post-ChatGPT data arrives. The smallest margin effect the data can detect (3.5 points) is still larger than the margin rise of about 1 point that the central case implies after the AI bill is paid, so the present data cannot yet tell whether customers are on track.
+The study covers only US listed firms with analyst coverage, so the gains measure misses consumers, private firms and foreign buyers of AI. The builders define AI revenue in different ways, and only two of the five give a dollar figure. The 70 profit stretches overlap, so they hold about 8 independent ones. Corporate profits include foreign earnings and leave out non-corporate firms. Exposure is set for whole industries rather than for each firm. The most useful next step is for us to re-run Q2 each quarter as more post-ChatGPT data arrives. The smallest margin effect the data can detect (3.5 points) is still larger than the margin rise of about 1 point that the central case implies after the AI bill is paid, so the present data cannot yet tell whether customers are on track.
 
-Every number in this paper comes from the result tables in the code repository, and the intervals and tests from its script \texttt{src/analysis/paper\_stats.py}. The code is at \href{https://github.com/jianyangg/ai-capex-payoff}{github.com/jianyangg/ai-capex-payoff} \todo{make the repository public before submission}, and the video is at \todo{YouTube link}.
+Every number comes from the repository's result tables, and the intervals and tests from \texttt{src/analysis/paper\_stats.py}. The code is at \href{https://github.com/jianyangg/ai-capex-payoff}{github.com/jianyangg/ai-capex-payoff} \todo{make the repository public before submission}, and the video is at \todo{YouTube link}.
 
 \bibliographystyle{IEEEtran}
 \bibliography{references}
