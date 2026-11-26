@@ -19,8 +19,8 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-25 22:30",
-  "now": "Labels, accuracy check (kappa 0.605), AI-stage table and Q1 done. Next: Q2 (needs the margin choice) and Q3.",
+  "updated": "2026-11-25 23:00",
+  "now": "All analysis steps done on the cloud data (Q1, Q2, Q3). Next: charts (Step 28) and the paper draft (due 1 Dec).",
   "phases": [
     {
       "id": "setup",
@@ -630,7 +630,7 @@ window.CLOUD_STATUS = {
       "activity": "analyse",
       "phase": "analysis",
       "title": "Q2: do gains come from firms that use AI?",
-      "status": "pending",
+      "status": "done",
       "reason": "",
       "depends_on": [
         20,
@@ -640,8 +640,8 @@ window.CLOUD_STATUS = {
       "plain": "This step checks whether the gains came from companies that actually use AI. It answers the second half of Q2. Planned: a Python script (`src/analysis/q2_usage.py`, not written yet).\n\nWhat goes in: the AI stages from Step 20 and the quarterly results table from Step 10.\n\nWhat comes out: how quickly high-AI and low-AI companies adopt AI; a comparison of high-AI companies that reached `using` by 2024 Q4 with those that never got past `talks`; and the \"hype gap\" for each sector, meaning the share of companies talking about AI minus the share actually using it.\n\nWhy it is needed: Step 24 can show that a group pulled ahead, but not which companies within it did. The paper calls this comparison descriptive only, not proof of cause, because stronger companies may simply be more likely to adopt AI in the first place.",
       "technical": "Chart 5 uses this output. The script is `src/analysis/q2_usage.py`. It reads `derived/ai_stage.parquet` and `derived/panel.parquet`. Every published cell covers at least 5 firms. The outputs are `results/q2_usage.csv` and the adoption chart.",
       "decisions": [],
-      "result": "",
-      "finished": ""
+      "result": "Run on the cloud data 25 Nov. Adoption: high-AI firms say they use AI far more often (65.8% of high-AI against 23.8% of low-AI firm-quarters in 2026; 23.7% against 4.2% in 2022), so the exposure score tracks real adoption. Firms `using` AI by 2024 Q4 did not clearly do better than the rest: margin +0.5 points (p 0.59), revenue per employee +1.4% (p 0.45), forecast revisions +0.014 (p 0.24). Measured by the share of quarters a firm was `using`, revenue per employee (+7.8%, p 0.024) and forecast revisions (+0.067, p 0.015) are higher for heavier users. Descriptive, not causal: stronger firms may adopt more.",
+      "finished": "2026-11-25"
     },
     {
       "n": 26,
