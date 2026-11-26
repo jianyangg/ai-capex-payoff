@@ -28,7 +28,7 @@ So AI spending has not visibly paid off yet, and it is too early to rule out tha
 |---|---|
 | How to install and run every step, on a laptop or on Google Cloud | [SETUP.md](SETUP.md) |
 | Each step's status, what it does, its result and the decisions made | The progress dashboard, [`docs/progress-dashboard/index.html`](docs/progress-dashboard/index.html). It opens in any browser with no server. Add `?run=cloud` to the address for the full run, or leave it off for the trial. |
-| The three main results as charts you can change yourself (the demo page) | The results explorer, [`docs/explorer/index.html`](docs/explorer/index.html). It opens in any browser with no server and no internet, and shows the full run. |
+| Every main result as charts you can change yourself, in 10 sections from Q1 to the pipeline's cost (the demo page) | The results explorer, [`docs/explorer/index.html`](docs/explorer/index.html). It opens in any browser with no server and no internet, and shows the full run. |
 | An illustrated tour of the project from data to results | [`docs/walkthrough.html`](docs/walkthrough.html), also opens in a browser |
 | Why each step is done the way it is, step by step | [`docs/execution-plan.md`](docs/execution-plan.md) |
 | What is left to do, with deadlines | [`TODO.md`](TODO.md) |
@@ -131,14 +131,15 @@ Four times the CPUs made the job twice as fast, at twice the cost per GB. Two th
 | `src/spark/` | The Spark job that pulls AI passages out of the filings, and its checks |
 | `src/llm/` | The labelling prompt and client, the keyword baseline, the accuracy check and the stage table |
 | `src/analysis/` | The company panel, one script for each question, and the Spark speed test's table |
-| `src/charts/` | `make_charts.py`, which draws every figure, and `load_bigquery.py` |
+| `src/charts/` | `make_charts.py`, which draws every figure, `build_explorer.py`, which bundles the public result tables into the explorer page, and `load_bigquery.py` |
 | `dags/` | The Airflow pipeline |
 | `scripts/` | The Dataproc scripts for the Spark job and the Spark speed test |
 | `notebooks/` | The Colab notebook that labels earnings-call text on a GPU |
 | `labeling/` | The labelling guide, the hand-labelled development passages, the 250 test passages and their reference labels |
 | `data_public/` | Small tables built by hand from SEC filings and company investor pages |
 | `results/` | The full run's result tables and charts, with the trial's in `results/trial/` |
-| `docs/` | The execution plan, the progress dashboard and the walkthrough |
+| `docs/` | The execution plan, the progress dashboard, the walkthrough, the results explorer and the Airflow screenshots |
+| `paper/` | The IEEE paper (`main.tex`, built as `main.pdf`), its references and its figures |
 | `tests/` | `pytest` tests on made-up data |
 | `data/` | The trial's local data. Scripts create it, and it is never committed. |
 
@@ -153,14 +154,15 @@ Most of the data comes from WRDS (Wharton Research Data Services) under Columbia
 
 ## What is not done yet
 
-- The interactive results explorer (Step 29), the paper (draft due 1 Dec, final 18 Dec), the slides and demo (11 Dec) and the video.
+- The paper is drafted in [`paper/main.tex`](paper/main.tex) (10 pages, built as [`paper/main.pdf`](paper/main.pdf)). It still needs the authors' UNIs, the public repository link and the video link.
+- The slides and demo (11 Dec), the video, and making this repository public.
 
 | Date | Milestone | Status |
 |---|---|---|
 | 13 Nov 2026 | Proposal presented | Done |
 | 14 to 23 Nov 2026 | Laptop trial of every step | Done |
 | 24 to 25 Nov 2026 | Full cloud run of labelling and analysis | Done |
-| 1 Dec 2026 | Paper draft | Not started |
+| 1 Dec 2026 | Paper draft | Drafted (26 Nov), not yet submitted |
 | 7 Dec 2026 | Results frozen | Done (26 Nov) |
 | 11 Dec 2026 | Oral presentation and working demo | Not started |
 | 18 Dec 2026 | Paper (10 pages), code, YouTube video | Not started |
