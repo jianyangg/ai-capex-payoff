@@ -1,0 +1,9 @@
+# LaTeX build files (latexmk); the PDF itself is committed.
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
