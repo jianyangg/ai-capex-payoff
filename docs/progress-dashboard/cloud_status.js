@@ -790,6 +790,11 @@ window.CLOUD_STATUS = {
           "what": "The sector chart stops at 2026 Q2, the last quarter the Q2 analysis uses.",
           "why": "Later quarters are still filling with late filings (162 Information companies in 2026 Q4 against up to 252 before), so their shares dipped for no real reason.",
           "tradeoff": "The two newest quarters are not shown."
+        },
+        {
+          "what": "The explorer grew from 3 to 10 sections: base rate, productivity history, talk-vs-use heatmap, the Q2 event study with its robustness rows, AI users vs non-users, Q3 market reactions, Spark scaling and labelling cost. Each section's heading sits in the left column with its controls.",
+          "why": "The user asked for everything the results can show, not only the three Q1 and adoption panels. Putting the heading in the left column lines each title up with its headline number and chart.",
+          "tradeoff": "Every click redraws all 10 sections (about 1,000 marks animate); frame rate was not measured. Raw usage means and medians are left out because the usage panel shows the same story with 95% ranges."
         }
       ],
       "result": "docs/explorer/index.html, built with D3 v7 (as taught in the course), works offline by double-clicking. Three panels: 1) the yearly AI revenue the five builders need, 2026 to 2035, with discount rate, margin and starting point as buttons; 2) the real profit growth US companies would need, set by the US share, the share needing new value and the cash back per $1, shown against the 70 nine-year stretches since 1947; 3) the share of companies at each AI stage by sector, plus the most against least AI-exposed industries. Data comes from five public result tables, bundled by src/charts/build_explorer.py into docs/explorer/data.js; the script stops if any row covers fewer than 5 firms or the trial config is used. Defaults match the README (56% a year to $3.4tn; 6.3% a year, reached in 2 of 70 stretches).",

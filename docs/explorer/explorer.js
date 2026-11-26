@@ -1,8 +1,8 @@
-// Draws the three panels of the results explorer with D3.
+// Draws every panel of the results explorer with D3.
 //
 // How the page works: `state` holds every choice the viewer has made. Each
 // control changes one entry of `state` and calls renderAll(), which updates
-// all three panels. Updating everything on every change is simple and cannot
+// every panel. Updating everything on every change is simple and cannot
 // leave one chart out of date, and with a few hundred marks it takes a few
 // milliseconds.
 //
@@ -12,8 +12,8 @@
 // slide to its new place, so they can follow what their click changed. A
 // chart that was wiped and redrawn would only blink.
 //
-// No number is worked out here except the four-quarter average of panel 3.
-// Every other figure is looked up in data.js, which build_explorer.py copies
+// No number is worked out here except the four-quarter averages of the two
+// adoption panels. Every other figure is looked up in data.js, which build_explorer.py copies
 // from the project's result tables. A lookup that finds no row, or more than
 // one, stops with an error. It never falls back to a default.
 "use strict";
@@ -113,6 +113,7 @@ function morphPath(paths, outlineOf, animate) {
 const percent0 = d3.format(".0%");
 const percent1 = d3.format(".1%");
 const dollars = d3.format(".2f");
+const count = d3.format(","); // a whole number with thousands separators, e.g. 6,256
 
 // US$ millions as "$62bn" or "$3.4tn".
 function money(millions) {
@@ -155,6 +156,11 @@ const CHOICES = {
   value_multiple: levels(DATA.payoff_grid, "value_multiple"),
   // false draws each quarter as it is, true draws the four-quarter average.
   smooth: [false, true],
+  // The newer panels. Each list is the choices of one control, in the order shown.
+  gap_measure: ["gap", "talks", "using"],
+  reaction_variant: ["main", "surprise clipped 1st/99th", "surprise rank (0 to 1)"],
+  spark_measure: ["speedup", "cost_per_gb", "wall_seconds"],
+  label_measure: ["docs_per_hour", "usd_per_1000_docs"],
 };
 const REVENUE_CASE_KEYS = ["anchor", "discount_rate", "ai_margin"];
 const PAYOFF_KEYS = [...REVENUE_CASE_KEYS, "us_share", "business_share", "value_multiple"];
@@ -170,6 +176,15 @@ const state = {
   value_multiple: middle(CHOICES.value_multiple),
   sector: "51",
   smooth: true,
+  // The sector whose row is marked in the talking-against-using grid. It is
+  // set to the first row of the grid once the grid's order is known (see TALK_ORDER).
+  gap_sector: null,
+  gap_measure: "gap",
+  // The company result of the two comparison panels: operating margin first, as in the paper.
+  outcome: DATA.exposure_effects[0].outcome,
+  reaction_variant: "main",
+  spark_measure: "speedup",
+  label_measure: "docs_per_hour",
 };
 
 // Return the one row whose columns equal the current choices; stop if there is not exactly one.
@@ -185,11 +200,24 @@ function chosenRow(rows, keys) {
 // Fill a container with one radio button per option, drawn as the segments of
 // one control. `key` names the entry of `state` it sets. A change made by the
 // viewer animates the charts (renderAll(true)).
+// Two controls in different sections can set the same choice (e.g. the
+// discount rate). Radio buttons that share a `name` form one group in the
+// browser, so each control's buttons are named after their own container,
+// and the choice they set is kept in `data-key`.
 function addSegments(containerId, key, labelOf) {
   const labels = d3.select(containerId).selectAll("label").data(CHOICES[key]).join("label");
-  labels.append("input").attr("type", "radio").attr("name", key)
+  labels.append("input").attr("type", "radio").attr("name", containerId.slice(1)).attr("data-key", key)
     .on("change", (event, value) => { state[key] = value; renderAll(true); });
   labels.append("span").text(labelOf);
+}
+
+// Fill a drop-down with one entry per option. `options` hold a value and the
+// text shown for it, and `key` names the entry of `state` the drop-down sets.
+function addSelect(selectId, key, options) {
+  d3.select(selectId).attr("data-key", key)
+    .on("change", (event) => { state[key] = event.target.value; renderAll(true); })
+    .selectAll("option").data(options).join("option")
+    .attr("value", (option) => option.value).text((option) => option.text);
 }
 
 function revenueCaseLabel(path) {
@@ -242,13 +270,30 @@ function addControls() {
   addSegments("#control-smooth", "smooth", (smooth) => (smooth ? "Four-quarter average" : "One quarter"));
   addRevenueCaseSelect();
   addSectorSelect();
+
+  // The base-rate panel repeats the three choices of the first chart.
+  addSegments("#control-base-discount-rate", "discount_rate", percent0);
+  addSegments("#control-base-ai-margin", "ai_margin", percent0);
+  addSegments("#control-base-anchor", "anchor", (anchor) => `${anchor === "low" ? "Low" : "High"}, ${money(startingRevenue(anchor))}`);
+  addSelect("#control-talk-sector", "gap_sector",
+    d3.sort(DATA.talk_use_gap, (sector) => sector.name).map((sector) => ({ value: sector.code, text: sector.name })));
+  addSegments("#control-talk-measure", "gap_measure", (measure) => TALK_MEASURES[measure].segment);
+  addSegments("#control-talk-smooth", "smooth", (smooth) => (smooth ? "Four-quarter average" : "One quarter"));
+  const outcomes = DATA.exposure_effects.map((effect) => ({ value: effect.outcome, text: OUTCOME_STYLE[effect.outcome].name }));
+  addSelect("#control-exposure-outcome", "outcome", outcomes);
+  addSelect("#control-usage-outcome", "outcome", outcomes);
+  addSegments("#control-reaction-variant", "reaction_variant", (variant) => VARIANT_STYLE[variant].segment);
+  addSegments("#control-spark-measure", "spark_measure", (measure) => SPARK_MEASURES[measure].segment);
+  addSegments("#control-label-measure", "label_measure", (measure) => LABEL_MEASURES[measure].segment);
+  addReactionCharts();
   addHintToggles();
 }
 
 // Make every control show the current state. Needed because two controls
 // can set the same choice: the drop-down of panel 2 and the segments of panel 1.
 function syncControls() {
-  d3.selectAll(".segments input").property("checked", function (value) { return state[this.name] === value; });
+  d3.selectAll(".segments input").property("checked", function (value) { return state[this.dataset.key] === value; });
+  d3.selectAll("select[data-key]").property("value", function () { return state[this.dataset.key]; });
   d3.select("#control-revenue-case").selectAll("option")
     .property("selected", (choice) => REVENUE_CASE_KEYS.every((key) => choice[key] === state[key]));
   d3.select("#control-sector").property("value", state.sector);
@@ -320,7 +365,12 @@ function outlined(text) {
 
 // A thin dashed line at the quarter ChatGPT came out, with a small label above the chart.
 function drawChatGptMarker(area, x, animate) {
-  const at = x(quarterIndex(CHATGPT_QUARTER));
+  drawEventMarker(area, x(quarterIndex(CHATGPT_QUARTER)), animate);
+}
+
+// The same marker at a given distance from the left of the chart, for charts
+// whose x-axis is not a plain scale of quarters.
+function drawEventMarker(area, at, animate) {
   const group = area.layer("chatgpt");
   const line = ensure(group, "line", "rule").attr("y1", -6).attr("y2", area.height)
     .attr("stroke", MUTED).attr("stroke-dasharray", "3 4");
@@ -526,6 +576,7 @@ function renderPayoff(animate) {
   facts.select("dt").text((fact) => fact.value);
   facts.select("dd").text((fact) => fact.meaning);
   d3.select("#note-payoff").text(headlineNote());
+  renderProductivity(row, animate);
 }
 
 // ------------------------------------------------ panel 3: who is adopting AI
@@ -705,11 +756,804 @@ function renderAdoption(animate) {
   d3.select("#count-groups").text(groupsCountSentence());
 }
 
+// ------------------------------------------------- shared by the newer panels
+// A chart of rows, one per estimate: a dot at the estimate and a line across
+// its 95% range (a "dot and whisker" chart). The main row is blue and the
+// rest are grey. `rows` hold: id, label, estimate, low, high, main (true for
+// the blue row), valueText (written at the right) and tooltip.
+// `options` hold: domain (the two ends of the x-axis), format (for the axis
+// numbers), axisTitle and labelWidth (room for the row names on a wide chart).
+//
+// On a wide chart the row names sit to the left of the rows. Below
+// SIDE_LABELS_FROM pixels there is no room for that, so each name sits on
+// its own line above its row.
+//
+// A range that runs past the end of the axis is cut there and ends in a
+// small arrow. Its true ends are in the tooltip.
+const SIDE_LABELS_FROM = 700;
+const ARROW = "M0,-5L8,0L0,5Z";
+
+function drawForest(svgId, rows, options, animate) {
+  const fullWidth = d3.select(svgId).node().parentNode.clientWidth;
+  const stacked = fullWidth < SIDE_LABELS_FROM;
+  const rowHeight = stacked ? 56 : 36;
+  // Where the dot and its line sit inside a row: lower when the name is above them.
+  const lineY = stacked ? 12 : 0;
+  const margin = { top: 6, right: 64, bottom: 64, left: stacked ? 8 : options.labelWidth };
+  const area = frame(svgId, rows.length * rowHeight + margin.top + margin.bottom, margin);
+  // clamp: a value beyond the axis is drawn at the end of the axis.
+  const x = d3.scaleLinear().domain(options.domain).range([0, area.width]).clamp(true);
+  const [lowest, highest] = options.domain;
+  const colourOf = (row) => (row.main ? ACCENT : CONTEXT_STRONG);
+  const rowY = (row, i) => `translate(0,${i * rowHeight + rowHeight / 2})`;
+
+  const grid = area.layer("grid").classed("grid", true).attr("transform", `translate(0,${area.height})`);
+  glide(grid, animate).call(d3.axisBottom(x).ticks(area.width < 320 ? 4 : 6).tickSize(-area.height).tickFormat(options.format).tickPadding(12));
+  ensure(area.layer("axis-title"), "text", "axis-title").attr("x", area.width / 2).attr("y", area.height + 52)
+    .attr("text-anchor", "middle").text(options.axisTitle);
+  // The line at zero, i.e. "no difference". A range that crosses it is not clearly different from zero.
+  const zero = ensure(area.layer("zero"), "line", "rule").attr("y1", 0).attr("y2", area.height).attr("stroke", MUTED);
+  glide(zero, animate).attr("x1", x(0)).attr("x2", x(0));
+
+  // Set every position inside a row. Called without movement for a row that
+  // has just appeared, and with movement for a row that was already there.
+  function place(groups, withMovement) {
+    groups.select(".whisker").attr("stroke", colourOf).attr("stroke-width", (row) => (row.main ? 3 : 2)).attr("y1", lineY).attr("y2", lineY);
+    glide(groups.select(".whisker"), withMovement).attr("x1", (row) => x(row.low)).attr("x2", (row) => x(row.high));
+    groups.select(".dot").attr("fill", colourOf).attr("r", (row) => (row.main ? 6.5 : 5.5)).attr("cy", lineY);
+    glide(groups.select(".dot"), withMovement).attr("cx", (row) => x(row.estimate));
+    groups.select(".arrow-high").attr("fill", colourOf).attr("transform", `translate(${area.width},${lineY})`)
+      .style("display", (row) => (row.high > highest ? null : "none"));
+    groups.select(".arrow-low").attr("fill", colourOf).attr("transform", `translate(0,${lineY}) scale(-1,1)`)
+      .style("display", (row) => (row.low < lowest ? null : "none"));
+    // Above its row a name lies across the grid lines, so it gets a white outline to stay readable.
+    (stacked ? outlined(groups.select(".row-label")) : groups.select(".row-label")).classed("chosen", (row) => row.main).text((row) => row.label)
+      .attr("x", stacked ? 0 : -16).attr("y", stacked ? -12 : 0).attr("text-anchor", stacked ? "start" : "end")
+      .attr("dominant-baseline", "central");
+    groups.select(".row-value").classed("chosen", (row) => row.main).text((row) => row.valueText)
+      .attr("x", area.width + 12).attr("y", lineY).attr("dominant-baseline", "central");
+    groups.select(".catcher").attr("x", -margin.left).attr("y", -rowHeight / 2).attr("width", fullWidth).attr("height", rowHeight);
+  }
+
+  const groups = area.layer("rows").selectAll("g.row").data(rows, (row) => row.id);
+  groups.exit().remove();
+  const entering = groups.enter().append("g").attr("class", "row").attr("transform", rowY);
+  entering.append("line").attr("class", "whisker").attr("stroke-linecap", "round");
+  entering.append("path").attr("class", "arrow-high").attr("d", ARROW);
+  entering.append("path").attr("class", "arrow-low").attr("d", ARROW);
+  entering.append("circle").attr("class", "dot").attr("stroke", SURFACE).attr("stroke-width", 2);
+  entering.append("text").attr("class", "row-label");
+  entering.append("text").attr("class", "row-value");
+  entering.append("rect").attr("class", "catcher").attr("fill", "transparent");
+  place(entering, false);
+  // A new row fades in where it belongs. Sliding it in from a corner would say it came from somewhere.
+  if (moving(animate)) entering.attr("opacity", 0).transition().duration(FADE_MS).ease(d3.easeCubicOut).attr("opacity", 1);
+  place(groups, animate);
+  glide(groups, animate).attr("transform", rowY).attr("opacity", 1);
+  entering.merge(groups).select(".catcher")
+    .on("pointermove pointerdown", (event, row) => showTooltip(event, row.tooltip))
+    .on("pointerleave", hideTooltip);
+}
+
+// Horizontal bars, one per row, for a handful of amounts that share a unit.
+// Each row's name sits above its bar and its value at the bar's end, so the
+// chart needs no axis. `rows` hold: id, label, value, valueText, main (true
+// for a blue bar, false for grey) and tooltip. `highest` is the value a
+// full-width bar stands for.
+const BAR_VALUE_ROOM = 150;
+function drawBars(svgId, rows, highest, animate) {
+  const rowHeight = 62;
+  const area = frame(svgId, rows.length * rowHeight, { top: 0, right: 0, bottom: 0, left: 0 });
+  const x = d3.scaleLinear().domain([0, highest]).range([0, Math.max(0, area.width - BAR_VALUE_ROOM)]);
+
+  const groups = area.layer("rows").selectAll("g.row").data(rows, (row) => row.id).join((enter) => {
+    const group = enter.append("g").attr("class", "row");
+    group.append("text").attr("class", "series-label").attr("y", 18);
+    // The bar starts at zero width, so on the first drawing it is set at once and never grows from nothing.
+    group.append("rect").attr("class", "bar").attr("y", 28).attr("height", 16).attr("rx", 3);
+    group.append("text").attr("class", "value-label").attr("y", 36).attr("dominant-baseline", "central");
+    group.append("rect").attr("class", "catcher").attr("fill", "transparent").attr("height", rowHeight);
+    return group;
+  }).attr("transform", (row, i) => `translate(0,${i * rowHeight})`);
+  groups.select(".series-label").text((row) => row.label);
+  groups.select(".value-label").text((row) => row.valueText);
+  groups.select(".catcher").attr("width", area.width)
+    .on("pointermove pointerdown", (event, row) => showTooltip(event, row.tooltip))
+    .on("pointerleave", hideTooltip);
+  glide(groups.select(".bar"), animate).attr("width", (row) => x(row.value)).attr("fill", (row) => (row.main ? ACCENT : CONTEXT_STRONG));
+  glide(groups.select(".value-label"), animate).attr("x", (row) => x(row.value) + 10);
+}
+
+// Write a panel's smaller figures: `facts` hold a value and what it means.
+function setFacts(id, facts) {
+  const items = d3.select(id).selectAll("div").data(facts).join((enter) => {
+    const fact = enter.append("div");
+    fact.append("dt");
+    fact.append("dd");
+    return fact;
+  });
+  items.select("dt").text((fact) => fact.value);
+  items.select("dd").text((fact) => fact.meaning);
+}
+
+// Return the one record with this value in this field; stop if there is not exactly one.
+function oneOf(records, field, value) {
+  const found = records.filter((record) => record[field] === value);
+  if (found.length !== 1) throw new Error(`expected one record with ${field} = ${value}, found ${found.length}`);
+  return found[0];
+}
+
+// --------------------------------- how often companies have grown that fast
+const BASE = DATA.base_rates;
+// The ladder of all companies above US$1bn, drawn in grey for comparison.
+const CONTEXT_LADDER = BASE.ladders.context;
+
+function firmsOf(ladder, rung) {
+  return `${count(rung.n_firms_reaching)} of ${count(ladder.n_firms)}`;
+}
+
+function drawBaseRateChart(chosen, ladder, animate) {
+  const area = frame("#chart-base-rate", chartHeight(), { top: 44, right: 24, bottom: 62, left: 52 });
+  // Both axes cover every choice the controls offer, so they never change:
+  // a blue line further right really is a higher growth rate.
+  const fastest = d3.max(BASE.cases, (one) => one.required_growth_real);
+  const x = d3.scaleLinear().domain([0, Math.ceil(fastest * 10) / 10]).range([0, area.width]);
+  const everyRung = Object.values(BASE.ladders).flatMap((one) => one.rungs);
+  const y = d3.scaleLinear().domain([0, d3.max(everyRung, (rung) => rung.share_of_firms)]).nice().range([area.height, 0]);
+  // A column is 3 points of growth wide, centred on its rate.
+  const columnWidth = x(0.03) - x(0);
+
+  drawYAxis(area, y, percent0, false, 4);
+  drawXAxis(area, d3.axisBottom(x).ticks(area.narrow ? 4 : 7).tickFormat(percent0), false);
+  ensure(area.layer("axis-title"), "text", "axis-title").attr("x", area.width / 2).attr("y", area.height + 52)
+    .attr("text-anchor", "middle").text(area.narrow ? "Sales growth a year, after inflation" : "Sales growth a year after inflation, kept up for nine years");
+
+  // Grey line: all companies above US$1bn. It never moves.
+  const contextLine = d3.line().x((rung) => x(rung.real_growth_at_least)).y((rung) => y(rung.share_of_firms));
+  area.layer("context").selectAll("path").data([CONTEXT_LADDER.rungs]).join("path")
+    .attr("d", contextLine).attr("fill", "none").attr("stroke", CONTEXT).attr("stroke-width", 2);
+  area.layer("context").selectAll("circle").data(CONTEXT_LADDER.rungs).join("circle")
+    .attr("cx", (rung) => x(rung.real_growth_at_least)).attr("cy", (rung) => y(rung.share_of_firms))
+    .attr("r", 4).attr("fill", CONTEXT).attr("stroke", SURFACE).attr("stroke-width", 1.5);
+
+  // Columns: the companies of comparable size. They change height when the starting point changes.
+  const columns = area.layer("columns").selectAll("rect").data(ladder.rungs, (rung) => rung.real_growth_at_least).join("rect")
+    .attr("x", (rung) => x(rung.real_growth_at_least) - columnWidth / 2).attr("width", columnWidth).attr("fill", CONTEXT_STRONG);
+  glide(columns, animate).attr("y", (rung) => y(rung.share_of_firms)).attr("height", (rung) => area.height - y(rung.share_of_firms));
+  // The number of companies on each column. A column of no height still gets its "0".
+  const counts = outlined(area.layer("counts").selectAll("text").data(ladder.rungs, (rung) => rung.real_growth_at_least).join("text"))
+    .attr("class", "series-label").classed("small-label", area.narrow).attr("text-anchor", "middle")
+    .attr("x", (rung) => x(rung.real_growth_at_least)).text((rung) => count(rung.n_firms_reaching));
+  glide(counts, animate).attr("y", (rung) => y(rung.share_of_firms) - 8);
+
+  drawRateMarker(area, {
+    name: "needed", at: x(chosen.required_growth_real), labelY: -18,
+    text: `Needed, ${percent0(chosen.required_growth_real)} a year`,
+    colour: ACCENT, width: 2.5, dash: null, labelClass: "value-label",
+  }, animate);
+
+  // One invisible full-height strip per rung, so the tooltip opens anywhere above or on a column.
+  area.layer("hover").selectAll("rect").data(ladder.rungs).join("rect")
+    .attr("x", (rung) => x(rung.real_growth_at_least) - x(0.025)).attr("width", x(0.05)).attr("y", 0).attr("height", area.height)
+    .attr("fill", "transparent")
+    .on("pointermove pointerdown", (event, rung) => {
+      const context = oneOf(CONTEXT_LADDER.rungs, "real_growth_at_least", rung.real_growth_at_least);
+      showTooltip(event, `<b>At least ${percent0(rung.real_growth_at_least)} a year for ${BASE.window_years} years</b>` +
+        `${firmsOf(ladder, rung)} companies above ${money(ladder.size_cutoff_musd)} (${percent0(rung.share_of_firms)})<br>` +
+        `${firmsOf(CONTEXT_LADDER, context)} companies above ${money(CONTEXT_LADDER.size_cutoff_musd)} (${percent0(context.share_of_firms)})`);
+    })
+    .on("pointerleave", hideTooltip);
+}
+
+// The three smaller figures of the panel.
+function baseRateFacts(chosen, ladder) {
+  // The fastest rate that at least one comparable company kept up, and the next rate up, which none did.
+  const reached = ladder.rungs.filter((rung) => rung.n_firms_reaching > 0).at(-1);
+  if (!reached) throw new Error("no comparable company reached even the lowest growth rate, so there is no fact to state");
+  const next = ladder.rungs[ladder.rungs.indexOf(reached) + 1];
+  const level = BASE.level.required_2035_real_musd[state.anchor];
+  return [
+    {
+      value: firmsOf(ladder, reached),
+      meaning: `of those companies ever kept up ${percent0(reached.real_growth_at_least)} a year` +
+        (next ? `, and none kept up ${percent0(next.real_growth_at_least)}` : ", the fastest rate that was counted"),
+    },
+    {
+      value: percent1(chosen.firm_share_upper_95),
+      meaning: `is the most the true share of such companies could be, with 95% confidence, when none of ${count(chosen.n_firms)} did it`,
+    },
+    {
+      value: money(level.median),
+      meaning: `of AI revenue in ${DATA.path_years.at(-1)} in the middle case from this starting figure, in 2025 dollars. ` +
+        `The five largest US companies never sold more than ${money(BASE.level.largest_five_firm_sales_musd)} together in one year (${BASE.level.largest_five_firm_year})`,
+    },
+  ];
+}
+
+function renderBaseRate(animate) {
+  const chosen = chosenRow(BASE.cases, REVENUE_CASE_KEYS);
+  const ladder = BASE.ladders[state.anchor];
+  drawBaseRateChart(chosen, ladder, animate);
+  setFigure("#result-base-rate", `${count(chosen.n_firms_achieving)} of ${count(chosen.n_firms)}`,
+    `companies with yearly sales of at least ${money(ladder.size_cutoff_musd)} then grew ${percent0(chosen.required_growth_real)} a year ` +
+    `for ${BASE.window_years} years, after inflation. That is the pace the five builders' AI revenue needs with these choices ` +
+    `(${percent0(chosen.required_growth_nominal)} a year before inflation).`);
+  setFacts("#facts-base-rate", baseRateFacts(chosen, ladder));
+  d3.select("#caption-base-rate").text(
+    `The columns are the ${count(ladder.n_firms)} companies whose sales were at least ${money(ladder.size_cutoff_musd)} in some year since ${BASE.first_year}, ` +
+    `with the number of companies on each column. The grey line is the ${count(CONTEXT_LADDER.n_firms)} companies above ${money(CONTEXT_LADDER.size_cutoff_musd)}. ` +
+    "The blue line is the growth the AI revenue needs.");
+  d3.select("#note-base-rate").text(
+    `A company is comparable when its sales were at least ${percent0(BASE.size_share_of_start)} of the AI revenue in 2026, in 2025 dollars. ` +
+    `Its growth is measured over the ${BASE.window_years} years after every such year, ${count(ladder.n_cases)} starting years in all, ` +
+    "and it counts as keeping up a rate if it did so from any one of them. " +
+    `A company that disappeared within the ${BASE.window_years} years counts as not reaching the rate. ` +
+    "The needed growth is for AI revenue inside five companies, while each column counts whole companies.");
+}
+
+// ------------------------------ productivity, inside "what customers must earn"
+// Plain names for the four periods of q1_productivity_history.csv. A period
+// the list does not know stops the page. It is never shown under its raw name.
+const PERIOD_NOTES = {
+  "1973-1995 slowdown": "the slow years",
+  "1995-2004 IT boom": "the computer and internet boom",
+  "2007-2019": "after the financial crisis",
+  "since ChatGPT": "since ChatGPT came out",
+};
+const SINCE_CHATGPT_PERIOD = "since ChatGPT";
+const points1 = (share) => d3.format(".1f")(share * 100);
+const points2 = (share) => d3.format(".2f")(share * 100);
+
+function renderProductivity(row, animate) {
+  const rows = DATA.productivity_history.map((period) => {
+    if (!(period.period in PERIOD_NOTES)) throw new Error(`no plain name for the productivity period "${period.period}"`);
+    // Years only in the row's name, so it fits a phone. The tooltip gives the exact quarters.
+    const span = `${period.start_quarter.slice(0, 4)} to ${period.end_quarter.slice(0, 4)}`;
+    const quarters = `${quarterLabel(quarterIndex(period.start_quarter))} to ${quarterLabel(quarterIndex(period.end_quarter))}`;
+    return {
+      id: period.period, label: `${span}, ${PERIOD_NOTES[period.period]}`, value: period.growth,
+      valueText: `${percent1(period.growth)} a year`, main: period.period === SINCE_CHATGPT_PERIOD,
+      tooltip: `<b>${quarters}</b>Output per hour grew ${percent1(period.growth)} a year`,
+    };
+  });
+  drawBars("#chart-productivity", rows, d3.max(rows, (one) => one.value), animate);
+  d3.select("#caption-productivity").text(
+    `With these choices, AI would have to make US output per hour grow ${points2(row.extra_productivity_growth)} points a year faster than it otherwise would. ` +
+    `The computer and internet boom added ${points1(row.it_boom_extra_productivity_growth)} points a year over the slow years before it.`);
+}
+
+// ----------------------------------------- talking about AI against using it
+// The three shares the grid can show. `top` is the share the darkest colour
+// stands for. It is fixed per share, so a colour means the same in every
+// sector and quarter.
+const TALK_MEASURES = {
+  gap: { column: "hype_gap", segment: "Talk or test", verb: "talked about AI or tested it without yet using it", top: 0.65 },
+  talks: { column: "share_talks_or_above", segment: "Talk or more", verb: "at least talked about AI", top: 1 },
+  using: { column: "share_using", segment: "Use", verb: "used AI", top: 1 },
+};
+const HEAT_LOW = token("--fill");
+const HEAT_HIGH = token("--stage-using");
+
+// One point per quarter of a sector, like stagePoints: with `smooth`, the
+// plain average of the quarter and the three before it. A point whose
+// quarters are not all in the data gets ok = false and is not drawn.
+function talkPoints(rows, smooth) {
+  const byIndex = new Map(rows.map((row) => [quarterIndex(row.quarter), row]));
+  const [first, last] = d3.extent(byIndex.keys());
+  const span = smooth ? QUARTERS_IN_AVERAGE : 1;
+  return d3.range(first, last + 1).map((index) => {
+    const quarters = d3.range(index - span + 1, index + 1).map((i) => byIndex.get(i));
+    const ok = quarters.every(Boolean);
+    const point = { index, ok, firms: ok ? byIndex.get(index).n_firms : null };
+    for (const [name, measure] of Object.entries(TALK_MEASURES)) point[name] = ok ? d3.mean(quarters, (row) => row[measure.column]) : null;
+    return point;
+  });
+}
+
+// The sectors in the order the grid lists them: by the share that talk or
+// test without using, on the four-quarter average, in the latest period,
+// largest first. The order is worked out once, so rows never jump about
+// when a control changes.
+const TALK_ORDER = d3.sort(DATA.talk_use_gap, (sector) => -latestPoint(talkPoints(sector.quarters, true)).gap).map((sector) => sector.code);
+
+function talkTooltip(sector, point) {
+  return `<b>${sector.name}, ${pointHeading(point).replace(/^A/, "a")}</b>` +
+    `${percent0(point.talks)} at least talk about AI<br>${percent0(point.using)} use it<br>` +
+    `${percent0(point.gap)} talk or test without using<br>${point.firms} companies in ${quarterLabel(point.index)}`;
+}
+
+function drawTalkChart(sectors, animate) {
+  const measure = state.gap_measure;
+  const fullWidth = d3.select("#chart-talk").node().parentNode.clientWidth;
+  const stacked = fullWidth < SIDE_LABELS_FROM;
+  // On a wide chart a sector's name sits left of its strip of cells. On a narrow one it sits above the strip.
+  const rowHeight = stacked ? 44 : 26;
+  const stripHeight = stacked ? 16 : 22;
+  const stripTop = (row) => row * rowHeight + (stacked ? rowHeight - stripHeight - 2 : (rowHeight - stripHeight) / 2);
+  const margin = { top: 34, right: 52, bottom: 34, left: stacked ? 4 : 350 };
+  const area = frame("#chart-talk", sectors.length * rowHeight + margin.top + margin.bottom, margin);
+  const [first, last] = d3.extent(sectors.flatMap((sector) => sector.points.map((point) => point.index)));
+  const cellWidth = area.width / (last - first + 1);
+  const left = (index) => (index - first) * cellWidth;
+  // The two end colours are mixed in plain RGB, the same way the CSS strip in the controls mixes them.
+  const colour = d3.scaleLinear().domain([0, TALK_MEASURES[measure].top]).range([HEAT_LOW, HEAT_HIGH])
+    .interpolate(d3.interpolateRgb).clamp(true);
+
+  const cells = sectors.flatMap((sector, row) => sector.points.filter((point) => point.ok)
+    .map((point) => ({ key: `${sector.code}-${point.index}`, sector, row, point })));
+  const rects = area.layer("cells").selectAll("rect").data(cells, (cell) => cell.key).join(
+    (enter) => enter.append("rect").attr("class", "clickable").attr("fill", (cell) => colour(cell.point[measure])),
+    (update) => update,
+    (exit) => exit.remove())
+    // 1px of white between cells, so a row of similar shares still reads as separate quarters.
+    .attr("x", (cell) => left(cell.point.index)).attr("y", (cell) => stripTop(cell.row))
+    .attr("width", Math.max(0, cellWidth - 1)).attr("height", stripHeight)
+    .on("pointermove pointerdown", (event, cell) => showTooltip(event, talkTooltip(cell.sector, cell.point)))
+    .on("pointerleave", hideTooltip)
+    .on("click", (event, cell) => { state.gap_sector = cell.sector.code; renderAll(true); });
+  glide(rects, animate).attr("fill", (cell) => colour(cell.point[measure]));
+
+  const chosenRowNumber = sectors.findIndex((sector) => sector.code === state.gap_sector);
+  const names = area.layer("names").selectAll("text").data(sectors, (sector) => sector.code).join("text");
+  // Above its strip a name lies across the ChatGPT marker, so it gets a white outline there.
+  (stacked ? outlined(names) : names)
+    .attr("class", "row-label clickable").classed("chosen", (sector) => sector.code === state.gap_sector)
+    .attr("x", stacked ? 0 : -14).attr("text-anchor", stacked ? "start" : "end")
+    .attr("y", (sector, row) => (stacked ? stripTop(row) - 12 : stripTop(row) + stripHeight / 2)).attr("dominant-baseline", "central")
+    .text((sector) => sector.name)
+    .on("click", (event, sector) => { state.gap_sector = sector.code; renderAll(true); });
+  // The latest share of each sector, written at the right-hand end of its row.
+  area.layer("latest").selectAll("text").data(sectors, (sector) => sector.code).join("text")
+    .attr("class", "row-value").classed("chosen", (sector) => sector.code === state.gap_sector)
+    .attr("x", area.width + 8).attr("y", (sector, row) => stripTop(row) + stripHeight / 2).attr("dominant-baseline", "central")
+    .text((sector) => percent0(latestPoint(sector.points)[measure]));
+  // A blue outline marks the chosen sector's row.
+  const ring = ensure(area.layer("ring"), "rect", "outline").attr("x", -4).attr("width", area.width + 7).attr("height", stripHeight + 8)
+    .attr("rx", 5).attr("fill", "none").attr("stroke", ACCENT).attr("stroke-width", 2.5).attr("pointer-events", "none");
+  glide(ring, animate).attr("y", stripTop(chosenRowNumber) - 4);
+
+  // One year label under the first quarter of each year.
+  const everyYears = stacked ? 2 : 1;
+  const yearStarts = d3.range(Math.ceil(first / 4) * 4, last + 1, 4 * everyYears);
+  area.layer("years").selectAll("text").data(yearStarts).join("text")
+    .attr("x", left).attr("y", area.height + 22).text((index) => index / 4);
+  // The marker sits on the line between 2022 Q3 and 2022 Q4, so it does not cut a cell in two.
+  drawEventMarker(area, left(quarterIndex(CHATGPT_QUARTER)) - 0.5, false);
+}
+
+function renderTalk(animate) {
+  const measure = TALK_MEASURES[state.gap_measure];
+  const sectors = TALK_ORDER.map((code) => {
+    const sector = oneOf(DATA.talk_use_gap, "code", code);
+    return { ...sector, points: talkPoints(sector.quarters, state.smooth) };
+  });
+  const chosen = oneOf(sectors, "code", state.gap_sector);
+  const latest = latestPoint(chosen.points);
+  const when = state.smooth ? `on average over the four quarters to ${quarterLabel(latest.index)}` : `in ${quarterLabel(latest.index)}`;
+  setFigure("#result-talk", percent0(latest.gap),
+    `of the companies in this sector (${chosen.name}) talked about AI or tested it without yet using it, ${when}. ` +
+    `${percent0(latest.talks)} at least talked about AI and ${percent0(latest.using)} used it.`);
+  d3.select("#title-talk").text(`Share of companies that ${measure.verb}, by sector and quarter`);
+  d3.select("#caption-talk").text(
+    "A darker cell is a larger share, and the figure at the end of a row is its latest share. " +
+    "Sectors are ordered by the share that talk or test without using, largest first. " +
+    `A cell is left empty when the quarter has fewer than ${DATA.min_firms} companies` +
+    (state.smooth ? ", or when the four quarters of its average are not all there." : "."));
+  d3.select("#key-talk-low").text("0%");
+  d3.select("#key-talk-high").text(`${percent0(measure.top)}${measure.top < 1 ? " or more" : ""}`);
+  drawTalkChart(sectors, animate);
+}
+
+// --------------------------- whether exposed companies pulled ahead, and users
+// How each company result is named and counted. Results are stored as shares
+// or as differences of logarithms, and shown times 100: points of sales for
+// margin, percent for revenue per employee, and analysts per 100 for revisions.
+const OUTCOME_STYLE = {
+  operating_margin_bounded: { name: "Operating margin", inSentence: "operating margin", unit: " points", axis: "Percentage points of sales" },
+  log_revenue_per_employee: { name: "Revenue per employee", inSentence: "revenue per employee", unit: "%", axis: "Percent" },
+  forecast_revision: {
+    name: "Analyst forecast revisions", inSentence: "analyst forecast revisions", unit: " points",
+    axis: "Analysts raising minus cutting their forecast, per 100 analysts",
+  },
+};
+// One row of the "one choice changed" chart for operating margin has a range
+// about five times wider than any other, ending near +24 points. Left alone
+// it would set the axis and squeeze the other rows into a fifth of the chart.
+// So that axis stops at +10 points and the wide range ends in an arrow. The
+// paper's own chart makes the same cut (MARGIN_AXIS_HIGHEST in make_charts.py).
+const EFFECT_AXIS_HIGHEST = { operating_margin_bounded: 0.10 };
+const signed1 = d3.format("+.1f");
+const signed0 = d3.format("+.0f");
+
+function effectText(outcome, effect) {
+  return `${signed1(effect * 100)}${OUTCOME_STYLE[outcome].unit}`;
+}
+function rangeText(outcome, low, high) {
+  return `${signed1(low * 100)} to ${signed1(high * 100)}${OUTCOME_STYLE[outcome].unit}`;
+}
+// Axis numbers: whole numbers with a sign, and a plain 0.
+function effectTick(outcome) {
+  const unit = OUTCOME_STYLE[outcome].unit === "%" ? "%" : "";
+  return (effect) => (effect === 0 ? "0" : `${signed0(effect * 100)}${unit}`);
+}
+// A p-value with two decimals, or three when it is below 0.01, so a small one never shows as "0.00".
+function pText(p) {
+  return d3.format(p < 0.01 ? ".3f" : ".2f")(p);
+}
+// One sentence on whether a 95% range leaves room for "no change at all".
+// `noun` is "change" or "difference", whichever the panel's sentence is about.
+function clearOrNot(low, high, noun) {
+  return low < 0 && high > 0
+    ? `The 95% range includes zero, so the data do not show a clear ${noun}.`
+    : `The 95% range does not include zero, so the ${noun} is clear.`;
+}
+function rangeFact(outcome, low, high) {
+  return { value: rangeText(outcome, low, high), meaning: "is the 95% range, i.e. the values the data are compatible with" };
+}
+function pFact(p) {
+  return { value: `p = ${pText(p)}`, meaning: "is the chance of a gap at least this large if there were truly none. Below 0.05 counts as clear" };
+}
+
+// Where each period of the comparison sits on a quarter axis. Period 0 is
+// the quarter ChatGPT came out. A yearly result has one point per fiscal
+// year, placed at that year's first quarter so the year labels fall under it.
+function eventPoints(effect) {
+  const zero = effect.annual ? DATA.event_fiscal_year * 4 : quarterIndex(DATA.event_quarter);
+  const step = effect.annual ? 4 : 1;
+  return effect.points.map((point) => ({ ...point, index: zero + point.k * step }));
+}
+function periodLabel(effect, point) {
+  return effect.annual ? `Fiscal year ${point.index / 4}` : quarterLabel(point.index);
+}
+
+function drawExposureChart(effect, animate) {
+  const outcome = effect.outcome;
+  const area = frame("#chart-exposure", chartHeight(), { top: 34, right: 24, bottom: 36, left: 56 });
+  const points = eventPoints(effect);
+  const x = d3.scaleLinear().domain(d3.extent(points, (point) => point.index)).range([0, area.width]);
+  const detectable = effect.main.mde;
+  const y = d3.scaleLinear().domain(d3.extent([...points.flatMap((point) => [point.ci_low, point.ci_high]), detectable, -detectable]))
+    .nice().range([area.height, 0]);
+
+  // Grey band: gaps smaller than the data could detect. A dot inside it says little either way.
+  const band = area.layer("detectable");
+  glide(ensure(band, "rect", "band").attr("width", area.width).attr("fill", token("--fill")), animate)
+    .attr("y", y(detectable)).attr("height", y(-detectable) - y(detectable));
+  glide(ensure(band, "text", "marker-label").attr("x", 8).text("Too small to detect"), animate).attr("y", y(-detectable) - 8);
+  drawYAxis(area, y, effectTick(outcome), animate);
+  const zero = ensure(area.layer("zero"), "line", "rule").attr("x1", 0).attr("x2", area.width).attr("stroke", MUTED);
+  glide(zero, animate).attr("y1", y(0)).attr("y2", y(0));
+
+  // The 95% range of every period as one pale band, with the estimates as a line and dots on top.
+  const range = d3.area().x((point) => x(point.index)).y0((point) => y(point.ci_low)).y1((point) => y(point.ci_high));
+  const line = d3.line().x((point) => x(point.index)).y((point) => y(point.beta));
+  morphPath(area.layer("range").selectAll("path").data([points]).join("path").attr("fill", ACCENT).attr("fill-opacity", 0.18), range, animate);
+  morphPath(area.layer("line").selectAll("path").data([points]).join("path").attr("fill", "none").attr("stroke", ACCENT)
+    .attr("stroke-width", 3).attr("stroke-linejoin", "round").attr("stroke-linecap", "round"), line, animate);
+  const dots = area.layer("dots").selectAll("circle").data(points, (point) => point.index).join("circle")
+    .attr("r", area.narrow ? 3 : 4).attr("fill", ACCENT).attr("stroke", SURFACE).attr("stroke-width", 1.5)
+    .attr("cx", (point) => x(point.index)).attr("cy", (point) => y(point.beta));
+
+  drawQuarterAxis(area, x, animate);
+  // ChatGPT came out in period 0 for a quarterly result. A yearly result's
+  // period 0 is the first fiscal year mostly after it, so the marker sits just before that year.
+  const eventAt = effect.annual ? (DATA.event_fiscal_year - 0.5) * 4 : quarterIndex(DATA.event_quarter);
+  drawEventMarker(area, x(eventAt), animate);
+
+  const byIndex = new Map(points.map((point) => [point.index, point]));
+  addCrosshair(area, x, [...byIndex.keys()], (index) => {
+    const point = byIndex.get(index);
+    return `<b>${periodLabel(effect, point)}</b>Gap ${effectText(outcome, point.beta)}<br>` +
+      `95% range ${rangeText(outcome, point.ci_low, point.ci_high)}<br>` +
+      `${count(point.n_firms_high)} most exposed and ${count(point.n_firms_low)} least exposed companies`;
+  });
+}
+
+function versionRows(effect) {
+  return effect.versions.map((version) => ({
+    id: version.label, label: version.label, estimate: version.effect, low: version.ci_low, high: version.ci_high,
+    main: version.is_main, valueText: signed1(version.effect * 100),
+    tooltip: `<b>${version.label}</b>${effectText(effect.outcome, version.effect)}, p = ${pText(version.p_wild)}<br>` +
+      `95% range ${rangeText(effect.outcome, version.ci_low, version.ci_high)}<br>` +
+      `${count(version.n_firms_high)} most exposed and ${count(version.n_firms_low)} least exposed companies`,
+  }));
+}
+
+// The two ends of a dot-and-whisker axis: wide enough for every range and
+// for zero, rounded outwards, and cut at `highest` when one is given.
+function forestDomain(rows, highest) {
+  const [low, high] = d3.scaleLinear().domain(d3.extent([0, ...rows.flatMap((row) => [row.low, row.high])])).nice().domain();
+  return [low, highest === undefined ? high : Math.min(high, highest)];
+}
+
+function renderExposure(animate) {
+  const effect = oneOf(DATA.exposure_effects, "outcome", state.outcome);
+  const style = OUTCOME_STYLE[effect.outcome];
+  const main = effect.main;
+  setFigure("#result-exposure", effectText(effect.outcome, main.effect),
+    `is how much more ${style.inSentence} changed after ChatGPT at the ${count(main.n_firms_high)} companies in the most exposed third of industries ` +
+    `than at the ${count(main.n_firms_low)} in the least exposed third. ${clearOrNot(main.ci_low, main.ci_high, "change")}`);
+  setFacts("#facts-exposure", [
+    rangeFact(effect.outcome, main.ci_low, main.ci_high), pFact(main.p_wild),
+    { value: effectText(effect.outcome, main.mde).replace("+", ""), meaning: "is the smallest change the data would find 80% of the time. A smaller true change could be missed" },
+  ]);
+  d3.select("#caption-exposure").text(
+    `${style.axis}, by ${effect.annual ? "fiscal year" : "quarter"}. Each dot is the gap between the two groups minus their usual gap before ChatGPT, ` +
+    "so the dots before ChatGPT average zero. The pale blue band is the 95% range.");
+  d3.select("#note-exposure").text(
+    "A range that includes zero does not mean no effect, since a true change smaller than the data can detect would be missed. " +
+    `A test for a trend in the gap before ChatGPT gives p = ${pText(main.p_pre_slope_wild)} over the whole period before and ` +
+    `p = ${pText(main.p_pre_slope_recent_wild)} over its last two years. A small p-value there means the two groups were already drifting apart, which weakens the comparison. ` +
+    "P-values allow for companies in one industry moving together (wild cluster bootstrap by industry).");
+  drawExposureChart(effect, animate);
+
+  const rows = versionRows(effect);
+  drawForest("#chart-versions", rows, {
+    domain: forestDomain(rows, EFFECT_AXIS_HIGHEST[effect.outcome]), format: effectTick(effect.outcome),
+    axisTitle: style.axis, labelWidth: 350,
+  }, animate);
+}
+
+function renderUsage(animate) {
+  const outcome = state.outcome;
+  const style = OUTCOME_STYLE[outcome];
+  const usage = oneOf(DATA.usage_effects, "outcome", outcome);
+  const main = oneOf(usage.rows, "is_main", true);
+  setFigure("#result-usage", effectText(outcome, main.b),
+    `is how much more ${style.inSentence} changed after ChatGPT at the ${count(main.n_firms_using)} companies that were using AI by 2024 Q4 ` +
+    `than at the ${count(main.n_firms_not_using)} that were not. ${clearOrNot(main.ci_low, main.ci_high, "difference")}`);
+  // The heaviest users, the last row of the chart, are the comparison the paper finds a link for.
+  const heaviest = usage.rows.at(-1);
+  setFacts("#facts-usage", [
+    rangeFact(outcome, main.ci_low, main.ci_high), pFact(main.p_wild),
+    {
+      value: effectText(outcome, heaviest.b),
+      meaning: `for a company using AI in every quarter from 2022 Q4 to 2024 Q4 against one that never did (p = ${pText(heaviest.p_wild)})`,
+    },
+  ]);
+  const rows = usage.rows.map((row) => ({
+    id: row.label, label: row.label, estimate: row.b, low: row.ci_low, high: row.ci_high, main: row.is_main,
+    valueText: signed1(row.b * 100),
+    tooltip: `<b>${row.label}</b>${effectText(outcome, row.b)}, p = ${pText(row.p_wild)}<br>` +
+      `95% range ${rangeText(outcome, row.ci_low, row.ci_high)}<br>` +
+      `${count(row.n_firms_using)} companies using AI and ${count(row.n_firms_not_using)} not`,
+  }));
+  drawForest("#chart-usage", rows, { domain: forestDomain(rows), format: effectTick(outcome), axisTitle: style.axis, labelWidth: 350 }, animate);
+}
+
+// ------------------------------------------ how markets reacted to the spending
+// The three reactions that are drawn, each in its own small chart because
+// their units differ. `digits` is how many decimals a slope is written with.
+// Two are needed because several slopes are a few hundredths, which one decimal would show as 0.0.
+const REACTION_STYLE = {
+  stock_pct: { title: "Share price, against the S&P 500", unit: "%", axis: "Percentage points", digits: 2, events: "share-price" },
+  bond_pct: { title: "Bond price, against the other builders", unit: "%", axis: "Percentage points", digits: 2, events: "bond" },
+  cds_bp: { title: "CDS spread, against the other builders", unit: " basis points", axis: "Basis points", digits: 2, events: "CDS" },
+};
+const REACTIONS = Object.keys(REACTION_STYLE);
+const DRAWN_REACTION_ROWS = DATA.reactions.rows.filter((row) => REACTIONS.includes(row.reaction));
+// How each way of measuring a surprise is named on its button, and what one unit of it means.
+const VARIANT_STYLE = {
+  main: { segment: "Clipped 5%", per: "for a surprise as large as the whole forecast, with surprises cut at their 5th and 95th percentiles" },
+  "surprise clipped 1st/99th": { segment: "Clipped 1%", per: "for a surprise as large as the whole forecast, with surprises cut at their 1st and 99th percentiles" },
+  "surprise rank (0 to 1)": { segment: "Rank", per: "going from the smallest surprise to the largest" },
+};
+// The term of the first row, every announcement together, which the charts draw in blue.
+const ALL_EVENTS_LABEL = DATA.reactions.terms[0];
+
+function reactionRows(reaction, variant) {
+  const style = REACTION_STYLE[reaction];
+  const number = d3.format(`+.${style.digits}f`);
+  const found = DRAWN_REACTION_ROWS.filter((row) => row.reaction === reaction && row.variant === variant);
+  // Keep the order of the terms fixed: all, light borrowers, heavy borrowers, heavy minus light.
+  return DATA.reactions.terms.map((label) => {
+    const row = oneOf(found, "label", label);
+    return {
+      id: label, label, estimate: row.slope, low: row.ci_low, high: row.ci_high, main: label === ALL_EVENTS_LABEL,
+      valueText: number(row.slope),
+      tooltip: `<b>${label}</b>${number(row.slope)}${style.unit}, p = ${pText(row.p_cluster)}<br>` +
+        `95% range ${number(row.ci_low)} to ${number(row.ci_high)}${style.unit}<br>` +
+        `${count(row.n_events)} announcements by ${row.n_firms} companies`,
+    };
+  });
+}
+
+// One empty small chart per reaction, each with its title. Made once.
+function addReactionCharts() {
+  const blocks = d3.select("#multiples-reactions").selectAll("div").data(REACTIONS).join("div");
+  blocks.append("h4").attr("class", "multiple-title").attr("id", (reaction) => `title-${reaction}`).text((reaction) => REACTION_STYLE[reaction].title);
+  blocks.append("div").attr("class", "chart").append("svg").attr("id", (reaction) => `chart-${reaction}`)
+    .attr("role", "img").attr("aria-labelledby", (reaction) => `title-${reaction}`);
+}
+
+// The three smaller figures: how many announcements each reaction rests on,
+// from the rows for all announcements under the main measure of a surprise.
+function reactionFacts() {
+  return REACTIONS.map((reaction) => {
+    const row = oneOf(DRAWN_REACTION_ROWS.filter((one) => one.reaction === reaction && one.variant === "main"), "label", ALL_EVENTS_LABEL);
+    return { value: count(row.n_events), meaning: `${REACTION_STYLE[reaction].events} announcements by ${row.n_firms} companies` };
+  });
+}
+
+function renderReactions(animate) {
+  const summary = DATA.reactions;
+  setFigure("#result-reactions", `${summary.n_clear} of ${summary.n_estimates}`,
+    `estimates of how share prices, bond prices and CDS spreads move with a spending surprise are clearly different from zero ` +
+    `(p below ${summary.clear_below_p}). The smallest p-value is ${pText(summary.smallest_p)}.`);
+  setFacts("#facts-reactions", reactionFacts());
+  d3.select("#caption-reactions").text(
+    `Each dot is the move ${VARIANT_STYLE[state.reaction_variant].per}. Lines are 95% ranges. ` +
+    "Heavy borrowers are the companies whose debt is above the median share of their assets.");
+  d3.select("#note-reactions").text(
+    "A CDS spread is the yearly price of insuring a company's debt against default, in basis points (hundredths of a percentage point). " +
+    "Worried lenders would show as a CDS spread right of zero and a bond price left of zero, more so for heavy borrowers. " +
+    "The ranges are wide, so moderate reactions cannot be ruled out. " +
+    `The ${summary.n_estimates} estimates also include ${summary.n_estimates - DRAWN_REACTION_ROWS.length} on the logarithm of the CDS spread, which are not drawn. ` +
+    "P-values allow for one company's announcements moving together (clustered by company).");
+  for (const reaction of REACTIONS) {
+    // The axis covers all three ways of measuring a surprise, so it stays put when the choice changes.
+    const every = DRAWN_REACTION_ROWS.filter((row) => row.reaction === reaction).map((row) => ({ low: row.ci_low, high: row.ci_high }));
+    drawForest(`#chart-${reaction}`, reactionRows(reaction, state.reaction_variant), {
+      domain: forestDomain(every), format: (slope) => (slope === 0 ? "0" : d3.format("+")(slope)),
+      axisTitle: REACTION_STYLE[reaction].axis, labelWidth: 200,
+    }, animate);
+  }
+}
+
+// ------------------------------------------------ what more Spark workers bought
+const SPARK = DATA.spark;
+const SPARK_MEASURES = {
+  speedup: {
+    segment: "Speed-up", column: "speedup", title: "Speed of the Spark job against one machine",
+    label: (value) => `${d3.format(".2f")(value)}×`, tick: (value) => `${value}×`,
+    figure: (value) => `${d3.format(".2f")(value)} times`,
+  },
+  cost_per_gb: {
+    segment: "Cost per GB", column: "cost_per_gb", title: "Cost of the Spark job per GB of filings read",
+    label: (value) => `$${d3.format(".3f")(value)}`, tick: (value) => `$${d3.format(".2f")(value)}`,
+  },
+  wall_seconds: {
+    segment: "Run time", column: "wall_seconds", title: "Run time of the Spark job",
+    label: (value) => `${d3.format(".0f")(value)} s`, tick: (value) => `${value} s`,
+  },
+};
+function clusterName(size) {
+  return size.workers === 1 ? "1 machine" : `${size.workers} workers`;
+}
+
+function drawSparkChart(animate) {
+  const measure = SPARK_MEASURES[state.spark_measure];
+  const showIdeal = state.spark_measure === "speedup";
+  const area = frame("#chart-spark", chartHeight(), { top: 34, right: 44, bottom: 58, left: 60 });
+  const sizes = SPARK.sizes;
+  const x = d3.scalePoint().domain(sizes.map((size) => size.workers)).range([0, area.width]).padding(0.35);
+  const top = d3.max(sizes, (size) => Math.max(size[measure.column], showIdeal ? size.ideal_speedup : 0));
+  const y = d3.scaleLinear().domain([0, top]).nice().range([area.height, 0]);
+
+  drawYAxis(area, y, measure.tick, animate, 4);
+  // Two lines under each point: the cluster, then the CPUs that run Spark tasks on it.
+  const names = area.layer("sizes").selectAll("text").data(sizes).join("text")
+    .attr("text-anchor", "middle").attr("transform", (size) => `translate(${x(size.workers)},${area.height + 24})`);
+  names.selectAll("tspan").data((size) => [clusterName(size), `${size.task_vcpus} CPUs`]).join("tspan")
+    .attr("x", 0).attr("dy", (line, i) => (i === 0 ? 0 : 19)).text((line) => line);
+
+  // The ideal: twice the CPUs, twice the speed. Only the speed-up has one.
+  const ideal = d3.line().x((size) => x(size.workers)).y((size) => y(showIdeal ? size.ideal_speedup : size[measure.column]));
+  const idealGroup = area.layer("ideal");
+  morphPath(idealGroup.selectAll("path").data([sizes]).join("path").attr("fill", "none").attr("stroke", CONTEXT_STRONG)
+    .attr("stroke-width", 2).attr("stroke-dasharray", "5 5"), ideal, animate);
+  const last = sizes.at(-1);
+  glide(outlined(ensure(idealGroup, "text", "series-label")).attr("text-anchor", "end").text("Ideal"), animate)
+    .attr("x", x(last.workers) - 10).attr("y", y(showIdeal ? last.ideal_speedup : last[measure.column]) + 5);
+  // morphPath sets each path's own opacity, so the whole group is faded instead.
+  idealGroup.interrupt();
+  (moving(animate) ? idealGroup.transition().duration(FADE_MS).ease(d3.easeCubicOut) : idealGroup).attr("opacity", showIdeal ? 1 : 0);
+
+  const line = d3.line().x((size) => x(size.workers)).y((size) => y(size[measure.column]));
+  morphPath(area.layer("line").selectAll("path").data([sizes]).join("path").attr("fill", "none").attr("stroke", ACCENT)
+    .attr("stroke-width", 3).attr("stroke-linejoin", "round").attr("stroke-linecap", "round"), line, animate);
+  const ends = area.layer("points").selectAll("g").data(sizes, (size) => size.workers).join((enter) => {
+    const group = enter.append("g");
+    group.append("circle").attr("r", 5.5).attr("fill", ACCENT).attr("stroke", SURFACE).attr("stroke-width", 2);
+    // The figure sits under its dot. Above it, it would lie on the dashed ideal line, which is never below the measured one.
+    outlined(group.append("text").attr("class", "value-label").attr("text-anchor", "middle").attr("y", 28));
+    // A larger invisible circle, so a finger does not have to hit the dot itself.
+    group.append("circle").attr("class", "catcher").attr("r", 22).attr("fill", "transparent");
+    return group;
+  });
+  ends.select("text").text((size) => measure.label(size[measure.column]));
+  glide(ends, animate).attr("transform", (size) => `translate(${x(size.workers)},${y(size[measure.column])})`);
+  ends.select(".catcher")
+    .on("pointermove pointerdown", (event, size) => showTooltip(event,
+      `<b>${clusterName(size)}, ${size.task_vcpus} CPUs</b>` +
+      `Run time ${size.run_seconds.map((seconds) => `${d3.format(".0f")(seconds)} s`).join(" and ")}<br>` +
+      `${SPARK_MEASURES.speedup.label(size.speedup)} the speed of one machine, ideal ${size.ideal_speedup}×<br>` +
+      `${SPARK_MEASURES.cost_per_gb.label(size.cost_per_gb)} per GB`))
+    .on("pointerleave", hideTooltip);
+}
+
+function renderSpark(animate) {
+  const [first, last] = [SPARK.sizes[0], SPARK.sizes.at(-1)];
+  const measure = SPARK_MEASURES[state.spark_measure];
+  const firstCluster = `${clusterName(first)} (${first.task_vcpus} CPUs)`;
+  const lastCluster = `${clusterName(last)} (${last.task_vcpus} CPUs)`;
+  const sentences = {
+    speedup: `as fast on ${lastCluster} as on ${firstCluster}. A job that split perfectly would have run ${last.ideal_speedup} times as fast.`,
+    cost_per_gb: `per GB of filings on ${lastCluster}, against ${measure.label(first.cost_per_gb)} on ${firstCluster}. The larger cluster finished sooner but cost more.`,
+    wall_seconds: `to read ${d3.format(".2f")(SPARK.input_gb)} GB of filings on ${lastCluster}, against ${measure.label(first.wall_seconds)} on ${firstCluster}.`,
+  };
+  setFigure("#result-spark", (measure.figure || measure.label)(last[measure.column]), sentences[state.spark_measure]);
+  d3.select("#title-spark").text(measure.title);
+  d3.select("#caption-spark").text(
+    `Each point is the average of two runs on ${d3.format(".2f")(SPARK.input_gb)} GB of filings from 2024. ` +
+    "One machine and 2 workers both run Spark tasks on 4 CPUs, so the ideal speed-up between them is 1." +
+    (state.spark_measure === "speedup" ? " The dashed line is the ideal, where twice the CPUs give twice the speed." : ""));
+  drawSparkChart(animate);
+}
+
+// --------------------------------------------------- what the labelling cost
+const LABELLING = DATA.labelling;
+// `best` picks the setup the large figure quotes: the fastest, or the cheapest.
+const LABEL_MEASURES = {
+  docs_per_hour: {
+    segment: "Snippets an hour", column: "docs_per_hour", title: "Snippets labelled an hour, by setup",
+    label: (value) => count(Math.round(value)), best: d3.greatest,
+    sentence: (setup) => `snippets an hour is the fastest setup, ${setup.config}. It labelled ${count(setup.n_units)} snippets in ${d3.format(".1f")(setup.wall_hours)} hours.`,
+  },
+  usd_per_1000_docs: {
+    segment: "US$ per 1,000", column: "usd_per_1000_docs", title: "Cost of labelling 1,000 snippets, by setup",
+    label: (value) => `$${d3.format(".2f")(value)}`, best: d3.least,
+    sentence: (setup) => `per 1,000 snippets is the cheapest setup, ${setup.config}. Its ${count(setup.n_units)} snippets cost $${d3.format(".2f")(setup.usd_total)} in all.`,
+  },
+};
+const TEXT_SOURCES = { sec: "SEC filings", call: "earnings calls" };
+
+function labellingFacts() {
+  const scores = LABELLING.accuracy;
+  const kappa = d3.format(".2f");
+  return [
+    {
+      value: percent1(scores.model.accuracy),
+      meaning: `of ${scores.n_units} test snippets from SEC filings got the same stage from the hosted model as from the reference labels (kappa ${kappa(scores.model.kappa)})`,
+    },
+    {
+      value: percent1(scores.keyword_rule.accuracy),
+      meaning: `for a keyword rule, the simple method the model had to beat (kappa ${kappa(scores.keyword_rule.kappa)})`,
+    },
+    {
+      value: scores.passes ? "Bar met" : "Bar not met",
+      meaning: "Kappa measures agreement beyond chance, and the project set its bar before the test. Earnings-call labels have no such test",
+    },
+  ];
+}
+
+function renderLabelling(animate) {
+  const measure = LABEL_MEASURES[state.label_measure];
+  const best = measure.best(LABELLING.setups, (setup) => setup[measure.column]);
+  setFigure("#result-labelling", measure.label(best[measure.column]), measure.sentence(best));
+  setFacts("#facts-labelling", labellingFacts());
+  d3.select("#title-labelling").text(measure.title);
+  const rows = LABELLING.setups.map((setup) => {
+    if (!(setup.source in TEXT_SOURCES)) throw new Error(`no plain name for the text source "${setup.source}"`);
+    return {
+      id: setup.config, label: `${setup.config} (${TEXT_SOURCES[setup.source]})`, value: setup[measure.column],
+      valueText: measure.label(setup[measure.column]), main: true,
+      tooltip: `<b>${setup.config}</b>${count(setup.n_units)} snippets from ${TEXT_SOURCES[setup.source]}<br>` +
+        `${LABEL_MEASURES.docs_per_hour.label(setup.docs_per_hour)} an hour, ${d3.format(".1f")(setup.wall_hours)} hours<br>` +
+        `${LABEL_MEASURES.usd_per_1000_docs.label(setup.usd_per_1000_docs)} per 1,000, $${d3.format(".2f")(setup.usd_total)} in all`,
+    };
+  });
+  drawBars("#chart-labelling", rows, d3.max(rows, (row) => row.value), animate);
+}
+
 // ----------------------------------------------------------------- the page
 // The parts that never change with the viewer's choices.
 function fillFixedText() {
   d3.select("#valuation-date").text(longDate(DATA.valuation_date));
   d3.select("#min-firms").text(DATA.min_firms);
+  d3.select("#base-first-year").text(BASE.first_year);
+  // The number of companies behind the share-price reactions, the largest of the three samples.
+  d3.select("#reaction-firms").text(d3.max(DRAWN_REACTION_ROWS, (row) => row.n_firms));
   // The key lists the stages in the order they are stacked in the chart, top band first.
   d3.select("#legend-stages").selectAll("li").data(DATA.stages).join("li")
     .html((stage) => `<span class="swatch" style="background:${STAGE_STYLE[stage].colour}"></span>` +
@@ -723,10 +1567,19 @@ function fillFixedText() {
 function renderAll(animate) {
   syncControls();
   renderRequired(animate);
+  renderBaseRate(animate);
   renderPayoff(animate);
   renderAdoption(animate);
+  renderTalk(animate);
+  renderExposure(animate);
+  renderUsage(animate);
+  renderReactions(animate);
+  renderSpark(animate);
+  renderLabelling(animate);
 }
 
+// The grid opens on its first row, the sector where the most companies talk about AI or test it without using it.
+state.gap_sector = TALK_ORDER[0];
 addControls();
 fillFixedText();
 renderAll(false);

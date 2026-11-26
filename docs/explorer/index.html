@@ -10,7 +10,7 @@
   to it:
     data.js       the numbers, written by `python -m src.charts.build_explorer`
     vendor/       D3, the charting library, with its licence
-    explorer.js   the code that draws the three panels
+    explorer.js   the code that draws every panel
   The text below is fixed and holds no results. Every result on the page is
   filled in by explorer.js from data.js, so the page cannot quote a figure
   the result tables do not hold.
@@ -102,11 +102,16 @@
   section { margin-top: var(--space-7); }
 
   /* --------------------------------------------------------------- layout
-     On a phone or a narrow window the controls sit above their chart.
-     From 1100px the controls move to a narrow left column that stays on
-     screen while its chart scrolls, so in a demo the choice and its effect
-     are visible together without scrolling between them. */
-  .panel { margin-top: var(--space-5); }
+     Each section is one .panel with two parts. .side holds the section's
+     heading, its one-line introduction and its controls. .results holds the
+     large figure and the charts.
+     On a phone or a narrow window the two parts stack: heading, introduction,
+     controls, then the result.
+     From 1100px they sit side by side, so the heading and the large figure
+     start at the same height and the section reads as two columns from its
+     first line. The left column stays on screen while its charts scroll, so
+     in a demo the choice and its effect are visible together. */
+  .side .controls { margin-top: var(--space-5); }
   .controls {
     display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
     gap: var(--space-5); margin-bottom: var(--space-6); align-items: start;
@@ -116,7 +121,16 @@
     header, main, footer { padding: 0 var(--space-6); }
     header { padding-top: var(--space-7); }
     .panel { display: grid; grid-template-columns: 340px minmax(0, 1fr); column-gap: var(--space-7); align-items: start; }
-    .controls { grid-template-columns: minmax(0, 1fr); margin-bottom: 0; position: sticky; top: var(--space-5); }
+    /* The whole left column sticks as one unit. If it is taller than the
+       window (a short laptop screen, or several "?" notes open) it scrolls
+       on its own, so no control is ever out of reach. The 6px of padding
+       and the matching negative margin leave room for the focus ring, which
+       a scrolling box would otherwise cut off. */
+    .side {
+      position: sticky; top: var(--space-5); max-height: calc(100vh - 2 * var(--space-5)); overflow-y: auto;
+      padding: 6px; margin: -6px;
+    }
+    .controls { grid-template-columns: minmax(0, 1fr); margin-bottom: 0; }
   }
 
   /* ------------------------------------------------------------- controls
@@ -173,11 +187,21 @@
   .key strong { color: var(--text); font-weight: var(--weight-strong); }
   .swatch { width: 14px; height: 14px; border-radius: var(--radius-swatch); margin-top: 4px; }
 
+  /* What the colours of the sector grid mean: a strip from the lightest to
+     the darkest cell, with the share at each end. explorer.js uses the same
+     two colours, mixed the same way, for the cells. */
+  .scale-key { font-size: var(--type-small); line-height: 1.45; color: var(--text-secondary); }
+  .scale-strip { height: 14px; border-radius: var(--radius-swatch); background: linear-gradient(to right, var(--fill), var(--stage-using)); }
+  .scale-ends { display: flex; justify-content: space-between; margin-top: var(--space-1); font-variant-numeric: tabular-nums; }
+
   /* -------------------------------------------------------------- results
      Each panel's result is one large figure with one sentence beside it.
      Digits are tabular (all the same width) so the figure does not jiggle
      sideways when a choice changes it. */
-  .figure { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); }
+  /* The figure and its sentence share a first baseline, so the figure always
+     starts at the top of the block, level with the section's heading in the
+     other column, however many lines the sentence runs to. */
+  .figure { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-5); }
   .figure-value {
     font-size: clamp(44px, 2rem + 3vw, var(--type-figure)); line-height: 1; font-weight: var(--weight-strong);
     letter-spacing: -0.025em; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap;
@@ -194,6 +218,12 @@
   .chart-head .caption { margin-top: var(--space-1); }
   .chart { position: relative; margin-top: var(--space-4); }
   .chart + .caption { margin-top: var(--space-3); }
+
+  /* Small charts of the same kind side by side, each with its own short
+     title. They wrap to one per line when the column is narrow. */
+  .multiples { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--space-5); margin-top: var(--space-4); }
+  .multiples .chart { margin-top: var(--space-2); }
+  .multiple-title { font-size: var(--type-body); font-weight: var(--weight-strong); line-height: 1.3; margin: 0; }
 
   /* Notes that only some readers want, closed until asked for. */
   details { margin-top: var(--space-4); }
@@ -221,6 +251,12 @@
   svg .series-label { font-size: 15px; fill: var(--text); }
   svg .marker-label { font-size: 14px; fill: var(--text-secondary); }
   svg .axis-title { font-size: 14px; fill: var(--text-secondary); }
+  svg .row-label { font-size: 15px; fill: var(--text-secondary); }
+  svg .row-label.chosen { fill: var(--text); font-weight: var(--weight-strong); }
+  svg .row-value { font-size: 15px; fill: var(--text-secondary); }
+  svg .row-value.chosen { fill: var(--text); font-weight: var(--weight-strong); }
+  svg .small-label { font-size: 12px; }
+  svg .clickable { cursor: pointer; }
   .axis path, .axis line, .grid line { stroke: var(--grid); }
   .grid path { display: none; }
   /* Grid lines drawn across the filled stage bands are white, so the shares
@@ -260,10 +296,10 @@
 <main>
 
 <section id="panel-required">
-  <h2>What the share prices require</h2>
-  <p class="intro">The AI revenue a year that would make the five builders' share prices of <span id="valuation-date"></span> reasonable.</p>
-
   <div class="panel">
+    <div class="side">
+    <h2>What the share prices require</h2>
+    <p class="intro">The AI revenue a year that would make the five builders' share prices of <span id="valuation-date"></span> reasonable.</p>
     <div class="controls">
       <div class="field">
         <div class="field-head">
@@ -290,6 +326,7 @@
         <div class="segments" id="control-anchor" role="radiogroup" aria-labelledby="label-anchor"></div>
       </div>
     </div>
+    </div>
 
     <div class="results">
       <div class="figure" id="result-required" aria-live="polite">
@@ -305,11 +342,63 @@
   </div>
 </section>
 
-<section id="panel-payoff">
-  <h2>What customers must earn</h2>
-  <p class="intro">The builders' AI revenue is a cost to their customers, who keep paying only if AI earns them more than it costs. That sets a bar for the profits of US companies.</p>
-
+<section id="panel-base-rate">
   <div class="panel">
+    <div class="side">
+    <h2>How often companies grew that fast</h2>
+    <p class="intro">The growth the builders' AI revenue needs, set against the sales growth of every large US listed company since <span id="base-first-year"></span>.</p>
+    <div class="controls">
+      <div class="field">
+        <div class="field-head">
+          <span class="field-label" id="label-base-discount-rate">Discount rate</span>
+          <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-base-discount-rate" aria-label="About the discount rate">?</button>
+        </div>
+        <p class="hint" id="hint-base-discount-rate" hidden>The same choice as in the first chart. Changing it here changes that chart too.</p>
+        <div class="segments" id="control-base-discount-rate" role="radiogroup" aria-labelledby="label-base-discount-rate"></div>
+      </div>
+      <div class="field">
+        <div class="field-head">
+          <span class="field-label" id="label-base-ai-margin">AI profit margin</span>
+          <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-base-ai-margin" aria-label="About the AI profit margin">?</button>
+        </div>
+        <p class="hint" id="hint-base-ai-margin" hidden>The same choice as in the first chart. Changing it here changes that chart too.</p>
+        <div class="segments" id="control-base-ai-margin" role="radiogroup" aria-labelledby="label-base-ai-margin"></div>
+      </div>
+      <div class="field">
+        <div class="field-head">
+          <span class="field-label" id="label-base-anchor">AI revenue in 2026</span>
+          <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-base-anchor" aria-label="About the AI revenue in 2026">?</button>
+        </div>
+        <p class="hint" id="hint-base-anchor" hidden>The same choice as in the first chart. It also decides which companies are comparable, namely those whose sales were at least half this starting figure.</p>
+        <div class="segments" id="control-base-anchor" role="radiogroup" aria-labelledby="label-base-anchor"></div>
+      </div>
+    </div>
+    </div>
+
+    <div class="results">
+      <div class="figure" id="result-base-rate" aria-live="polite">
+        <p class="figure-value"></p>
+        <p class="figure-text"></p>
+      </div>
+      <dl class="facts" id="facts-base-rate"></dl>
+      <div class="chart-head">
+        <h3 id="title-base-rate">Share of companies that ever kept up each growth rate for nine years</h3>
+        <p class="caption" id="caption-base-rate"></p>
+      </div>
+      <div class="chart"><svg id="chart-base-rate" role="img" aria-labelledby="title-base-rate"></svg></div>
+      <details>
+        <summary>Notes on this chart</summary>
+        <p class="caption" id="note-base-rate"></p>
+      </details>
+    </div>
+  </div>
+</section>
+
+<section id="panel-payoff">
+  <div class="panel">
+    <div class="side">
+    <h2>What customers must earn</h2>
+    <p class="intro">The builders' AI revenue is a cost to their customers, who keep paying only if AI earns them more than it costs. That sets a bar for the profits of US companies.</p>
     <div class="controls">
       <div class="field">
         <div class="field-head">
@@ -344,6 +433,7 @@
         <div class="segments" id="control-value-multiple" role="radiogroup" aria-labelledby="label-value-multiple"></div>
       </div>
     </div>
+    </div>
 
     <div class="results">
       <div class="figure" id="result-payoff" aria-live="polite">
@@ -360,15 +450,21 @@
         <summary>Notes on this chart</summary>
         <p class="caption" id="note-payoff"></p>
       </details>
+
+      <div class="chart-head">
+        <h3 id="title-productivity">How fast US output per hour grew a year</h3>
+        <p class="caption" id="caption-productivity"></p>
+      </div>
+      <div class="chart"><svg id="chart-productivity" role="img" aria-labelledby="title-productivity"></svg></div>
     </div>
   </div>
 </section>
 
 <section id="panel-adoption">
-  <h2>Who is adopting AI</h2>
-  <p class="intro">A language model read what each US listed company in our study said about AI in its reports and earnings calls since 2019, and gave the company one AI stage per quarter.</p>
-
   <div class="panel">
+    <div class="side">
+    <h2>Who is adopting AI</h2>
+    <p class="intro">A language model read what each US listed company in our study said about AI in its reports and earnings calls since 2019, and gave the company one AI stage per quarter.</p>
     <div class="controls">
       <div class="field">
         <div class="field-head">
@@ -387,6 +483,7 @@
         <div class="segments" id="control-smooth" role="radiogroup" aria-labelledby="label-smooth"></div>
       </div>
       <ul class="key" id="legend-stages" aria-label="The four AI stages"></ul>
+    </div>
     </div>
 
     <div class="results">
@@ -410,11 +507,236 @@
   </div>
 </section>
 
+<section id="panel-talk">
+  <div class="panel">
+    <div class="side">
+    <h2>Talking about AI against using it</h2>
+    <p class="intro">The same AI stages, per sector and quarter. The companies that at least talk about AI are compared with the companies that use it.</p>
+    <div class="controls">
+      <div class="field">
+        <div class="field-head">
+          <label class="field-label" for="control-talk-sector">Sector</label>
+          <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-talk-sector" aria-label="About picking a sector">?</button>
+        </div>
+        <p class="hint" id="hint-talk-sector" hidden>Pick a sector here, or click its row in the chart.</p>
+        <select id="control-talk-sector"></select>
+      </div>
+      <div class="field">
+        <div class="field-head">
+          <span class="field-label" id="label-talk-measure">Share of companies that</span>
+          <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-talk-measure" aria-label="About the three shares">?</button>
+        </div>
+        <p class="hint" id="hint-talk-measure" hidden>Talk or test counts the companies that mention AI or run a trial, without having AI in regular use. Talk or more adds the companies that use it.</p>
+        <div class="segments" id="control-talk-measure" role="radiogroup" aria-labelledby="label-talk-measure"></div>
+      </div>
+      <div class="field">
+        <div class="field-head">
+          <span class="field-label" id="label-talk-smooth">Each cell shows</span>
+          <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-talk-smooth" aria-label="About the four-quarter average">?</button>
+        </div>
+        <p class="hint" id="hint-talk-smooth" hidden>Annual reports come out in the first quarter and say more about AI than quarterly reports, so the single-quarter shares jump every first quarter. The four-quarter average removes that jump. It is the same choice as in the section above.</p>
+        <div class="segments" id="control-talk-smooth" role="radiogroup" aria-labelledby="label-talk-smooth"></div>
+      </div>
+      <div class="scale-key" id="key-talk" aria-label="What the cell colours mean">
+        <div class="scale-strip"></div>
+        <div class="scale-ends"><span id="key-talk-low"></span><span id="key-talk-high"></span></div>
+      </div>
+    </div>
+    </div>
+
+    <div class="results">
+      <div class="figure" id="result-talk" aria-live="polite">
+        <p class="figure-value"></p>
+        <p class="figure-text"></p>
+      </div>
+      <div class="chart-head">
+        <h3 id="title-talk"></h3>
+        <p class="caption" id="caption-talk"></p>
+      </div>
+      <div class="chart"><svg id="chart-talk" role="img" aria-labelledby="title-talk"></svg></div>
+    </div>
+  </div>
+</section>
+
+<section id="panel-exposure">
+  <div class="panel">
+    <div class="side">
+    <h2>Whether exposed companies pulled ahead</h2>
+    <p class="intro">Companies in the third of industries where AI could do most of the work are compared with the third where it could do least, before and after ChatGPT.</p>
+    <div class="controls">
+      <div class="field">
+        <div class="field-head">
+          <label class="field-label" for="control-exposure-outcome">Company result</label>
+          <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-exposure-outcome" aria-label="About the three company results">?</button>
+        </div>
+        <p class="hint" id="hint-exposure-outcome" hidden>Operating margin is operating profit before depreciation per $1 of sales. Revenue per employee is a year's sales per member of staff. Forecast revisions count the analysts raising their earnings forecast minus those cutting it, per 100 analysts.</p>
+        <select id="control-exposure-outcome"></select>
+      </div>
+    </div>
+    </div>
+
+    <div class="results">
+      <div class="figure" id="result-exposure" aria-live="polite">
+        <p class="figure-value"></p>
+        <p class="figure-text"></p>
+      </div>
+      <dl class="facts" id="facts-exposure"></dl>
+      <div class="chart-head">
+        <h3 id="title-exposure">Most exposed minus least exposed companies, period by period</h3>
+        <p class="caption" id="caption-exposure"></p>
+      </div>
+      <div class="chart"><svg id="chart-exposure" role="img" aria-labelledby="title-exposure"></svg></div>
+      <details>
+        <summary>Notes on this chart</summary>
+        <p class="caption" id="note-exposure"></p>
+      </details>
+
+      <div class="chart-head">
+        <h3 id="title-versions">The same comparison with one choice changed at a time</h3>
+        <p class="caption">The blue row is the main result, the average gap after ChatGPT against before. Each grey row changes one choice. Lines are 95% ranges. The score row is per standard deviation of exposure, so its size cannot be compared with the other rows.</p>
+      </div>
+      <div class="chart"><svg id="chart-versions" role="img" aria-labelledby="title-versions"></svg></div>
+    </div>
+  </div>
+</section>
+
+<section id="panel-usage">
+  <div class="panel">
+    <div class="side">
+    <h2>Whether companies that use AI did better</h2>
+    <p class="intro">The AI stages say which companies used AI. Their change in results after ChatGPT is compared with the change at companies that did not use it.</p>
+    <div class="controls">
+      <div class="field">
+        <div class="field-head">
+          <label class="field-label" for="control-usage-outcome">Company result</label>
+          <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-usage-outcome" aria-label="About the three company results">?</button>
+        </div>
+        <p class="hint" id="hint-usage-outcome" hidden>Operating margin is operating profit before depreciation per $1 of sales. Revenue per employee is a year's sales per member of staff. Forecast revisions count the analysts raising their earnings forecast minus those cutting it, per 100 analysts. It is the same choice as in the section above.</p>
+        <select id="control-usage-outcome"></select>
+      </div>
+    </div>
+    </div>
+
+    <div class="results">
+      <div class="figure" id="result-usage" aria-live="polite">
+        <p class="figure-value"></p>
+        <p class="figure-text"></p>
+      </div>
+      <dl class="facts" id="facts-usage"></dl>
+      <div class="chart-head">
+        <h3 id="title-usage">Extra change for companies using AI, by how use is counted</h3>
+        <p class="caption">Lines are 95% ranges. The last row compares a company using AI in every quarter from 2022 Q4 to 2024 Q4 with a company that never used it.</p>
+      </div>
+      <div class="chart"><svg id="chart-usage" role="img" aria-labelledby="title-usage"></svg></div>
+      <p class="caption">This is a link and does not show cause. Companies that do well have more money to adopt AI and more good news to report.</p>
+    </div>
+  </div>
+</section>
+
+<section id="panel-reactions">
+  <div class="panel">
+    <div class="side">
+    <h2>How markets reacted to the spending</h2>
+    <p class="intro">When a company building AI data centres reports more capital spending than analysts forecast, its share price, its bonds and the cost of insuring its debt could all move. <span id="reaction-firms"></span> such companies are covered.</p>
+    <div class="controls">
+      <div class="field">
+        <div class="field-head">
+          <span class="field-label" id="label-reaction-variant">Size of a surprise</span>
+          <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-reaction-variant" aria-label="About how a surprise is measured">?</button>
+        </div>
+        <p class="hint" id="hint-reaction-variant" hidden>A surprise is the reported capital spending minus the analysts' forecast, divided by the forecast. A tiny forecast can turn a normal quarter into a surprise above 1,000%, so the extremes are cut at the 5th and 95th percentiles, or at the 1st and 99th. Rank replaces each surprise by its place from the smallest (0) to the largest (1).</p>
+        <div class="segments" id="control-reaction-variant" role="radiogroup" aria-labelledby="label-reaction-variant"></div>
+      </div>
+    </div>
+    </div>
+
+    <div class="results">
+      <div class="figure" id="result-reactions" aria-live="polite">
+        <p class="figure-value"></p>
+        <p class="figure-text"></p>
+      </div>
+      <dl class="facts" id="facts-reactions"></dl>
+      <div class="chart-head">
+        <h3 id="title-reactions">Move over the two days around a spending announcement</h3>
+        <p class="caption" id="caption-reactions"></p>
+      </div>
+      <div class="multiples" id="multiples-reactions"></div>
+      <details>
+        <summary>Notes on these charts</summary>
+        <p class="caption" id="note-reactions"></p>
+      </details>
+    </div>
+  </div>
+</section>
+
+<section id="panel-spark">
+  <div class="panel">
+    <div class="side">
+    <h2>What more Spark workers bought</h2>
+    <p class="intro">A Spark job on Google Cloud finds the AI passages in the SEC filings. The same job ran on the 2024 filings on four cluster sizes, twice each.</p>
+    <div class="controls">
+      <div class="field">
+        <div class="field-head">
+          <span class="field-label" id="label-spark-measure">Show</span>
+          <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-spark-measure" aria-label="About the three measures">?</button>
+        </div>
+        <p class="hint" id="hint-spark-measure" hidden>Speed-up is the run time on one machine divided by the run time on the cluster. Cost uses Google's list prices for its us-east1 region.</p>
+        <div class="segments" id="control-spark-measure" role="radiogroup" aria-labelledby="label-spark-measure"></div>
+      </div>
+    </div>
+    </div>
+
+    <div class="results">
+      <div class="figure" id="result-spark" aria-live="polite">
+        <p class="figure-value"></p>
+        <p class="figure-text"></p>
+      </div>
+      <div class="chart-head">
+        <h3 id="title-spark"></h3>
+        <p class="caption" id="caption-spark"></p>
+      </div>
+      <div class="chart"><svg id="chart-spark" role="img" aria-labelledby="title-spark"></svg></div>
+    </div>
+  </div>
+</section>
+
+<section id="panel-labelling">
+  <div class="panel">
+    <div class="side">
+    <h2>What the labelling cost</h2>
+    <p class="intro">Language models gave every AI snippet its stage. Text from SEC filings went to a hosted model. Earnings-call text went to a model on our own GPU, the only option its licence allows.</p>
+    <div class="controls">
+      <div class="field">
+        <div class="field-head">
+          <span class="field-label" id="label-label-measure">Show</span>
+          <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-label-measure" aria-label="About the two measures">?</button>
+        </div>
+        <p class="hint" id="hint-label-measure" hidden>A snippet is a short piece of AI text from a filing or a call. Cost is the list price of the tokens for the hosted model, and the price of the GPU hours for our own.</p>
+        <div class="segments" id="control-label-measure" role="radiogroup" aria-labelledby="label-label-measure"></div>
+      </div>
+    </div>
+    </div>
+
+    <div class="results">
+      <div class="figure" id="result-labelling" aria-live="polite">
+        <p class="figure-value"></p>
+        <p class="figure-text"></p>
+      </div>
+      <dl class="facts" id="facts-labelling"></dl>
+      <div class="chart-head">
+        <h3 id="title-labelling"></h3>
+        <p class="caption">The three setups use different models on different text, so the rows describe the setups as they were used and are not a ranking.</p>
+      </div>
+      <div class="chart"><svg id="chart-labelling" role="img" aria-labelledby="title-labelling"></svg></div>
+    </div>
+  </div>
+</section>
+
 </main>
 
 <footer>
   <h2>Where the numbers come from</h2>
-  <p class="caption">Share prices, company accounts and earnings calls come from WRDS, Wharton's research data service. Company reports come from the SEC's public filing archive. US corporate profits and consumer prices come from FRED, the St. Louis Fed's public database.</p>
+  <p class="caption">Share prices, company accounts and earnings calls come from WRDS, Wharton's research data service. Company reports come from the SEC's public filing archive. US corporate profits, output per hour and consumer prices come from FRED, the St. Louis Fed's public database. Cloud and model costs use Google's, OpenAI's and Colab's list prices.</p>
   <p class="caption">Every figure built from company data covers at least <span id="min-firms"></span> companies, and no single company's data is shown. The page is built from the public tables in the project's <code>results/</code> folder by <code>python -m src.charts.build_explorer</code>. The charts are drawn with D3 7.9.0 (ISC licence).</p>
 </footer>
 
