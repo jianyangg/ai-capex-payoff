@@ -12,6 +12,16 @@ The same code ran twice. The laptop trial (finished 23 Nov 2026) used 106 compan
 
 To set the project up and run it yourself, follow [SETUP.md](SETUP.md).
 
+## The answer
+
+**Not visibly yet, and the bar it has to clear is close to the best decade US companies have ever had.**
+
+The share prices of Microsoft, Alphabet, Amazon, Meta and Oracle on 23 Nov 2026 only make sense if AI brings them $1.7tn to $6.8tn of revenue a year by 2035, $3.2tn in the middle case (Q1). That revenue is a cost to their customers, and customers keep paying only if AI earns them more than it costs. In the middle case, US businesses would pay the five builders about $1.3tn for AI in 2035, i.e. about $1.92 of every $100 of their sales. If each $1 spent on AI has to bring back $1.50 of extra cash flow, AI must make US corporate profits 28% higher in 2035 than they would otherwise be. That means profits growing 6.2% a year after inflation for nine years, instead of their usual 3.3%. US corporate profits have grown that fast in only 2 of the 70 nine-year stretches since 1947, and the best stretch on record managed 7.1% (1958 to 1967). With milder assumptions, where customers only break even, the bar drops to 4.1% a year, a pace reached in about a third of past stretches. With demanding ones, profits would have to double, which has never happened.
+
+The companies that buy AI have started to adopt it fast. The share of company-quarters where filings or calls show AI in regular use rose from 12% in 2022 to 35% in 2026. Their results do not yet show a clear gain (Q2). Operating margin is measured after the AI bill is paid, so it tells us whether AI is paying for itself. Firms in AI-exposed industries moved +2.1 points against the least exposed since ChatGPT, which is not statistically significant but shows no sign of AI costs eating into margins. The heaviest users are ahead by 7.8% on revenue per employee, a link rather than proof. Shareholders and lenders have not reacted to the builders spending more than expected (Q3).
+
+So AI spending has not visibly paid off yet, and it is too early to rule out that it will. For it to pay off at the size today's share prices assume, AI has to make US companies roughly as profitable as in their best nine years on record, and keep it up to 2035.
+
 ## Where to look
 
 | To see | Open |
@@ -43,7 +53,19 @@ The share of company-quarters at `using` rose every year, from 12.0% in 2022 to 
 | Of 506 companies with at least $31bn of sales since 1980, how many kept 20% real growth a year for 9 years | 12 | 12 |
 | The most the five largest firms ever sold together in one year | $3.05tn (2025 dollars, in 2012) | Same |
 
-The required revenue is at the level of the five largest firms' all-time record combined sales, and almost no large company has ever grown fast enough to get there. The charts are [`q1_required_path`](results/figures/q1_required_path.png), [`q1_base_rate`](results/figures/q1_base_rate.png) and [`q1_level_check`](results/figures/q1_level_check.png).
+The required revenue is at the level of the five largest firms' all-time record combined sales, and almost no large company has ever grown fast enough to get there.
+
+### From the builders' revenue to their customers' profits
+
+`q1_customer_payoff.py` turns the required revenue round and asks what the paying customers, US businesses, must earn from AI. Three assumptions carry it, each given as a low, central and high value. The first is the share of the builders' revenue paid by US customers (51%, 56%, 61%, from their 10-K filings). The second is the share that businesses must earn back with new value, since consumer subscriptions and advertising money moved from elsewhere need none (60%, 75%, 90%). The third is how much extra cash flow customers want per $1 paid ($1, $1.50, $2).
+
+| Case | AI bill paid by US businesses in 2035 | Of every $100 of sales | Profits in 2035 must be higher by | Real profit growth needed a year (normal 3.3%) | Share of 9-year stretches since 1947 that reached it |
+|---|---|---|---|---|---|
+| Low | $0.52tn | $0.75 | 7% | 4.1% | 31% |
+| Central | $1.34tn | $1.92 | 28% | 6.2% | 3% (2 of 70) |
+| High | $3.77tn | $5.42 | 105% | 11.9% | None |
+
+The profit figures count the gain before the AI bill is paid, i.e. the extra cash flow AI must create. Profits are BEA corporate profits (FRED `A051RC1A027NBEA`), projected to 2035 at their own 1995 to 2025 growth. As a cross-check in productivity terms, the central case needs output per hour worked to grow about 0.5 points a year faster, about a third of the extra growth of the 1995 to 2004 computer and internet boom. The chart is [`q1_customer_payoff`](results/figures/q1_customer_payoff.png), and the tables are [`q1_customer_payoff.csv`](results/q1_customer_payoff.csv), [`q1_profit_growth_history.csv`](results/q1_profit_growth_history.csv) and [`q1_productivity_history.csv`](results/q1_productivity_history.csv). The charts are [`q1_required_path`](results/figures/q1_required_path.png), [`q1_base_rate`](results/figures/q1_base_rate.png) and [`q1_level_check`](results/figures/q1_level_check.png).
 
 ### Q2. Did AI-exposed firms do better after ChatGPT?
 

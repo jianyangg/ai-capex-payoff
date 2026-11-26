@@ -19,8 +19,8 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-26 00:05",
-  "now": "Spark speed test (Step 21) running on Dataproc, one cluster at a time. Trial results archived in results/trial/.",
+  "updated": "2026-11-26 01:10",
+  "now": "Spark speed test (Step 21) running. New customer-payoff step links Q1 to Q2: the central case needs US corporate profits 28% higher in 2035.",
   "phases": [
     {
       "id": "setup",
@@ -587,8 +587,14 @@ window.CLOUD_STATUS = {
       "eli5": "Q1 asks whether Big Tech's share price expects too much from AI. Picture a lemonade stand that is suddenly valued like a factory: how many extra cups would it need to sell each year to be worth that much?",
       "plain": "This step works out how much AI revenue Big Tech would need to justify its stock market value. It is the main answer to Q1. Planned: a Python script (`src/analysis/q1_reverse_dcf.py`, not written yet) that uses SciPy's equation solver.\n\nWhat goes in: the market values of Microsoft, Alphabet, Amazon, Meta and Oracle (a second run adds Nvidia), and the AI revenue these companies have reported publicly.\n\nWhat comes out: the yearly AI revenue growth each company would need. The method is a reverse DCF (discounted cash flow): instead of predicting future profits to get a value, it starts from today's market value and works backwards to the growth that would justify it. First, it takes away the value the market already expected at the end of 2022; what is left is treated as the value of AI. Then it solves for the AI revenue growth that would pay for that value, and puts it next to the AI revenue the companies actually report.\n\nWhy it is needed: it turns \"are the prices too high?\" into a concrete number that can be checked against reality.",
       "technical": "Step 23 and chart 1 use this output. The script is `src/analysis/q1_reverse_dcf.py`. Enterprise value is market value plus debt minus cash, on 30 Dec 2022 and on the latest day. The discount rate takes the values 8%, 9% and 10%. It is adjusted for the change in the 10-year Treasury yield (FRED `DGS10`). The AI free-cash-flow margin takes the values 15%, 25% and 35%. The solver is `scipy.optimize.brentq`. Reported AI revenue comes from `data_public/ai_revenue_reported.csv`, where every number has a quote and a URL. The output is `results/q1_required_path.csv`.",
-      "decisions": [],
-      "result": "Run on the cloud data 25 Nov with share prices of 23 Nov 2026: the five builders' prices need $1.7tn to $6.8tn a year of AI revenue by 2035 across the discount-rate and margin cases (trial, prices of 20 Nov: $1.6tn to $6.5tn). Written to results/q1_required_path.csv.",
+      "decisions": [
+        {
+          "what": "The answer to the big question is stated in company-finance terms. The builders' required AI revenue is turned into the extra profit US businesses must earn to pay for it, and checked against how often US corporate profits have grown that fast. Productivity (output per hour worked) is kept as a cross-check. Decided by Jian Yang on 26 Nov 2026, with the design drafted by Fable.",
+          "why": "The three questions read as separate findings. Investors think in cash flow, profit and margin, so a profit bar links Q1 (what the builders need) to Q2 (whether customers gain) in numbers they can judge. Productivity was judged too indirect as the headline.",
+          "tradeoff": "Three inputs are assumptions with ranges, not measurements: the US share of the builders' revenue (measured from 10-Ks, 56%, run from 51% to 61%), the share that needs new value (60% to 90%) and the return customers want ($1 to $2 per $1). They move the needed growth from 4.1% to 11.9% a year, so the paper shows the range. 2035 GDP uses CBO's potential GDP, since CBO's own GDP table could not be downloaded."
+        }
+      ],
+      "result": "Run on the cloud data 25 Nov with share prices of 23 Nov 2026: the five builders' prices need $1.7tn to $6.8tn a year of AI revenue by 2035 across the discount-rate and margin cases (trial, prices of 20 Nov: $1.6tn to $6.5tn). Written to results/q1_required_path.csv. Customer payoff (26 Nov, src/analysis/q1_customer_payoff.py): in the central case US businesses would pay the five builders about $1.34tn for AI in 2035 ($1.92 of every $100 of sales). At $1.50 of extra cash flow per $1 paid, US corporate profits must be 28% higher in 2035 than without AI, i.e. 6.2% real growth a year against the normal 3.3%, reached in 2 of 70 nine-year stretches since 1947 (best 7.1%, 1958 to 1967). Low case 4.1% a year (31% of stretches), high case profits double (never). results/q1_customer_payoff.csv.",
       "finished": "2026-11-25"
     },
     {
