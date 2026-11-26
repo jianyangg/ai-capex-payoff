@@ -19,7 +19,7 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-25 16:30",
+  "updated": "2026-11-25 22:30",
   "now": "Labels, accuracy check (kappa 0.605), AI-stage table and Q1 done. Next: Q2 (needs the margin choice) and Q3.",
   "phases": [
     {
@@ -600,7 +600,7 @@ window.CLOUD_STATUS = {
       "activity": "analyse",
       "phase": "analysis",
       "title": "Q2: did high-AI firms pull ahead after ChatGPT?",
-      "status": "pending",
+      "status": "done",
       "reason": "",
       "depends_on": [
         9,
@@ -616,13 +616,14 @@ window.CLOUD_STATUS = {
           "tradeoff": "The 106-firm trial had already been seen, and the report says so."
         },
         {
-          "open": true,
+          "open": false,
           "what": "Which version leads: the fixed economic margins, or 0.2 pre-ChatGPT standard deviations for all three outcomes.",
-          "tradeoff": "Waiting on Jian Yang. The fixed margins are easier to explain; the standard deviation version is computed from data before ChatGPT."
+          "tradeoff": "The 1-point margin is an assumed estimate (0.5 to 1.5 points), not measured; the 0.2 SD version is reported beside it.",
+          "why": "Chosen 25 Nov by Jian Yang after a methods check: an equivalence margin should be the smallest effect a reader cares about, and the fixed margins say that in real units (1 point of operating margin, 2% revenue per employee); 0.2 SD is a convention that moves with the noise. Forecast revisions have no economic benchmark and keep 0.2 SD."
         }
       ],
-      "result": "",
-      "finished": ""
+      "result": "Run on the cloud data 25 Nov (563 high-AI against 588 low-AI firms, 162 industries): no outcome shows a clear gain or a clear absence of one. Operating margin: +2.1 points after ChatGPT, wild-bootstrap p 0.16, 90% interval 0.1 to 4.2 points. Revenue per employee: 0.0%, p 0.99, interval -3.9% to +3.9%, with a significant pre-ChatGPT drift (p 0.003), so treat it with caution. Forecast revisions: +0.027, p 0.29. None passes the 'too small to matter' test, so the result is inconclusive: the data can only detect gains of about 3.5 points of margin or 6.6% revenue per employee.",
+      "finished": "2026-11-25"
     },
     {
       "n": 25,
