@@ -97,7 +97,18 @@ None of the 40 estimates is significant, the same as in the trial. Those cover s
 | Label call passages | Qwen3-8B on vLLM | Colab, one L4 GPU | 52,012 passages, 2.43 a second |
 | Analysis | pandas, pyfixest, SciPy | Laptop | 52,054 company-quarters |
 | Run every step in order | Airflow 2.10.5 | Laptop | 21 tasks |
-| Query the results | BigQuery | Google Cloud | 13 public tables, dataset `capex` |
+| Query the results | BigQuery | Google Cloud | 18 public tables, dataset `capex` |
+
+The Spark speed test (Step 21) ran the same job on the 2024 filings (0.91 GB) on four cluster sizes, twice each. Times are the average of the two runs.
+
+| Cluster | CPUs running Spark tasks | Run time | Speed-up against one machine | Cost per GB of input |
+|---|---|---|---|---|
+| One `e2-highmem-4` machine | 4 | 10.1 minutes | 1.0 | $0.04 |
+| 2 workers | 4 | 9.7 minutes | 1.04 | $0.06 |
+| 4 workers | 8 | 6.4 minutes | 1.59 | $0.06 |
+| 8 workers | 16 | 5.0 minutes | 2.03 | $0.08 |
+
+Four times the CPUs made the job twice as fast, at twice the cost per GB. Two things do not get faster with more machines. Every run lists and reads the same files from the bucket, and Spark spends time starting the job and handing out tasks. On a job this small those parts are a large share of the run time. The chart is [`sys_spark_scaling`](results/figures/sys_spark_scaling.png), and the table is [`spark_scaling.csv`](results/spark_scaling.csv).
 
 ## What is in this repository
 
@@ -131,7 +142,6 @@ Most of the data comes from WRDS (Wharton Research Data Services) under Columbia
 
 ## What is not done yet
 
-- The Spark speed test on 1, 2, 4 and 8 machines (Step 21), running on 26 Nov 2026.
 - The LLM speed and cost test in Colab (Step 19).
 - One complete Airflow run in cloud mode with a screenshot (Step 27).
 - The interactive results explorer (Step 29), the paper (draft due 1 Dec, final 18 Dec), the slides and demo (11 Dec) and the video.

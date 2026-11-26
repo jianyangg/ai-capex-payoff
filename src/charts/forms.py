@@ -172,26 +172,32 @@ def small_multiples(data: pd.DataFrame, *, x: str, lines: Mapping[str, str], pan
     return fig
 
 
-def speedup_chart(data: pd.DataFrame, *, workers: str, seconds: str, measured_label: str, ideal_label: str,
-                  x_label: str, y_label: str, title: str, note: str) -> Figure:
-    """How much faster a job gets with more workers, against the ideal.
+def speedup_chart(data: pd.DataFrame, *, order: str, capacity: str, seconds: str, tick_label: str,
+                  measured_label: str, ideal_label: str, x_label: str, y_label: str, title: str,
+                  note: str) -> Figure:
+    """How much faster a job gets on bigger clusters, against the ideal.
 
-    Speedup is the run time with the fewest workers divided by the run time
-    with w workers. The ideal is a straight line: twice the workers, half
-    the time. The gap between the two lines is the cost of coordination.
+    One point per cluster, in the order of the `order` column, evenly spaced
+    and named by `tick_label`. Speedup is the first cluster's run time divided
+    by each cluster's run time. The ideal grows with `capacity`, the computing
+    power that does the work (e.g. CPUs running tasks): twice the capacity,
+    half the time. It is a separate column from the order because two
+    clusters can have the same capacity, e.g. one 4-CPU machine and two
+    2-CPU workers. The gap between the two lines is the cost of coordination.
     """
-    runs = data.sort_values(workers)
-    fewest = runs.iloc[0]
-    speedup = fewest[seconds] / runs[seconds]
-    ideal = runs[workers] / fewest[workers]
+    runs = data.sort_values(order).reset_index(drop=True)
+    first = runs.iloc[0]
+    speedup = first[seconds] / runs[seconds]
+    ideal = runs[capacity] / first[capacity]
+    positions = list(range(len(runs)))
     fig, ax = plt.subplots(figsize=theme.figure_size())
-    ax.plot(runs[workers], ideal, color=theme.MUTED, linewidth=theme.THIN_LINE)
-    ax.plot(runs[workers], speedup, color=theme.BLUE, marker="o", markersize=theme.MARKER_SIZE)
-    ax.set_xticks(runs[workers])
+    ax.plot(positions, ideal, color=theme.MUTED, linewidth=theme.THIN_LINE)
+    ax.plot(positions, speedup, color=theme.BLUE, marker="o", markersize=theme.MARKER_SIZE)
+    ax.set_xticks(positions, runs[tick_label])
     ax.yaxis.set_major_formatter(axis_formatter(lambda value: f"{value:g}x"))
     ax.set_xlabel(x_label)
     ax.set_ylabel(y_label)
-    last = runs[workers].iloc[-1]
+    last = positions[-1]
     label_line_ends(ax, [EndLabel(last, ideal.iloc[-1], ideal_label, theme.MUTED),
                          EndLabel(last, speedup.iloc[-1], measured_label, theme.BLUE)])
     return finish(fig, title, note)

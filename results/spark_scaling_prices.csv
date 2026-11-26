@@ -1,0 +1,5 @@
+item,service,sku_id,description,region,usage_unit,usd_per_usage_unit,base_unit,usd_per_base_unit,effective_time,fetched_on
+e2_vcpu,Compute Engine,CF4E-A0C7-E3BF,E2 Instance Core running in Americas,us-east1,h,0.02181159,s,6.0587749999999994e-06,2026-11-25T08:00:00Z,2026-11-26
+e2_ram,Compute Engine,F449-33EC-A5EF,E2 Instance Ram running in Americas,us-east1,GiBy.h,0.00292353,By.s,7.56319301823775e-16,2026-11-25T08:00:00Z,2026-11-26
+boot_disk,Compute Engine,D973-5D65-BAB2,Storage PD Capacity,us-east1,GiBy.mo,0.04,By.s,1.4352328164824757e-17,2026-11-25T08:00:00Z,2026-11-26
+dataproc_fee,Compute Engine,DC33-D3C7-25CA,Licensing Fee for Google Cloud Dataproc (CPU cost),global,h,0.01,s,2.777777777777778e-06,2026-11-25T08:00:00Z,2026-11-26

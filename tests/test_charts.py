@@ -102,8 +102,10 @@ def test_forest_draws_and_leaves_a_missing_row_empty() -> None:
 
 
 def test_speedup_chart_and_paired_bars_draw() -> None:
-    runs = pd.DataFrame({"workers": [2, 4, 8], "seconds": [100.0, 55.0, 30.0]})
-    speed = forms.speedup_chart(runs, workers="workers", seconds="seconds", measured_label="3.3x", ideal_label="4x",
+    runs = pd.DataFrame({"workers": [2, 4, 8], "cpus": [4, 8, 16], "seconds": [100.0, 55.0, 30.0],
+                         "tick": ["2 workers", "4 workers", "8 workers"]})
+    speed = forms.speedup_chart(runs, order="workers", capacity="cpus", seconds="seconds", tick_label="tick",
+                                measured_label="3.3x", ideal_label="4x",
                                 x_label="Workers", y_label="Speed", title=TITLE, note=NOTE)
     setups = pd.DataFrame({"config": ["small", "large"], "speed": [900.0, 300.0], "cost": [0.5, 2.0]})
     bars = forms.paired_bars(setups, row="config", title=TITLE, note=NOTE,
@@ -279,12 +281,14 @@ def test_usage_effect_chart_draws_and_guards_its_title(tmp_path) -> None:
 
 def test_spark_scaling_chart_draws_one_point_per_cluster_size(tmp_path) -> None:
     # Two runs per size, as the speed test writes them. Averages: 1,000, 500 and 250 seconds.
-    pd.DataFrame({"workers": [1, 1, 2, 2, 8, 8],
+    # The one machine and 2 workers both run tasks on 4 CPUs; 8 workers on 16.
+    pd.DataFrame({"workers": [1, 1, 2, 2, 8, 8], "task_vcpus": [4, 4, 4, 4, 16, 16],
                   "wall_seconds": [900.0, 1100.0, 450.0, 550.0, 240.0, 260.0]}
                  ).to_csv(tmp_path / make_charts.SPARK_SCALING_FILE, index=False)
     figure = make_charts.chart_spark_scaling(tmp_path).figure
     # speedup_chart draws the ideal line first and the measured line second.
     ideal_line, measured_line = figure.axes[0].lines[:2]
-    assert list(measured_line.get_xdata()) == [1, 2, 8]
+    assert list(measured_line.get_xdata()) == [0, 1, 2]
     assert list(measured_line.get_ydata()) == pytest.approx([1.0, 2.0, 4.0])
-    assert list(ideal_line.get_ydata()) == pytest.approx([1.0, 2.0, 8.0])
+    # The ideal follows the CPUs running tasks, not the number of machines.
+    assert list(ideal_line.get_ydata()) == pytest.approx([1.0, 1.0, 4.0])

@@ -19,8 +19,8 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-26 01:10",
-  "now": "Spark speed test (Step 21) running. New customer-payoff step links Q1 to Q2: the central case needs US corporate profits 28% higher in 2035.",
+  "updated": "2026-11-26 01:50",
+  "now": "Spark speed test done. Left before the paper: LLM speed test (Step 19, needs Colab) and one Airflow run in cloud mode (Step 27).",
   "phases": [
     {
       "id": "setup",
@@ -550,7 +550,7 @@ window.CLOUD_STATUS = {
       "activity": "check",
       "phase": "system",
       "title": "Spark scaling test",
-      "status": "running",
+      "status": "done",
       "reason": "",
       "depends_on": [
         8
@@ -568,11 +568,15 @@ window.CLOUD_STATUS = {
           "what": "The one-machine cluster is an e2-highmem-4 (4 CPUs, 32 GB) instead of the plan's e2-standard-4 (4 CPUs, 16 GB). Decided by Jian Yang on 26 Nov 2026.",
           "why": "On 26 Nov the first run on an e2-standard-4 failed after 100 seconds. Dataproc's out-of-memory killer stopped the Spark driver (job exit code 247). On one machine the driver, Hadoop's services and four executors of 3,277 MB each (13.1 GB) share 16 GB, whereas on a cluster the driver sits on a separate master machine.",
           "tradeoff": "The one machine has more memory than the plan said, and costs a few cents more per run. It keeps the same 4 CPUs and the same executor size as the other cluster sizes, so the speed-up still compares the number of CPUs doing the work. The other fix, 3 executors on 16 GB, would leave a CPU idle and make the bigger clusters look faster than they are."
+        },
+        {
+          "what": "The speed-up chart compares clusters by the CPUs that run Spark tasks, not by the number of machines.",
+          "why": "The one machine has 4 CPUs and each worker 2, so the 2-worker cluster has the same 4 CPUs as one machine and 8 workers have 16. Counting machines drew an ideal of 8 times for 8 workers, when 4 times the CPUs can at best be 4 times as fast.",
+          "tradeoff": "The x axis is no longer a plain count of workers, so each point is labelled with both its workers and its CPUs."
         }
       ],
-      "result": "",
-      "finished": "",
-      "doing": "Eight timed runs of the Spark job on the 2024 filings (0.91 GB): one machine, then 2, 4 and 8 workers, twice each, one cluster at a time."
+      "result": "Run 26 Nov on the 2024 filings (0.91 GB), two runs per size, averages: one e2-highmem-4 machine (4 CPUs running tasks) 606 s; 2 workers (4 CPUs) 583 s; 4 workers (8 CPUs) 381 s; 8 workers (16 CPUs) 298 s. So 8 workers are 2.03 times as fast as one machine, against an ideal of 4 times (4 times the CPUs). Cost per GB rose from $0.042 to $0.082. The two runs of each size were within 2% of each other. Reading the files from the bucket and Spark's start-up do not speed up with more machines, and on a job this small they are a large share of the time. All 8 clusters deleted. results/spark_scaling.csv, chart sys_spark_scaling; loaded into BigQuery.",
+      "finished": "2026-11-26"
     },
     {
       "n": 22,
@@ -732,7 +736,7 @@ window.CLOUD_STATUS = {
           "tradeoff": "results/ now holds two sets of tables. The BigQuery loader reads only the cloud set and refuses to run with the trial settings."
         }
       ],
-      "result": "All 13 public result tables loaded into BigQuery dataset `capex` (us-east1) on 25 Nov with src/charts/load_bigquery.py, which loads only a fixed list of result files and refuses any row under 5 firms. Every chart redrawn from the cloud results on 25 Nov (results/figures/), except the Spark and LLM speed charts, whose tests (Steps 19 and 21) have not run. Two titles were rewritten because the full data changed the trial's finding: the Q2 robustness chart (the main comparison finds no clear effect; a few other exposure measures find small gains) and the AI-users chart (no clear gain for users; heavier users did somewhat better on some measures).",
+      "result": "All 13 public result tables loaded into BigQuery dataset `capex` (us-east1) on 25 Nov with src/charts/load_bigquery.py, which loads only a fixed list of result files and refuses any row under 5 firms. Every chart redrawn from the cloud results on 25 Nov (results/figures/), except the Spark and LLM speed charts, whose tests (Steps 19 and 21) have not run. Two titles were rewritten because the full data changed the trial's finding: the Q2 robustness chart (the main comparison finds no clear effect; a few other exposure measures find small gains) and the AI-users chart (no clear gain for users; heavier users did somewhat better on some measures). 26 Nov: BigQuery reloaded with 18 tables (adds q1_customer_payoff, q1_profit_growth_history, q1_productivity_history, spark_scaling, spark_scaling_prices).",
       "finished": "2026-11-25"
     },
     {

@@ -659,24 +659,33 @@ def chart_reactions(results: Path) -> Drawn:
 
 
 def chart_spark_scaling(results: Path) -> Drawn:
-    """Chart I(a): Spark run time with more workers, against the ideal."""
-    every_run = read_result(results, SPARK_SCALING_FILE, ["workers", "wall_seconds"])
+    """Chart I(a): Spark run time on bigger clusters, against the ideal."""
+    every_run = read_result(results, SPARK_SCALING_FILE, ["workers", "task_vcpus", "wall_seconds"])
     # The speed test runs each cluster size twice (src/analysis/spark_scaling.py),
     # so the file has two rows per number of workers. The chart draws one point
     # per size, the average of its runs; drawn row by row, the line would jump
-    # up and down between the two runs of one size. `workers` counts the
-    # machines that run Spark tasks, and is 1 for the one-machine cluster.
-    runs = every_run.groupby("workers", as_index=False)["wall_seconds"].mean().sort_values("workers")
-    fewest, most = runs.iloc[0], runs.iloc[-1]
-    speedup = fewest["wall_seconds"] / most["wall_seconds"]
+    # up and down between the two runs of one size.
+    runs = (every_run.groupby("workers", as_index=False)
+            .agg(wall_seconds=("wall_seconds", "mean"), task_vcpus=("task_vcpus", "first"))
+            .sort_values("workers"))
+    # The ideal is set by the CPUs that run Spark tasks, not by the number of
+    # machines. The one-machine cluster (workers = 1) runs tasks on its 4
+    # CPUs, and each worker has 2, so 2 workers have the same 4 CPUs and 8
+    # workers have 16: the ideal for 8 workers is 4 times as fast, not 8.
+    runs["tick"] = [f"{'1 machine' if w == 1 else f'{w} workers'}\n{c} CPUs"
+                    for w, c in zip(runs["workers"], runs["task_vcpus"])]
+    first, last = runs.iloc[0], runs.iloc[-1]
+    speedup = first["wall_seconds"] / last["wall_seconds"]
+    ideal = last["task_vcpus"] / first["task_vcpus"]
     figure = forms.speedup_chart(
-        runs, workers="workers", seconds="wall_seconds", measured_label=f"{speedup:.1f}x\nmeasured",
-        ideal_label=f"{most['workers'] / fewest['workers']:g}x\nideal", x_label="Spark workers",
-        y_label=f"Speed relative to {int(fewest['workers'])} worker(s)",
-        title=f"With {int(most['workers'])} workers the Spark passage extraction runs {speedup:.1f} times as fast "
-              f"as with {int(fewest['workers'])}",
-        note="Speed: run time with the fewest workers divided by run time with this many, each averaged over "
-             "its runs. Ideal: twice the workers, half the time.",
+        runs, order="workers", capacity="task_vcpus", seconds="wall_seconds", tick_label="tick",
+        measured_label=f"{speedup:.1f}x\nmeasured", ideal_label=f"{ideal:g}x\nideal",
+        x_label="Cluster (CPUs running Spark tasks)", y_label=f"Speed relative to {first['tick'].splitlines()[0]}",
+        title=f"With {int(last['workers'])} workers ({int(last['task_vcpus'])} CPUs) the Spark passage extraction "
+              f"runs {speedup:.1f} times as fast as on {first['tick'].splitlines()[0]} "
+              f"({int(first['task_vcpus'])} CPUs), against an ideal of {ideal:g} times",
+        note="Speed: the first cluster's run time divided by each cluster's, each averaged over its runs. "
+             "Ideal: twice the CPUs running tasks, half the time.",
     )
     return Drawn(figure, counted=[])  # run times, no firm data
 

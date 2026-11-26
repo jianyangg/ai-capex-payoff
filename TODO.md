@@ -10,14 +10,15 @@ Everything left until the end of the project. Step numbers are those of [`docs/e
 - [x] Data for all 1,764 firms in the bucket, and the Spark job on 8 Dataproc workers (Steps 6 to 12).
 - [x] Every SEC and call passage labelled, the keyword baseline, the accuracy scores and the AI-stage table (Steps 16 to 20).
 - [x] Q1 to Q3 on the full data, every chart redrawn, and the public tables loaded into BigQuery (Steps 22 to 26 and 28).
+- [x] The Spark speed test on 1, 2, 4 and 8 machines, twice each (Step 21, 26 Nov 2026). 8 workers ran 2.0 times as fast as one machine.
+- [x] The customer payoff step that links Q1 to Q2, and the answer to the big question at the top of the README (26 Nov 2026).
 
 ## Before the results are frozen (7 Dec)
 
-- [ ] Run the Spark speed test on 1, 2, 4 and 8 machines, twice each, on the 2024 filings (Step 21). Running on 26 Nov 2026.
 - [ ] Run the LLM speed and cost test, vLLM and Ollama each on an L4 and an A100 GPU in Colab (Step 19). Needs a Colab sign-in.
 - [ ] Do one complete Airflow run in cloud mode and save a screenshot of the finished graph (Step 27).
 - [ ] Add the "heavier users without chip makers" check to `src/analysis/q2_usage.py`, so the paper can cite it from a script.
-- [ ] Draw the Spark speed-up and LLM cost charts once their tables exist (Step 28).
+- [ ] Draw the LLM cost chart once its table exists (Step 28).
 - [ ] Set up Vy's and William's laptops, following [SETUP.md](SETUP.md).
 
 ## Paper and demo

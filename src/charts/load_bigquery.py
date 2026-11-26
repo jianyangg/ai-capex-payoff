@@ -47,6 +47,9 @@ PUBLIC_TABLES = [
     "q1_productivity_history", "q1_profit_growth_history", "q1_required_path",
     "q2_adoption", "q2_event_coefficients", "q2_hype_gap", "q2_main", "q2_robustness",
     "q2_usage", "q2_usage_association", "q3_reactions", "stage_by_industry_quarter",
+    # The Spark speed test (Step 21): run timings and Google's list prices,
+    # about the system itself, with no company data at all.
+    "spark_scaling", "spark_scaling_prices",
 ]
 # Columns that give how many firms a row's number rests on. Counts of firms
 # that met some bar inside a group (e.g. n_firms_achieving) may be 0 and are
