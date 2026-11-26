@@ -1,0 +1,27 @@
+# Prices behind the cost columns of results/llm_runs.csv (src/analysis/llm_runs.py), one row per price.
+# Filled in by hand. Sources: the seller's own public pricing page only, or our own reading where the
+# seller publishes none. Every published number has its exact quote and the URL it was copied from.
+#
+# item        the name src/analysis/llm_runs.py looks the price up by
+# applies_to  the model or machine the price is for; the script stops if the label files name another model
+# value       the number, in the unit of the next column
+# unit        what the number counts
+# status      verified      copied from the page in `url` on `date_read`, with its quote
+#             measured      the seller publishes no number; this is our own reading (see `note`)
+#             not verified  no trustworthy source found; the script stops instead of using the row
+# quote       the page's own text. For the OpenAI rows it is the model's whole row of the price table,
+#             whose columns are, in order, short context input, short context output, short context
+#             cached input, then seven columns we do not use. The page heads the table 'Prices per 1M
+#             tokens.' and says 'Short context: ≤272K input tokens'; our longest request is under 8,192.
+# Not used, and why. The OpenAI table also prices cached input (0.01 live, 0.005 batch) and cache
+# writes. The label files record one prompt token count per request, not how many of those tokens
+# were cached, so every input token is priced at the plain input price (see the script's docstring).
+# The Batch prices are exactly half the live ones; they are recorded as published, not as a discount.
+item,applies_to,value,unit,status,quote,url,date_read,note
+live_input_usd_per_million_tokens,gpt-6-luna,0.10,US$ per 1M input tokens,verified,"| gpt-6-luna | $0.10 | $0.50 | $0.01 | $0.125 | $0.25 | $0.20 | $0.75 | $0.02 | $0.25 | $0.50 |",https://developers.openai.com/api/docs/pricing,2026-11-26,"Table 'Standard', column 'Short context input'"
+live_output_usd_per_million_tokens,gpt-6-luna,0.50,US$ per 1M output tokens,verified,"| gpt-6-luna | $0.10 | $0.50 | $0.01 | $0.125 | $0.25 | $0.20 | $0.75 | $0.02 | $0.25 | $0.50 |",https://developers.openai.com/api/docs/pricing,2026-11-26,"Table 'Standard', column 'Short context output'"
+batch_input_usd_per_million_tokens,gpt-6-luna,0.05,US$ per 1M input tokens,verified,"| gpt-6-luna | $0.05 | $0.25 | $0.005 | $0.0625 | $0.125 | $0.10 | $0.375 | $0.01 | $0.125 | $0.25 |",https://developers.openai.com/api/docs/pricing,2026-11-26,"Table 'Batch', column 'Short context input'"
+batch_output_usd_per_million_tokens,gpt-6-luna,0.25,US$ per 1M output tokens,verified,"| gpt-6-luna | $0.05 | $0.25 | $0.005 | $0.0625 | $0.125 | $0.10 | $0.375 | $0.01 | $0.125 | $0.25 |",https://developers.openai.com/api/docs/pricing,2026-11-26,"Table 'Batch', column 'Short context output'"
+colab_usd_per_purchase,Colab Pro,9.99,US$ per month,verified,$9.99 per month,https://colab.research.google.com/signup,2026-11-26,"The Colab Pro card, US price. Pay As You Go costs the same per unit ('$9.99 for 100 Compute Units', same page)"
+colab_compute_units_per_purchase,Colab Pro,100,compute units per month,verified,100 compute units per month,https://colab.research.google.com/signup,2026-11-26,"Listed under Colab Pro. The price divided by this gives US$ per compute unit"
+l4_compute_units_per_hour,Colab L4 GPU,2.33,compute units per hour,measured,,,2026-11-24,"Colab publishes no rate per GPU (its page says only: 'The amount of access a compute unit gives you depends on the configuration of your VM and use of specialized accelerators like TPUs or GPUs.'). 2.33 is what Colab's Resources panel showed for our L4 runtime on 24 Nov 2026 during the 60-unit check before the full call run; Colab may change it"

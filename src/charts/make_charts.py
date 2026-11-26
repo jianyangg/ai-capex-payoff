@@ -148,7 +148,9 @@ TERM_LABELS = {ALL: "All announcements", LIGHT: "Light borrowers", HEAVY: "Heavy
 
 # ---- Systems (written by the cloud run only)
 SPARK_SCALING_FILE = "spark_scaling.csv"  # columns: workers, wall_seconds; one row per run
-LLM_RUNS_FILE = "llm_runs.csv"  # columns: config, docs_per_hour, usd_per_1000_docs
+# Columns: config, docs_per_hour, usd_per_1000_docs; one row per labelling
+# setup. A "doc" in the column names is one labelling unit (src/analysis/llm_runs.py).
+LLM_RUNS_FILE = "llm_runs.csv"
 
 
 @dataclass(frozen=True)
@@ -691,17 +693,32 @@ def chart_spark_scaling(results: Path) -> Drawn:
 
 
 def chart_llm_runs(results: Path) -> Drawn:
-    """Chart I(b): labelling speed and cost of each model setup, side by side."""
-    runs = read_result(results, LLM_RUNS_FILE, ["config", "docs_per_hour", "usd_per_1000_docs"])
+    """Chart I(b): labelling speed and cost of each setup the full run used, side by side.
+
+    The rows are not one test repeated. Each is a setup as the full run used
+    it: a hosted model on SEC units (live and through the Batch API) and our
+    own model on call units (src/analysis/llm_runs.py). So the title names
+    which setup was fastest and which cheapest, taken from the table itself,
+    and the note says what keeps the rows from being a ranking of models.
+    """
+    runs = read_result(results, LLM_RUNS_FILE, ["config", "source", "docs_per_hour", "usd_per_1000_docs"])
+    measured = runs[["docs_per_hour", "usd_per_1000_docs"]]
+    # An empty or zero speed or cost would still draw, as a bar of no length
+    # under a title that names a winner. Stop instead.
+    require_finding(bool((measured > 0).all().all()), "every setup has a measured speed and cost above zero")
     fastest = runs.loc[runs["docs_per_hour"].idxmax()]
     cheapest = runs.loc[runs["usd_per_1000_docs"].idxmin()]
+    # The note says the setups read different text. If they ever all read the same, rewrite it.
+    require_finding(runs["source"].nunique() > 1, "the setups labelled different kinds of text")
     figure = forms.paired_bars(
         runs, row="config",
-        measures={"docs_per_hour": forms.Measure("Documents labelled per hour", "{:,.0f}".format),
-                  "usd_per_1000_docs": forms.Measure("Cost per 1,000 documents", "${:,.2f}".format)},
-        title=f"{fastest['config']} labels fastest ({fastest['docs_per_hour']:,.0f} documents an hour); "
-              f"{cheapest['config']} is cheapest (${cheapest['usd_per_1000_docs']:,.2f} per 1,000)",
-        note="One row per model setup, measured on the same documents.",
+        measures={"docs_per_hour": forms.Measure("Units labelled per hour", "{:,.0f}".format),
+                  "usd_per_1000_docs": forms.Measure("Cost per 1,000 units", "${:,.2f}".format)},
+        title=f"{fastest['config']} labelled fastest ({fastest['docs_per_hour']:,.0f} units an hour); "
+              f"{cheapest['config']} was cheapest (${cheapest['usd_per_1000_docs']:,.2f} per 1,000 units)",
+        note="Each row is one setup as the full labelling run used it. The rows use different models on different "
+             "text (SEC filings for the hosted model, earnings calls for our own), so they describe the setups, "
+             "not a ranking. API cost: list prices times tokens. GPU cost: Colab compute units for the labelling hours.",
     )
     return Drawn(figure, counted=[])  # run times and prices, no firm data
 

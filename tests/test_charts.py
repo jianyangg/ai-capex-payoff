@@ -10,6 +10,7 @@ import pandas as pd
 import pytest
 from matplotlib import pyplot as plt
 from matplotlib.figure import Figure
+from matplotlib.text import Text
 
 from src.analysis import q1_customer_payoff as payoff
 from src.analysis.q3_lenders import ALL, DIFFERENCE, HEAVY, LIGHT
@@ -292,3 +293,36 @@ def test_spark_scaling_chart_draws_one_point_per_cluster_size(tmp_path) -> None:
     assert list(measured_line.get_ydata()) == pytest.approx([1.0, 2.0, 4.0])
     # The ideal follows the CPUs running tasks, not the number of machines.
     assert list(ideal_line.get_ydata()) == pytest.approx([1.0, 1.0, 4.0])
+
+
+def write_llm_runs(folder, **changes) -> None:
+    """Three made-up setups: the live API fastest, our own GPU cheapest."""
+    runs = pd.DataFrame({"config": ["gpt-6-luna, live API", "gpt-6-luna, Batch API", "Qwen3-8B, vLLM on one L4"],
+                         "source": ["sec", "sec", "call"],
+                         "docs_per_hour": [19000.0, 600.0, 8700.0],
+                         "usd_per_1000_docs": [0.40, 0.20, 0.03]}).assign(**changes)
+    runs.to_csv(folder / make_charts.LLM_RUNS_FILE, index=False)
+
+
+def test_llm_runs_chart_draws_one_bar_per_setup_and_names_the_fastest_and_cheapest(tmp_path) -> None:
+    write_llm_runs(tmp_path)
+    figure = make_charts.chart_llm_runs(tmp_path).figure
+    speed_panel, cost_panel = figure.axes[:2]
+    assert [bar.get_width() for bar in speed_panel.patches] == [19000.0, 600.0, 8700.0]
+    assert [bar.get_width() for bar in cost_panel.patches] == [0.40, 0.20, 0.03]
+    title = " ".join(text.get_text() for text in figure.findobj(Text)).replace("\n", " ")
+    assert "gpt-6-luna, live API labelled fastest (19,000 units an hour)" in title
+    assert "Qwen3-8B, vLLM on one L4 was cheapest ($0.03 per 1,000 units)" in title
+    assert "not a ranking" in title
+
+
+def test_llm_runs_chart_stops_on_a_setup_with_no_measured_speed(tmp_path) -> None:
+    write_llm_runs(tmp_path, docs_per_hour=[19000.0, float("nan"), 8700.0])
+    with pytest.raises(FindingChanged):
+        make_charts.chart_llm_runs(tmp_path)
+
+
+def test_llm_runs_chart_stops_when_its_note_about_different_text_no_longer_holds(tmp_path) -> None:
+    write_llm_runs(tmp_path, source="sec")
+    with pytest.raises(FindingChanged):
+        make_charts.chart_llm_runs(tmp_path)

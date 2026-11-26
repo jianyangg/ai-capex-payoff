@@ -93,11 +93,21 @@ None of the 40 estimates is significant, the same as in the trial. Those cover s
 | Download SEC filings | Python, at the SEC's limit of 10 requests a second | Laptop, into a private Cloud Storage bucket | 51,829 filings |
 | Pull out AI passages | Spark | Dataproc, 8 workers | 61,888 passages in 14.7 minutes |
 | Pull company, call and lender data | SQL on WRDS | Laptop | 1,764 firms, 2019 to 2026 |
-| Label SEC passages | `gpt-6-luna` through the OpenAI API | Laptop | 57,407 passages, about 5.3 a second |
+| Label SEC passages | `gpt-6-luna` through the OpenAI API | Laptop | 57,407 passages, about 4.9 a second |
 | Label call passages | Qwen3-8B on vLLM | Colab, one L4 GPU | 52,012 passages, 2.43 a second |
 | Analysis | pandas, pyfixest, SciPy | Laptop | 52,054 company-quarters |
-| Run every step in order | Airflow 2.10.5 | Laptop | 21 tasks |
-| Query the results | BigQuery | Google Cloud | 18 public tables, dataset `capex` |
+| Run every step in order | Airflow 2.10.5 | Laptop | One task per script |
+| Query the results | BigQuery | Google Cloud | 19 public tables, dataset `capex` |
+
+The labelling runs themselves give the speed and cost of each way of running a language model (Step 19). The three rows use different models on different text, so they describe the setups as used, not a ranking.
+
+| Setup | Units | Units an hour | Hours | Cost per 1,000 units |
+|---|---|---|---|---|
+| `gpt-6-luna`, OpenAI live API, 7 requests at a time | 51,583 SEC | 17,496 | 2.9 | $0.56 |
+| `gpt-6-luna`, OpenAI Batch API | 5,824 SEC | 231 | 25.2 | $0.28 |
+| Qwen3-8B on vLLM, one Colab L4 GPU, 32 requests at a time | 52,012 call | 8,748 | 5.9 | $0.03 |
+
+The Batch API costs half as much per token, but OpenAI let this account have only 20 million tokens waiting at once, so the batches ran one after another and took 4 to 10 hours each. That is why the run switched to live requests. Our own GPU was the cheapest per unit, and it is also the only option the licence allows for call text. API costs are list prices times the tokens in the label files, an estimate rather than the invoice, since cached prompt tokens were not recorded. The GPU cost counts labelling hours only. The chart is [`sys_llm_runs`](results/figures/sys_llm_runs.png), and the table is [`llm_runs.csv`](results/llm_runs.csv).
 
 The Spark speed test (Step 21) ran the same job on the 2024 filings (0.91 GB) on four cluster sizes, twice each. Times are the average of the two runs.
 
@@ -142,7 +152,6 @@ Most of the data comes from WRDS (Wharton Research Data Services) under Columbia
 
 ## What is not done yet
 
-- The LLM speed and cost test in Colab (Step 19).
 - One complete Airflow run in cloud mode with a screenshot (Step 27).
 - The interactive results explorer (Step 29), the paper (draft due 1 Dec, final 18 Dec), the slides and demo (11 Dec) and the video.
 

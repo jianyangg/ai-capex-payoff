@@ -698,20 +698,9 @@ Write these rules before looking at the test set in Step 18, and do not change t
 
 ### Step 19. LLM speed and cost test (system experiment)
 
-On the same fixed sample of 500 documents, measure four configurations:
+**Changed on 26 Nov 2026 (team decision).** The planned test (vLLM and Ollama, each on an L4 and an A100 in Colab, on 500 fixed documents) was replaced by a table of the full run's own measurements, because no A100 was available on Colab Pro and the real runs measure the setups at full scale. `src/analysis/llm_runs.py` reads the label files' token counts, request timings and file write times (never the text) and writes `results/llm_runs.csv`, one row per setup: `gpt-6-luna` on OpenAI's live API, `gpt-6-luna` on the Batch API, and Qwen3-8B on vLLM on one Colab L4. Each row has units an hour, output tokens a second, hours, and dollars per 1,000 units at list prices (`data_public/llm_prices.csv`). What is lost is a controlled comparison: the rows use different models on different text, so the write-up calls them setups as used, not a ranking, and the case for vLLM rests on how it works (it serves 32 requests at once on one GPU) rather than on a vLLM against Ollama measurement.
 
-| Serving software | GPU |
-|---|---|
-| vLLM | L4 |
-| vLLM | A100 |
-| Ollama | L4 |
-| Ollama | A100 |
-
-Ollama setup in Colab: `!curl -fsSL https://ollama.com/install.sh | sh`, start `ollama serve` in the background, `!ollama pull qwen2.5:7b-instruct`, then call its OpenAI-compatible endpoint at `http://localhost:11434/v1` with the same client code and the same concurrency.
-
-Record for each: documents per second, output tokens per second, compute units per hour (from the Resources panel), and dollars per 1,000 documents. Note in the write-up that Ollama's default download is a 4-bit compressed version of the model while vLLM runs the 16-bit version, so the comparison is of the two tools as people normally use them, not of identical weights. Also run the 50 dev documents through Ollama and report its agreement, so speed and quality are both visible.
-
-**Done when:** `results/llm_benchmark.csv` has the four rows.
+**Done when:** `results/llm_runs.csv` has the three rows.
 
 ### Step 20. Build the AI-stage dataset
 

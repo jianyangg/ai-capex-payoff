@@ -50,6 +50,9 @@ PUBLIC_TABLES = [
     # The Spark speed test (Step 21): run timings and Google's list prices,
     # about the system itself, with no company data at all.
     "spark_scaling", "spark_scaling_prices",
+    # The labelling speed and cost of each LLM setup (Step 19): counts of
+    # units and tokens, hours and list prices. No unit, no text, no company.
+    "llm_runs",
 ]
 # Columns that give how many firms a row's number rests on. Counts of firms
 # that met some bar inside a group (e.g. n_firms_achieving) may be 0 and are

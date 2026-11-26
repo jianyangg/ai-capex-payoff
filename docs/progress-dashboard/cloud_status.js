@@ -19,8 +19,8 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-26 01:50",
-  "now": "Spark speed test done. Left before the paper: LLM speed test (Step 19, needs Colab) and one Airflow run in cloud mode (Step 27).",
+  "updated": "2026-11-26 02:40",
+  "now": "Steps 19 and 21 done. Left before the paper: one Airflow run in cloud mode (Step 27).",
   "phases": [
     {
       "id": "setup",
@@ -515,7 +515,7 @@ window.CLOUD_STATUS = {
       "activity": "check",
       "phase": "llm",
       "title": "LLM speed and cost test",
-      "status": "pending",
+      "status": "done",
       "reason": "",
       "depends_on": [
         16
@@ -523,9 +523,15 @@ window.CLOUD_STATUS = {
       "eli5": "The course grades how well we ran the reading assistant. So we time two different engines on two kinds of graphics card, over the same 500 cards, to see which is fastest and cheapest.",
       "plain": "This step measures how fast and how expensive it is to run the LLM in different ways. The same Python labelling script is pointed at vLLM and at Ollama on rented Colab GPUs. In the trial, only Ollama on the laptop GPU is tested.\n\nWhat goes in: the same 500 snippets, run through two programs that serve an LLM, vLLM and Ollama, on two kinds of GPU, the L4 and the A100.\n\nWhat comes out: for each of the four combinations, how many snippets it labels per second and what it costs per 1,000 snippets.\n\nWhy it is needed: the systems section needs measured LLM speed and cost, and our choice of serving program needs a reason. Ollama normally downloads a compressed 4-bit version of the model, while vLLM runs the full 16-bit version, so the paper compares the two tools the way people normally use them.",
       "technical": "Chart 7 in Step 28 uses this output. The cloud run has 4 rows in `results/llm_benchmark.csv`: vLLM on L4, vLLM on A100, Ollama on L4 and Ollama on A100. Each row has documents per second, output tokens per second, compute units per hour and dollars per 1,000 documents. The 50 development documents also go through Ollama, to measure its agreement. The trial runs Ollama on the laptop only, with the same client code.",
-      "decisions": [],
-      "result": "",
-      "finished": ""
+      "decisions": [
+        {
+          "what": "Step 19's vLLM against Ollama test on an L4 and an A100 is replaced by a speed and cost table from the full run's own labelling. Decided by Jian Yang on 26 Nov 2026, after Fable's review.",
+          "why": "No A100 was available on Colab Pro. The plan's paper section only asks for an LLM speed and cost table and a reason for vLLM, which the real runs give at full scale (about 110,000 passages, not 500), and they also show the Batch API trade-off.",
+          "tradeoff": "No controlled comparison: the three rows use different models on different text, so they describe setups as used, not a ranking. The case for vLLM rests on how it works rather than on a measurement against Ollama."
+        }
+      ],
+      "result": "Built from the full run's label files (token counts, request times, file write times; no text), results/llm_runs.csv: gpt-6-luna live API 17,496 units an hour, 2.9 hours, $0.56 per 1,000 units; gpt-6-luna Batch API 231 units an hour (batches one at a time under the 20M waiting-token cap), 25.2 hours, $0.28 per 1,000; Qwen3-8B on vLLM on one Colab L4 8,748 units an hour (2.43 a second, two pauses left out), 5.9 hours, $0.03 per 1,000. API costs are list-price estimates (cached tokens were not recorded): $28.84 live and $1.63 batch. Chart sys_llm_runs; loaded into BigQuery.",
+      "finished": "2026-11-26"
     },
     {
       "n": 20,

@@ -20,6 +20,9 @@ What Airflow cannot do: start the Colab notebook that labels call units
 checks every WAIT_RETRY_MINUTES whether the labels are all in, for up to
 WAIT_HOURS, and the stage table waits for it.
 
+Cloud run only: `llm_runs` (the labelling speed and cost table) describes how
+the full run labelled its units, so in the trial it shows as "skipped".
+
 Trigger by hand only (schedule=None): the WRDS tasks need a Duo approval on a
 phone, so the pipeline must never start on its own.
 
@@ -91,6 +94,27 @@ def spark_command() -> str:
     )
 
 
+def cloud_only_command(module: str) -> str:
+    """Run one project module in the cloud run; exit as skipped in the trial.
+
+    Like spark_command, the choice is made when the task runs, from the
+    config CAPEX_CONFIG names at that moment. The run is the cloud run when
+    its results folder is the one config/cloud.yaml names, the same test
+    src/charts/load_bigquery.py uses.
+    """
+    # Prints "cloud" or "trial". Printed, not given as an exit code, so that
+    # a config that fails to load stops the task (through the && below)
+    # instead of quietly counting as "trial" and skipping.
+    which = (
+        f"'{PYTHON}' -c 'from src.common.config import CLOUD_CONFIG_PATH, load_config; "
+        "print(\"cloud\" if load_config().results_dir == load_config(CLOUD_CONFIG_PATH).results_dir else \"trial\")'"
+    )
+    return (
+        f"cd '{PROJECT_DIR}' && RUN=$({which}) && "
+        f"if [ \"$RUN\" != cloud ]; then exit {SKIP_EXIT_CODE}; fi && " + script(module)
+    )
+
+
 def ingest(task_id: str, module: str, args: str = "") -> BashOperator:
     """A download task, skipped when the run's refresh_ingest setting is false."""
     return BashOperator(
@@ -150,6 +174,13 @@ with DAG(
     )
     baseline = task("keyword_baseline", "src.llm.keyword_baseline")
     stage = task("stage_table", "src.llm.build_stage_table")
+    # How fast and how costly each labelling setup was, from the saved labels'
+    # token counts and file times (it never loads the evidence text). It needs
+    # every label saved, so it waits for both labelling tasks.
+    llm_runs = BashOperator(
+        task_id="llm_runs", bash_command=cloud_only_command("src.analysis.llm_runs"), append_env=True,
+        skip_on_exit_code=SKIP_EXIT_CODE,
+    )
 
     # --- Analysis and charts ------------------------------------------------
     q1 = task("q1_reverse_dcf", "src.analysis.q1_reverse_dcf")
@@ -171,10 +202,11 @@ with DAG(
     [spark, calls] >> units
     units >> [label_sec, wait_calls, baseline]
     [label_sec, wait_calls] >> stage
+    [label_sec, wait_calls] >> llm_runs
     [wrds, exposure] >> panel
     [wrds, lenders, public] >> q1 >> q1_base
     panel >> q2
     [panel, stage] >> q2_usage
     lenders >> q3
     [q1, q2, public] >> q1_payoff
-    [q1, q1_base, q1_payoff, q2, q2_usage, q3] >> charts
+    [q1, q1_base, q1_payoff, q2, q2_usage, q3, llm_runs] >> charts
