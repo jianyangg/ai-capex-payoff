@@ -80,7 +80,7 @@ The main test compares the third of firms whose industries are most exposed to A
 
 None of the three is significant, and none passes the equivalence test (a check that the effect is too small to matter), so the answer is "not yet visible", not "no effect". Revenue per employee was already drifting before ChatGPT (p 0.003), so that measure is weak. Four of the alternative ways of measuring exposure find small gains, and every significant result points up. The charts are [`q2_event_study`](results/figures/q2_event_study.png) and [`q2_robustness`](results/figures/q2_robustness.png).
 
-The AI labels show who actually adopted. Among the most exposed firms the share of company-quarters at `using` went from 23.7% in 2022 to 65.8% in 2026, against 4.2% to 23.8% for the least exposed ([`q2_adoption`](results/figures/q2_adoption.png)). Firms that use AI did not clearly do better than firms that don't (margin +0.5 points, p 0.59). Heavier users did somewhat better on two measures, i.e. firms that were `using` in more of the quarters from 2022 Q4 to 2024 Q4 (revenue per employee +7.8%, p 0.024; forecast revisions +0.067, p 0.015). That result gets stronger when chip and computer makers such as Nvidia are left out, so they do not drive it. It is a link, not a cause, because firms choose how much to use AI ([`q2_usage_effect`](results/figures/q2_usage_effect.png)).
+The AI labels show who actually adopted. Among the most exposed firms the share of company-quarters at `using` went from 23.7% in 2022 to 65.8% in 2026, against 4.2% to 23.8% for the least exposed ([`q2_adoption`](results/figures/q2_adoption.png)). Firms that use AI did not clearly do better than firms that don't (margin +0.5 points, p 0.59). Heavier users did somewhat better on two measures, i.e. firms that were `using` in more of the quarters from 2022 Q4 to 2024 Q4 (revenue per employee +7.8%, p 0.024; forecast revisions +0.067, p 0.015). That result gets stronger when the 157 makers of computers, chips and electronics (industry code NAICS 334, e.g. Nvidia) are left out (revenue per employee +10.3%, p 0.004), and holds when each measure's top and bottom 1% of firms are dropped (+9.1%, p 0.012), so a few firms do not drive it ([`q2_usage_checks.csv`](results/q2_usage_checks.csv)). It is a link, not a cause, because firms choose how much to use AI ([`q2_usage_effect`](results/figures/q2_usage_effect.png)).
 
 ### Q3. Do shareholders and lenders react?
 
@@ -97,7 +97,7 @@ None of the 40 estimates is significant, the same as in the trial. Those cover s
 | Label call passages | Qwen3-8B on vLLM | Colab, one L4 GPU | 52,012 passages, 2.43 a second |
 | Analysis | pandas, pyfixest, SciPy | Laptop | 52,054 company-quarters |
 | Run every step in order | Airflow 2.10.5 | Laptop | 23 tasks, 1 h 22 min ([screenshot](results/figures/airflow_cloud_run.png)) |
-| Query the results | BigQuery | Google Cloud | 19 public tables, dataset `capex` |
+| Query the results | BigQuery | Google Cloud | 20 public tables, dataset `capex` |
 
 The labelling runs themselves give the speed and cost of each way of running a language model (Step 19). The three rows use different models on different text, so they describe the setups as used, not a ranking.
 
@@ -160,6 +160,6 @@ Most of the data comes from WRDS (Wharton Research Data Services) under Columbia
 | 14 to 23 Nov 2026 | Laptop trial of every step | Done |
 | 24 to 25 Nov 2026 | Full cloud run of labelling and analysis | Done |
 | 1 Dec 2026 | Paper draft | Not started |
-| 7 Dec 2026 | Results frozen | In progress, with the "heavier users without chip makers" check still to add to `q2_usage.py` |
+| 7 Dec 2026 | Results frozen | Done (26 Nov) |
 | 11 Dec 2026 | Oral presentation and working demo | Not started |
 | 18 Dec 2026 | Paper (10 pages), code, YouTube video | Not started |

@@ -42,11 +42,17 @@ Two design choices (methods review, 23 Nov 2026):
   firm reaches once, and every trial adopter is labelled `using` again
   after 2024 Q4.
 
+One more check, on outliers. The share-of-quarters result in item 2 could
+rest on a few firms, so it is run again two ways: without the makers of
+computers, chips and electronics (NAICS 334), and with each outcome's top
+and bottom 1% of firm changes left out.
+
 The outcomes are Step 24's: margin bounded to [-1, 1], log revenue per
 employee and analyst forecast revisions, up to 2026 Q2.
 
 It writes results/q2_usage.csv (item 2, means by group and adoption),
 results/q2_usage_association.csv (item 2, the coefficient b),
+results/q2_usage_checks.csv (the outlier check on item 2),
 results/q2_adoption.csv (item 1) and results/q2_hype_gap.csv (item 3);
 src/charts/make_charts.py draws items 1 and 3. Licence rule: every cell
 covers at least MIN_FIRMS_PER_PUBLIC_CELL firms; smaller cells are dropped
@@ -70,6 +76,24 @@ ADOPTION_DEADLINE = pd.Period("2024Q4", freq="Q")
 TALKS = "talks"
 ADOPTERS, NON_ADOPTERS = "using by 2024 Q4", "not using by 2024 Q4"
 MIN_USING_QUARTERS_CHECK = 2
+USING_SHARE_VARIANT = "share of quarters using, 2022 Q4 to 2024 Q4"
+
+# The outlier checks ask whether a few firms create the "heavier AI users do
+# better" association on their own.
+#
+# NAICS codes starting with 334 are the makers of computers, chips and
+# electronics. Firms like Nvidia both SELL the hardware AI runs on, so their
+# revenue rose with the AI boom, and report heavy AI use of their own. Their
+# gains would then come from selling AI, not from using it, and a handful of
+# them could produce the whole association.
+COMPUTER_AND_CHIP_MAKERS_NAICS_PREFIX = "334"
+# The share of firms cut from EACH end of an outcome's changes. 1% is the
+# usual choice: it removes the few extreme firms that can pull a regression
+# line towards themselves, and keeps 98% of the sample.
+TRIM_SHARE_PER_TAIL = 0.01
+CHECK_ALL_FIRMS = "all firms"
+CHECK_WITHOUT_CHIP_MAKERS = "without NAICS 334 (makers of computers, chips and electronics)"
+CHECK_TRIMMED = "top and bottom 1% of each outcome's changes left out"
 
 
 # ============================================================ stages
@@ -189,9 +213,52 @@ def associations(firms: pd.DataFrame) -> pd.DataFrame:
                              firms["adoption_check"].notna()))
     specs = [("adopter", "using by 2024 Q4"),
              ("adopter_check", f"using in at least {MIN_USING_QUARTERS_CHECK} quarters by 2024 Q4"),
-             ("using_share", "share of quarters using, 2022 Q4 to 2024 Q4")]
+             ("using_share", USING_SHARE_VARIANT)]
     rows = [association(firms, outcome.name, regressor, variant) for outcome in OUTCOMES for regressor, variant in specs]
     return pd.DataFrame([row for row in rows if row is not None])
+
+
+# ======================================================== outlier checks
+
+
+def without_computer_and_chip_makers(firms: pd.DataFrame) -> pd.DataFrame:
+    """The firm table without the firms whose industry code starts with 334."""
+    is_maker = firms["naics4"].astype(str).str.startswith(COMPUTER_AND_CHIP_MAKERS_NAICS_PREFIX)
+    return firms[~is_maker]
+
+
+def trim_extreme_changes(firms: pd.DataFrame) -> pd.DataFrame:
+    """The firm table with each outcome's top and bottom 1% of changes set to missing.
+
+    Each outcome is trimmed on its own. A firm with an extreme margin change
+    loses only its margin value and still counts for the other outcomes,
+    because `association` drops a firm only when the outcome it is fitting
+    is missing.
+    """
+    trimmed = firms.copy()
+    for outcome in OUTCOMES:
+        low, high = firms[outcome.name].quantile([TRIM_SHARE_PER_TAIL, 1 - TRIM_SHARE_PER_TAIL])
+        trimmed[outcome.name] = firms[outcome.name].where(firms[outcome.name].between(low, high))
+    return trimmed
+
+
+def outlier_checks(firms: pd.DataFrame) -> pd.DataFrame:
+    """b on the share of quarters at `using`, per outcome, for all firms and for each outlier check.
+
+    The all-firms rows repeat the share-of-quarters rows of `associations`,
+    so this table can be read without the other file. A check with under
+    the licence minimum of firms on a side is left out, as in `associations`.
+    """
+    samples = [(CHECK_ALL_FIRMS, firms),
+               (CHECK_WITHOUT_CHIP_MAKERS, without_computer_and_chip_makers(firms)),
+               (CHECK_TRIMMED, trim_extreme_changes(firms))]
+    rows = []
+    for outcome in OUTCOMES:
+        for check, sample in samples:
+            row = association(sample, outcome.name, "using_share", USING_SHARE_VARIANT)
+            if row is not None:
+                rows.append(dict(outcome=row.pop("outcome"), check=check, **row))
+    return pd.DataFrame(rows)
 
 
 def main() -> None:
@@ -211,6 +278,7 @@ def main() -> None:
     firms = firm_table(panel, stages)
     means = means_by_group(firms)
     linked = associations(firms)
+    checks = outlier_checks(firms)
 
     # The results folder comes from the config, so the trial run writes to
     # results/trial/ and can never overwrite the cloud run's results/.
@@ -218,6 +286,7 @@ def main() -> None:
     results.mkdir(parents=True, exist_ok=True)
     means.to_csv(results / "q2_usage.csv", index=False)
     linked.to_csv(results / "q2_usage_association.csv", index=False)
+    checks.to_csv(results / "q2_usage_checks.csv", index=False)
     curve.to_csv(results / "q2_adoption.csv", index=False)
     gap.to_csv(results / "q2_hype_gap.csv", index=False)
 
@@ -228,6 +297,8 @@ def main() -> None:
     print(means.round(4).to_string(index=False))
     print("Adopters against non-adopters, exposure group held fixed (association, not effect):")
     print(linked.round(4).to_string(index=False))
+    print("Heavier users, with possible outliers removed (association, not effect):")
+    print(checks.round(4).to_string(index=False))
     latest = gap[gap["quarter"] == gap["quarter"].max()]
     print(f"Hype gap in {gap['quarter'].max()}, by sector:")
     print(latest[["sector", "n_firms", "share_talks_or_above", "share_using", "hype_gap"]].round(3).to_string(index=False))

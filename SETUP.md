@@ -144,7 +144,7 @@ python -m src.llm.label_units_batch run --source sec
 | `q1_reverse_dcf.py` | 22 | The AI revenue path each year to 2035 that today's share prices require, over a range of discount rates and AI profit margins | `q1_required_path.csv` |
 | `q1_base_rate.py` | 23 | How many large companies since 1980 kept up that growth for 9 years, after inflation | `q1_base_rate*.csv` |
 | `q2_event_study.py` | 24 | Quarter by quarter, how far the AI-exposed firms moved ahead of the least exposed after ChatGPT, with robustness checks | `q2_main.csv`, `q2_robustness.csv`, `q2_event_coefficients.csv` |
-| `q2_usage.py` | 25 | How many firms use AI over time, the gap between talking about AI and using it, and whether users did better than non-users | `q2_usage*.csv`, `q2_adoption.csv`, `q2_hype_gap.csv` |
+| `q2_usage.py` | 25 | How many firms use AI over time, the gap between talking about AI and using it, and whether users did better than non-users | `q2_usage.csv`, `q2_usage_association.csv`, `q2_usage_checks.csv`, `q2_adoption.csv`, `q2_hype_gap.csv` |
 | `q3_lenders.py` | 26 | Share price, CDS and bond moves around an announcement of capital spending above the analysts' forecast | `q3_reactions.csv` |
 | `q1_customer_payoff.py` | after 22 and 24 | What the builders' US customers must earn back from AI by 2035: the AI bill, the extra corporate profit growth it needs against every 9-year stretch since 1947, the bill per $100 of sales, and the productivity gain. Public statistics only | `q1_customer_payoff.csv`, `q1_profit_growth_history.csv`, `q1_productivity_history.csv` |
 

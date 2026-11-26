@@ -19,8 +19,8 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-26 12:30",
-  "now": "Every cloud step is done. Next: the paper draft (due 1 Dec), the q2_usage outlier check and the teammates' laptop setup.",
+  "updated": "2026-11-26 13:00",
+  "now": "Every cloud step and check is done, so the results are ready to freeze. Next: the paper draft (due 1 Dec) and the teammates' laptop setup.",
   "phases": [
     {
       "id": "setup",
@@ -668,8 +668,14 @@ window.CLOUD_STATUS = {
       "eli5": "Say the class whose lessons suited the tool did improve. We still want to know who improved: the pupils who actually used the tool, or the ones who only talked about it.",
       "plain": "This step checks whether the gains came from companies that actually use AI. It answers the second half of Q2. Planned: a Python script (`src/analysis/q2_usage.py`, not written yet).\n\nWhat goes in: the AI stages from Step 20 and the quarterly results table from Step 10.\n\nWhat comes out: how quickly high-AI and low-AI companies adopt AI; a comparison of high-AI companies that reached `using` by 2024 Q4 with those that never got past `talks`; and the \"hype gap\" for each sector, meaning the share of companies talking about AI minus the share actually using it.\n\nWhy it is needed: Step 24 can show that a group pulled ahead, but not which companies within it did. The paper calls this comparison descriptive only, not proof of cause, because stronger companies may simply be more likely to adopt AI in the first place.",
       "technical": "Chart 5 uses this output. The script is `src/analysis/q2_usage.py`. It reads `derived/ai_stage.parquet` and `derived/panel.parquet`. Every published cell covers at least 5 firms. The outputs are `results/q2_usage.csv` and the adoption chart.",
-      "decisions": [],
-      "result": "Run on the cloud data 25 Nov. Adoption: high-AI firms say they use AI far more often (65.8% of high-AI against 23.8% of low-AI firm-quarters in 2026; 23.7% against 4.2% in 2022), so the exposure score tracks real adoption. Firms `using` AI by 2024 Q4 did not clearly do better than the rest: margin +0.5 points (p 0.59), revenue per employee +1.4% (p 0.45), forecast revisions +0.014 (p 0.24). Measured by the share of quarters a firm was `using`, revenue per employee (+7.8%, p 0.024) and forecast revisions (+0.067, p 0.015) are higher for heavier users. Descriptive, not causal: stronger firms may adopt more.",
+      "decisions": [
+        {
+          "what": "The outlier check is written to its own file, results/q2_usage_checks.csv, instead of being added as rows to q2_usage_association.csv.",
+          "why": "q2_usage_association.csv and the chart drawn from it are frozen results already cited in the README. A separate file adds the check without changing them, and the rerun on 26 Nov left the four existing Q2 usage files byte-for-byte the same.",
+          "tradeoff": "One more table to keep in step. Its all-firms rows repeat the share-of-quarters rows of the association file, so it can be read on its own."
+        }
+      ],
+      "result": "Run on the cloud data 25 Nov. Adoption: high-AI firms say they use AI far more often (65.8% of high-AI against 23.8% of low-AI firm-quarters in 2026; 23.7% against 4.2% in 2022), so the exposure score tracks real adoption. Firms `using` AI by 2024 Q4 did not clearly do better than the rest: margin +0.5 points (p 0.59), revenue per employee +1.4% (p 0.45), forecast revisions +0.014 (p 0.24). Measured by the share of quarters a firm was `using`, revenue per employee (+7.8%, p 0.024) and forecast revisions (+0.067, p 0.015) are higher for heavier users. Descriptive, not causal: stronger firms may adopt more. Outlier check (26 Nov, results/q2_usage_checks.csv): the heavier-users result gets stronger without the makers of computers, chips and electronics (NAICS 334, e.g. Nvidia; 157 firms in the revenue per employee comparison): revenue per employee +10.3% (p 0.004), forecast revisions +0.085 (p 0.004), margin +4.9 points (p 0.017). With each outcome's top and bottom 1% of firm changes left out it holds: revenue per employee +9.1% (p 0.012), forecast revisions +0.058 (p 0.025), margin +4.0 points (p 0.12). So a few firms do not drive it.",
       "finished": "2026-11-25"
     },
     {
@@ -748,7 +754,7 @@ window.CLOUD_STATUS = {
           "tradeoff": "results/ now holds two sets of tables. The BigQuery loader reads only the cloud set and refuses to run with the trial settings."
         }
       ],
-      "result": "All 13 public result tables loaded into BigQuery dataset `capex` (us-east1) on 25 Nov with src/charts/load_bigquery.py, which loads only a fixed list of result files and refuses any row under 5 firms. Every chart redrawn from the cloud results on 25 Nov (results/figures/), except the Spark and LLM speed charts, whose tests (Steps 19 and 21) have not run. Two titles were rewritten because the full data changed the trial's finding: the Q2 robustness chart (the main comparison finds no clear effect; a few other exposure measures find small gains) and the AI-users chart (no clear gain for users; heavier users did somewhat better on some measures). 26 Nov: BigQuery reloaded with 18 tables (adds q1_customer_payoff, q1_profit_growth_history, q1_productivity_history, spark_scaling, spark_scaling_prices).",
+      "result": "All 13 public result tables loaded into BigQuery dataset `capex` (us-east1) on 25 Nov with src/charts/load_bigquery.py, which loads only a fixed list of result files and refuses any row under 5 firms. Every chart redrawn from the cloud results on 25 Nov (results/figures/), except the Spark and LLM speed charts, whose tests (Steps 19 and 21) have not run. Two titles were rewritten because the full data changed the trial's finding: the Q2 robustness chart (the main comparison finds no clear effect; a few other exposure measures find small gains) and the AI-users chart (no clear gain for users; heavier users did somewhat better on some measures). 26 Nov: BigQuery reloaded with 18 tables (adds q1_customer_payoff, q1_profit_growth_history, q1_productivity_history, spark_scaling, spark_scaling_prices). 26 Nov, later: reloaded with 20 tables (adds llm_runs and q2_usage_checks).",
       "finished": "2026-11-25"
     },
     {
