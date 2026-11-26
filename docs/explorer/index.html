@@ -16,199 +16,406 @@
   the result tables do not hold.
 -->
 <style>
-  /* Colours match the paper's charts (src/charts/theme.py). The page is light
-     only, because it is shown on a projector. */
+  /* ------------------------------------------------------------------ tokens
+     Every colour, size, gap and corner radius on the page is named here once,
+     so a change to the look is one edit. explorer.js reads the chart colours
+     from these same names, so the charts cannot drift from the page.
+
+     The page is light only, because it is shown on a projector.
+     Greys are one warm family. Blue is the only accent: it marks the
+     viewer's own choice in a chart, and the keyboard focus ring.
+     Contrast on the white page: --text 17:1, --text-secondary 7.6:1,
+     --text-muted 5.2:1, all above the 4.5:1 that body text needs. */
   :root {
     --surface: #ffffff;
-    --text: #0b0b0b;
-    --text-secondary: #52514e;
-    --muted: #898781;
-    --grid: #e1e0d9;
-    --blue: #2a78d6;
-    --orange: #eb6834;
-    --control-border: #b9b7b0;
+    --fill: #f0eee9;            /* the faint fill behind a control */
+    --fill-strong: #e5e2db;     /* the same control under the pointer */
+    --text: #1a1916;
+    --text-secondary: #55534e;
+    --text-muted: #6f6d66;
+    --grid: #e9e7e1;            /* chart grid lines and axis lines */
+    --context: #cfcdc6;         /* chart marks that are background, not the point */
+    --context-strong: #8f8c85;  /* a comparison line that still has to be read */
+    --accent: #2a78d6;
+    --error-fill: #fdecea;
+
+    /* The four AI stages are ordered, so they share the accent's hue from
+       light to dark. "No AI" is grey because it is an absence. */
+    --stage-none: #dddbd4;
+    --stage-talks: #86b6ef;
+    --stage-testing: #3987e5;
+    --stage-using: #104281;
+
+    /* Spacing steps. Inside a group use 4 to 16, between groups 24 to 40,
+       between the page's sections 64. */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 24px;
+    --space-6: 40px;
+    --space-7: 64px;
+
+    /* Corner rule: controls are 10, the selected segment inside a control is
+       7 (10 minus the 3 of padding around it, so the two curves stay
+       parallel), small swatches are 4, the round help button is a circle. */
+    --radius-swatch: 4px;
+    --radius-inner: 7px;
+    --radius-control: 10px;
+    --radius-round: 999px;
+
+    /* Type sizes, large enough to read from the back of a room. */
+    --type-small: 15px;
+    --type-control: 16px;
+    --type-body: 17px;
+    --type-lead: 20px;
+    --type-chart-title: 20px;
+    --type-section: 30px;
+    --type-page: 40px;
+    --type-figure: 60px;
+    --weight-strong: 650;
+
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    --focus-ring: 3px solid var(--accent);
+    --fade: 150ms ease-out;     /* colour changes on hover and selection */
   }
+
   * { box-sizing: border-box; }
   body {
     margin: 0; background: var(--surface); color: var(--text);
-    font: 18px/1.5 -apple-system, "Helvetica Neue", Arial, sans-serif;
+    font: var(--type-body)/1.5 var(--font);
+    -webkit-font-smoothing: antialiased;
   }
-  main, header, footer { max-width: 980px; margin: 0 auto; padding: 0 16px; }
-  header { padding-top: 28px; }
-  h1 { font-size: 34px; line-height: 1.2; margin: 0 0 12px; }
-  h2 { font-size: 27px; line-height: 1.25; margin: 0 0 10px; }
-  h3 { font-size: 20px; line-height: 1.3; margin: 0 0 2px; }
-  p { margin: 0 0 12px; }
-  .lead { font-size: 20px; }
-  section { border-top: 2px solid var(--grid); margin-top: 36px; padding-top: 28px; }
-  .subtitle, .help, .note { color: var(--text-secondary); font-size: 16px; }
-  .subtitle { margin-bottom: 6px; }
+  /* One centred column holds everything. 16px of side room on a phone. */
+  header, main, footer { max-width: 1272px; margin: 0 auto; padding: 0 var(--space-4); }
+  header { padding-top: var(--space-6); }
+  h1, h2, h3 { font-weight: var(--weight-strong); text-wrap: balance; margin: 0; }
+  h1 { font-size: clamp(30px, 1.5rem + 2vw, var(--type-page)); line-height: 1.15; letter-spacing: -0.02em; }
+  h2 { font-size: clamp(25px, 1.3rem + 1vw, var(--type-section)); line-height: 1.2; letter-spacing: -0.015em; }
+  h3 { font-size: var(--type-chart-title); line-height: 1.3; }
+  p { margin: 0; text-wrap: pretty; }
+  .lead { font-size: var(--type-lead); line-height: 1.45; margin-top: var(--space-3); max-width: 62ch; }
+  .intro { margin-top: var(--space-2); max-width: 70ch; color: var(--text-secondary); }
+  .caption { color: var(--text-secondary); font-size: var(--type-small); line-height: 1.45; max-width: 76ch; }
 
-  /* The sentence that states the result of the current choices. */
-  .result {
-    font-size: 21px; margin: 12px 0; padding: 12px 16px;
-    background: #f4f8fd; border-left: 5px solid var(--blue);
-  }
-  .result strong { font-weight: 650; }
+  /* Sections are separated by space alone: no rules, no boxes. */
+  section { margin-top: var(--space-7); }
 
-  /* Controls: one row above each chart, wrapping on a narrow screen. */
-  .controls { display: flex; flex-wrap: wrap; gap: 14px 28px; margin: 16px 0 20px; }
-  fieldset { border: 0; margin: 0; padding: 0; flex: 1 1 260px; min-width: 0; }
-  /* A control whose choices are long sentences gets a row of its own. */
-  fieldset.wide { flex-basis: 100%; }
-  legend, .control-label { font-weight: 650; padding: 0; display: block; }
-  .help { margin: 0 0 6px; line-height: 1.35; }
-  .pills { display: flex; flex-wrap: wrap; gap: 6px; }
-  /* Each choice is a real radio button, so the keyboard and screen readers
-     work, drawn as a pill so it is a big enough target on a phone. */
-  .pills label { cursor: pointer; }
-  .pills input { position: absolute; opacity: 0; }
-  .pills span {
-    display: inline-block; padding: 7px 14px; border: 1.5px solid var(--control-border);
-    border-radius: 999px; font-size: 17px; background: var(--surface);
+  /* --------------------------------------------------------------- layout
+     On a phone or a narrow window the controls sit above their chart.
+     From 1100px the controls move to a narrow left column that stays on
+     screen while its chart scrolls, so in a demo the choice and its effect
+     are visible together without scrolling between them. */
+  .panel { margin-top: var(--space-5); }
+  .controls {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: var(--space-5); margin-bottom: var(--space-6); align-items: start;
   }
-  .pills input:checked + span { background: var(--blue); border-color: var(--blue); color: #fff; }
-  .pills input:focus-visible + span { outline: 3px solid var(--text); outline-offset: 2px; }
+  .results { min-width: 0; }
+  @media (min-width: 1100px) {
+    header, main, footer { padding: 0 var(--space-6); }
+    header { padding-top: var(--space-7); }
+    .panel { display: grid; grid-template-columns: 340px minmax(0, 1fr); column-gap: var(--space-7); align-items: start; }
+    .controls { grid-template-columns: minmax(0, 1fr); margin-bottom: 0; position: sticky; top: var(--space-5); }
+  }
+
+  /* ------------------------------------------------------------- controls
+     Controls are fills, not outlines. The current choice is always shown
+     the same way: a white segment on the grey track, with full-strength
+     text. Each choice is a real radio button, so arrow keys and screen
+     readers work, and each is at least 44px tall for a finger. */
+  .field { min-width: 0; }
+  .field-head { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+  .field-label { font-weight: var(--weight-strong); }
+
+  .segments { display: flex; background: var(--fill); border-radius: var(--radius-control); padding: 3px; }
+  .segments label { flex: 1 1 auto; cursor: pointer; position: relative; }
+  .segments input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .segments span {
+    display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 var(--space-3);
+    border-radius: var(--radius-inner); font-size: var(--type-control); font-variant-numeric: tabular-nums;
+    color: var(--text-secondary); white-space: nowrap; transition: background-color var(--fade), color var(--fade);
+  }
+  .segments label:hover span { color: var(--text); }
+  .segments input:checked + span { background: var(--surface); color: var(--text); font-weight: var(--weight-strong); }
+  .segments input:focus-visible + span { outline: var(--focus-ring); outline-offset: 1px; }
+
+  /* A drop-down drawn like the other controls: a fill, no border, and its
+     own arrow (an inline drawing, so nothing is fetched). */
   select {
-    font: inherit; font-size: 17px; padding: 7px 10px; max-width: 100%;
-    border: 1.5px solid var(--control-border); border-radius: 8px; background: var(--surface); color: var(--text);
+    appearance: none; -webkit-appearance: none; display: block; width: 100%; min-height: 50px;
+    font: inherit; font-size: var(--type-control); font-variant-numeric: tabular-nums; color: var(--text);
+    padding: 0 44px 0 var(--space-4); border: 0; border-radius: var(--radius-control); cursor: pointer;
+    background: var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9' fill='none' stroke='%2355534e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 7 7l5.5-5.5'/%3E%3C/svg%3E") no-repeat right 16px center;
+    text-overflow: ellipsis; transition: background-color var(--fade);
   }
-  .check { display: flex; gap: 8px; align-items: flex-start; font-weight: 650; cursor: pointer; }
-  .check input { width: 20px; height: 20px; margin-top: 4px; flex: none; }
+  select:hover { background-color: var(--fill-strong); }
+  select:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 
-  /* Charts. Text sizes are in screen pixels, not scaled with the drawing, so
-     labels stay readable at any width. */
-  .chart { position: relative; margin-bottom: 4px; }
+  /* The round "?" opens one or two lines that explain a control. The lines
+     stay closed by default so the page is labels and charts, not paragraphs.
+     The button looks 24px wide but answers a 44px touch (the ::after box). */
+  .hint-toggle {
+    position: relative; flex: none; width: 24px; height: 24px; padding: 0; border: 0; cursor: pointer;
+    border-radius: var(--radius-round); background: var(--fill); color: var(--text-secondary);
+    font: inherit; font-size: var(--type-small); font-weight: var(--weight-strong); line-height: 24px;
+    transition: background-color var(--fade), color var(--fade);
+  }
+  .hint-toggle::after { content: ""; position: absolute; inset: -10px; }
+  .hint-toggle:hover, .hint-toggle[aria-expanded="true"] { background: var(--fill-strong); color: var(--text); }
+  .hint-toggle:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+  .hint { color: var(--text-secondary); font-size: var(--type-small); line-height: 1.45; margin-bottom: var(--space-3); }
+
+  /* What the four stage colours mean. It is the key to the stacked chart. */
+  .key { list-style: none; margin: 0; padding: 0; font-size: var(--type-small); line-height: 1.45; color: var(--text-secondary); }
+  .key li { display: grid; grid-template-columns: 14px 1fr; column-gap: var(--space-3); margin-top: var(--space-3); }
+  .key li:first-child { margin-top: 0; }
+  .key strong { color: var(--text); font-weight: var(--weight-strong); }
+  .swatch { width: 14px; height: 14px; border-radius: var(--radius-swatch); margin-top: 4px; }
+
+  /* -------------------------------------------------------------- results
+     Each panel's result is one large figure with one sentence beside it.
+     Digits are tabular (all the same width) so the figure does not jiggle
+     sideways when a choice changes it. */
+  .figure { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); }
+  .figure-value {
+    font-size: clamp(44px, 2rem + 3vw, var(--type-figure)); line-height: 1; font-weight: var(--weight-strong);
+    letter-spacing: -0.025em; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap;
+  }
+  .figure-text { flex: 1 1 280px; max-width: 48ch; font-size: var(--type-lead); line-height: 1.35; }
+
+  /* Smaller figures that support the large one. */
+  .facts { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-6); margin: var(--space-5) 0 0; }
+  .facts div { flex: 1 1 200px; max-width: 300px; }
+  .facts dt { font-size: 24px; line-height: 1.2; font-weight: var(--weight-strong); font-variant-numeric: tabular-nums lining-nums; }
+  .facts dd { margin: 2px 0 0; font-size: var(--type-small); line-height: 1.4; color: var(--text-secondary); }
+
+  .chart-head { margin-top: var(--space-6); }
+  .chart-head .caption { margin-top: var(--space-1); }
+  .chart { position: relative; margin-top: var(--space-4); }
+  .chart + .caption { margin-top: var(--space-3); }
+
+  /* Notes that only some readers want, closed until asked for. */
+  details { margin-top: var(--space-4); }
+  summary {
+    display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--space-4); margin-left: calc(-1 * var(--space-4));
+    border-radius: var(--radius-control); cursor: pointer; font-size: var(--type-control); color: var(--text-secondary);
+    list-style: none; transition: background-color var(--fade), color var(--fade);
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before {
+    content: ""; width: 7px; height: 7px; margin-right: var(--space-3); border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+    transform: translateY(-1px) rotate(-45deg);
+  }
+  details[open] summary::before { transform: translateY(-3px) rotate(45deg); }
+  summary:hover { background: var(--fill); color: var(--text); }
+  summary:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+  details .caption { margin-top: var(--space-2); }
+
+  /* --------------------------------------------------------------- charts
+     Text sizes are in screen pixels, not scaled with the drawing, so labels
+     stay readable at any width. Axis numbers are tabular so they line up. */
   svg { display: block; width: 100%; overflow: visible; }
-  svg text { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; font-size: 14px; fill: var(--text-secondary); }
-  svg .value-label { font-size: 16px; font-weight: 650; fill: var(--text); }
-  svg .marker-label { font-size: 14px; fill: var(--text); }
-  .axis path, .axis line { stroke: var(--grid); }
-  .grid line { stroke: var(--grid); }
+  svg text { font-family: var(--font); font-size: 14px; fill: var(--text-muted); font-variant-numeric: tabular-nums lining-nums; }
+  svg .value-label { font-size: 16px; font-weight: var(--weight-strong); fill: var(--text); }
+  svg .series-label { font-size: 15px; fill: var(--text); }
+  svg .marker-label { font-size: 14px; fill: var(--text-secondary); }
+  svg .axis-title { font-size: 14px; fill: var(--text-secondary); }
+  .axis path, .axis line, .grid line { stroke: var(--grid); }
   .grid path { display: none; }
+  /* Grid lines drawn across the filled stage bands are white, so the shares
+     can be read off without covering the colours. */
+  .grid.on-fill line { stroke: var(--surface); stroke-opacity: 0.55; }
 
-  .legend { list-style: none; padding: 0; margin: 0 0 8px; display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 16px; }
-  .legend.stages { display: block; }
-  .legend.stages li { margin-bottom: 4px; }
-  .swatch { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 7px; vertical-align: -1px; }
-  .swatch.line { height: 4px; width: 22px; vertical-align: 4px; border-radius: 2px; }
-
+  /* The tooltip floats above the page, so it alone gets a shadow. */
   #tooltip {
     position: fixed; pointer-events: none; display: none; z-index: 10; max-width: 280px;
-    background: var(--text); color: #fff; font-size: 15px; line-height: 1.35; padding: 8px 11px; border-radius: 6px;
+    background: var(--text); color: var(--surface); font-size: var(--type-small); line-height: 1.4;
+    font-variant-numeric: tabular-nums; padding: var(--space-2) var(--space-3); border-radius: var(--radius-inner);
+    box-shadow: 0 1px 2px rgba(26, 25, 22, 0.2), 0 6px 16px rgba(26, 25, 22, 0.16);
   }
-  #tooltip b { display: block; }
+  #tooltip b { display: block; font-weight: var(--weight-strong); }
 
-  #load-error { display: none; background: #fdecea; border-left: 5px solid #d03b3b; padding: 12px 16px; margin-top: 16px; }
-  footer { border-top: 2px solid var(--grid); margin-top: 40px; padding-top: 18px; padding-bottom: 40px; }
-  code { font-size: 0.9em; }
+  #load-error { display: none; background: var(--error-fill); border-radius: var(--radius-control); padding: var(--space-4); margin-top: var(--space-5); }
+  footer { margin-top: var(--space-7); padding-bottom: var(--space-7); }
+  footer h2 { font-size: var(--type-body); letter-spacing: 0; }
+  footer .caption { margin-top: var(--space-2); }
+  code { font-size: 0.92em; }
+
+  /* The viewer has asked the system for less motion: colour changes are
+     instant too. explorer.js checks the same setting for the charts. */
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
 </style>
 </head>
 <body>
 
 <header>
-  <h1>Has AI spending paid off yet? Explore the results</h1>
-  <p class="lead">Microsoft, Alphabet, Amazon, Meta and Oracle are the five companies spending the most on AI data centres. This page calls them the five builders. It shows three results of our project, AI Capex Payoff, and each chart redraws when you change the assumptions above it.</p>
+  <h1>Has AI spending paid off yet?</h1>
+  <p class="lead">Microsoft, Alphabet, Amazon, Meta and Oracle spend the most on AI data centres. This page calls them the five builders.</p>
   <p id="load-error"></p>
 </header>
 
 <main>
 
 <section id="panel-required">
-  <h2>1. What the share prices require</h2>
-  <p>The five builders are worth far more today than the businesses they had before ChatGPT can explain. We worked out how much AI revenue a year would make their share prices of <span id="valuation-date"></span> reasonable. The answer depends on three assumptions, which you can change.</p>
+  <h2>What the share prices require</h2>
+  <p class="intro">The AI revenue a year that would make the five builders' share prices of <span id="valuation-date"></span> reasonable.</p>
 
-  <div class="controls">
-    <fieldset>
-      <legend>Discount rate</legend>
-      <p class="help">How much less a dollar earned a year from now is worth than a dollar today. A higher rate means more revenue is needed.</p>
-      <div class="pills" id="control-discount-rate"></div>
-    </fieldset>
-    <fieldset>
-      <legend>AI profit margin</legend>
-      <p class="help">The cash the builders keep from each $1 of AI revenue. A thinner margin means more revenue is needed.</p>
-      <div class="pills" id="control-ai-margin"></div>
-    </fieldset>
-    <fieldset>
-      <legend>AI revenue in 2026</legend>
-      <p class="help">Only some builders report their AI revenue. Low counts the reported figures only. High counts all their cloud revenue, which is too much.</p>
-      <div class="pills" id="control-anchor"></div>
-    </fieldset>
+  <div class="panel">
+    <div class="controls">
+      <div class="field">
+        <div class="field-head">
+          <span class="field-label" id="label-discount-rate">Discount rate</span>
+          <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-discount-rate" aria-label="About the discount rate">?</button>
+        </div>
+        <p class="hint" id="hint-discount-rate" hidden>How much less a dollar earned a year from now is worth than a dollar today. A higher rate means more revenue is needed.</p>
+        <div class="segments" id="control-discount-rate" role="radiogroup" aria-labelledby="label-discount-rate"></div>
+      </div>
+      <div class="field">
+        <div class="field-head">
+          <span class="field-label" id="label-ai-margin">AI profit margin</span>
+          <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-ai-margin" aria-label="About the AI profit margin">?</button>
+        </div>
+        <p class="hint" id="hint-ai-margin" hidden>The cash the builders keep from each $1 of AI revenue. A thinner margin means more revenue is needed.</p>
+        <div class="segments" id="control-ai-margin" role="radiogroup" aria-labelledby="label-ai-margin"></div>
+      </div>
+      <div class="field">
+        <div class="field-head">
+          <span class="field-label" id="label-anchor">AI revenue in 2026</span>
+          <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-anchor" aria-label="About the AI revenue in 2026">?</button>
+        </div>
+        <p class="hint" id="hint-anchor" hidden>Only some builders report their AI revenue. Low counts the reported figures only. High counts all their cloud revenue, which is too much.</p>
+        <div class="segments" id="control-anchor" role="radiogroup" aria-labelledby="label-anchor"></div>
+      </div>
+    </div>
+
+    <div class="results">
+      <div class="figure" id="result-required" aria-live="polite">
+        <p class="figure-value"></p>
+        <p class="figure-text"></p>
+      </div>
+      <div class="chart-head">
+        <h3>AI revenue the five builders need each year</h3>
+        <p class="caption">US$ trillions a year. The blue line follows your choices. The grey lines are the other 17 combinations.</p>
+      </div>
+      <div class="chart"><svg id="chart-required" role="img" aria-labelledby="result-required"></svg></div>
+    </div>
   </div>
-
-  <h3>AI revenue the five builders need each year, 2026 to 2035</h3>
-  <p class="subtitle">US$ trillions a year. The blue line follows your choices. The grey lines are the other 17 combinations.</p>
-  <div class="chart"><svg id="chart-required" role="img" aria-labelledby="result-required"></svg></div>
-  <p class="result" id="result-required"></p>
 </section>
 
 <section id="panel-payoff">
-  <h2>2. What customers must earn</h2>
-  <p>The builders' AI revenue is a cost to their customers. Customers keep paying only if AI earns them more than it costs. So the revenue in chart 1 sets a bar for the profits of US companies. Three more assumptions turn the revenue into that bar.</p>
+  <h2>What customers must earn</h2>
+  <p class="intro">The builders' AI revenue is a cost to their customers, who keep paying only if AI earns them more than it costs. That sets a bar for the profits of US companies.</p>
 
-  <div class="controls">
-    <fieldset class="wide">
-      <label class="control-label" for="control-revenue-case">AI revenue the builders need in 2035</label>
-      <p class="help">One of the 18 lines of chart 1. Changing it here changes chart 1 too.</p>
-      <select id="control-revenue-case"></select>
-    </fieldset>
-    <fieldset>
-      <legend>US share</legend>
-      <p class="help">The share of the builders' revenue that US customers pay. Their annual reports put it at the middle figure.</p>
-      <div class="pills" id="control-us-share"></div>
-    </fieldset>
-    <fieldset>
-      <legend>Share that needs new value</legend>
-      <p class="help">The share of AI revenue that businesses must earn back. The rest, such as consumer subscriptions, needs no new profit.</p>
-      <div class="pills" id="control-business-share"></div>
-    </fieldset>
-    <fieldset>
-      <legend>Cash back per $1 paid</legend>
-      <p class="help">The extra cash a customer must gain for each $1 it pays for AI. $1.00 means it only gets its money back.</p>
-      <div class="pills" id="control-value-multiple"></div>
-    </fieldset>
+  <div class="panel">
+    <div class="controls">
+      <div class="field">
+        <div class="field-head">
+          <label class="field-label" for="control-revenue-case">AI revenue needed in 2035</label>
+          <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-revenue-case" aria-label="About the AI revenue needed in 2035">?</button>
+        </div>
+        <p class="hint" id="hint-revenue-case" hidden>One of the 18 lines of the first chart. Each is named by its discount rate, its AI profit margin and its low or high AI revenue in 2026. Changing it here changes the first chart too.</p>
+        <select id="control-revenue-case"></select>
+      </div>
+      <div class="field">
+        <div class="field-head">
+          <span class="field-label" id="label-us-share">US share</span>
+          <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-us-share" aria-label="About the US share">?</button>
+        </div>
+        <p class="hint" id="hint-us-share" hidden>The share of the builders' revenue that US customers pay. Their annual reports put it at the middle figure.</p>
+        <div class="segments" id="control-us-share" role="radiogroup" aria-labelledby="label-us-share"></div>
+      </div>
+      <div class="field">
+        <div class="field-head">
+          <span class="field-label" id="label-business-share">Share that needs new value</span>
+          <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-business-share" aria-label="About the share that needs new value">?</button>
+        </div>
+        <p class="hint" id="hint-business-share" hidden>The share of AI revenue that businesses must earn back. The rest, such as consumer subscriptions, needs no new profit.</p>
+        <div class="segments" id="control-business-share" role="radiogroup" aria-labelledby="label-business-share"></div>
+      </div>
+      <div class="field">
+        <div class="field-head">
+          <span class="field-label" id="label-value-multiple">Cash back per $1 paid</span>
+          <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-value-multiple" aria-label="About the cash back per $1 paid">?</button>
+        </div>
+        <p class="hint" id="hint-value-multiple" hidden>The extra cash a customer must gain for each $1 it pays for AI. $1.00 means it only gets its money back.</p>
+        <div class="segments" id="control-value-multiple" role="radiogroup" aria-labelledby="label-value-multiple"></div>
+      </div>
+    </div>
+
+    <div class="results">
+      <div class="figure" id="result-payoff" aria-live="polite">
+        <p class="figure-value"></p>
+        <p class="figure-text"></p>
+      </div>
+      <dl class="facts" id="facts-payoff"></dl>
+      <div class="chart-head">
+        <h3>How fast US company profits grew in every nine-year stretch</h3>
+        <p class="caption">Each dot is one nine-year stretch. Blue dots grew at least as fast as AI needs.</p>
+      </div>
+      <div class="chart"><svg id="chart-payoff" role="img" aria-labelledby="result-payoff"></svg></div>
+      <details>
+        <summary>Notes on this chart</summary>
+        <p class="caption" id="note-payoff"></p>
+      </details>
+    </div>
   </div>
-
-  <h3>How fast US company profits grew in every nine-year stretch since 1947, and how fast AI needs them to grow</h3>
-  <p class="subtitle">Each dot is one nine-year stretch. Its position is the growth of US corporate profits a year, after inflation. Blue dots grew at least as fast as AI needs.</p>
-  <div class="chart"><svg id="chart-payoff" role="img" aria-labelledby="result-payoff"></svg></div>
-  <p class="result" id="result-payoff"></p>
-  <p class="note" id="note-payoff"></p>
 </section>
 
 <section id="panel-adoption">
-  <h2>3. Who is adopting AI</h2>
-  <p>We collected the annual reports, quarterly reports and earnings calls of the US listed companies in our study since 2019. A language model read each passage about AI, and each company got one AI stage per quarter.</p>
-  <ul class="legend stages" id="legend-stages"></ul>
+  <h2>Who is adopting AI</h2>
+  <p class="intro">A language model read what each US listed company in our study said about AI in its reports and earnings calls since 2019, and gave the company one AI stage per quarter.</p>
 
-  <div class="controls">
-    <fieldset>
-      <label class="control-label" for="control-sector">Sector</label>
-      <p class="help">The industry group of the companies, from the first two digits of the US Census industry code.</p>
-      <select id="control-sector"></select>
-    </fieldset>
-    <fieldset>
-      <label class="check"><input type="checkbox" id="control-smooth"> Average each point over four quarters</label>
-      <p class="help">Annual reports come out in the first quarter and say more about AI than quarterly reports, so the raw shares jump every first quarter. The average removes that jump.</p>
-    </fieldset>
+  <div class="panel">
+    <div class="controls">
+      <div class="field">
+        <div class="field-head">
+          <label class="field-label" for="control-sector">Sector</label>
+          <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-sector" aria-label="About the sectors">?</button>
+        </div>
+        <p class="hint" id="hint-sector" hidden>The industry group of the companies, from the first two digits of the US Census industry code.</p>
+        <select id="control-sector"></select>
+      </div>
+      <div class="field">
+        <div class="field-head">
+          <span class="field-label" id="label-smooth">Each point shows</span>
+          <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-smooth" aria-label="About the four-quarter average">?</button>
+        </div>
+        <p class="hint" id="hint-smooth" hidden>Annual reports come out in the first quarter and say more about AI than quarterly reports, so the single-quarter shares jump every first quarter. The four-quarter average removes that jump.</p>
+        <div class="segments" id="control-smooth" role="radiogroup" aria-labelledby="label-smooth"></div>
+      </div>
+      <ul class="key" id="legend-stages" aria-label="The four AI stages"></ul>
+    </div>
+
+    <div class="results">
+      <div class="figure" id="result-adoption" aria-live="polite">
+        <p class="figure-value"></p>
+        <p class="figure-text"></p>
+      </div>
+      <div class="chart-head">
+        <h3 id="title-sector"></h3>
+        <p class="caption" id="count-sector"></p>
+      </div>
+      <div class="chart"><svg id="chart-sector" role="img" aria-labelledby="title-sector"></svg></div>
+
+      <div class="chart-head">
+        <h3 id="title-groups">Share of companies using AI, in the industries most and least exposed to AI</h3>
+        <p class="caption">Industries are ranked by how much of their workers' tasks AI could do, using a published rating of each job. The lines compare the top third of industries with the bottom third, whatever sector is picked.</p>
+      </div>
+      <div class="chart"><svg id="chart-groups" role="img" aria-labelledby="title-groups"></svg></div>
+      <p class="caption" id="count-groups"></p>
+    </div>
   </div>
-
-  <h3 id="title-sector"></h3>
-  <p class="subtitle" id="count-sector"></p>
-  <div class="chart"><svg id="chart-sector" role="img" aria-labelledby="title-sector"></svg></div>
-
-  <h3 style="margin-top: 28px">Share of companies using AI, in the industries most and least exposed to AI</h3>
-  <p class="subtitle">Industries are ranked by how much of their workers' tasks AI could do, using a published rating of each job. The lines compare the top third of industries with the bottom third, whatever sector is picked above.</p>
-  <ul class="legend" id="legend-groups"></ul>
-  <div class="chart"><svg id="chart-groups" role="img" aria-labelledby="count-groups"></svg></div>
-  <p class="subtitle" id="count-groups"></p>
 </section>
 
 </main>
 
-<footer class="note">
-  <p>Where the numbers come from. Share prices, company accounts and earnings calls come from WRDS, Wharton's research data service. Company reports come from the SEC's public filing archive. US corporate profits and consumer prices come from FRED, the St. Louis Fed's public database.</p>
-  <p>Every figure built from company data covers at least <span id="min-firms"></span> companies, and no single company's data is shown. The page is built from the public tables in the project's <code>results/</code> folder by <code>python -m src.charts.build_explorer</code>. The charts are drawn with D3 7.9.0 (ISC licence).</p>
+<footer>
+  <h2>Where the numbers come from</h2>
+  <p class="caption">Share prices, company accounts and earnings calls come from WRDS, Wharton's research data service. Company reports come from the SEC's public filing archive. US corporate profits and consumer prices come from FRED, the St. Louis Fed's public database.</p>
+  <p class="caption">Every figure built from company data covers at least <span id="min-firms"></span> companies, and no single company's data is shown. The page is built from the public tables in the project's <code>results/</code> folder by <code>python -m src.charts.build_explorer</code>. The charts are drawn with D3 7.9.0 (ISC licence).</p>
 </footer>
 
 <div id="tooltip" role="status"></div>
