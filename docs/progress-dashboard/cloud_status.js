@@ -19,7 +19,7 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-25 23:20",
+  "updated": "2026-11-25 23:45",
   "now": "All analysis steps done on the cloud data (Q1, Q2, Q3). Next: charts (Step 28) and the paper draft (due 1 Dec).",
   "phases": [
     {
@@ -686,7 +686,7 @@ window.CLOUD_STATUS = {
       "activity": "write",
       "phase": "paper",
       "title": "BigQuery and charts",
-      "status": "running",
+      "status": "done",
       "reason": "",
       "depends_on": [
         19,
@@ -700,10 +700,16 @@ window.CLOUD_STATUS = {
       "eli5": "Results have to be shown to people. So we put the final answers in a searchable filing cabinet and draw the pictures for the paper.",
       "plain": "This step publishes the results as a searchable database and as charts. Google's `bq` command-line tool loads the tables into BigQuery, and a Python script (`src/charts/make_charts.py`, using matplotlib) draws the charts.\n\nWhat goes in: the public result tables from Steps 19 to 26.\n\nWhat comes out: those tables loaded into BigQuery (Google's cloud database), and the 7 charts for the paper.\n\nWhy it is needed: the demo needs results it can search live, and the paper needs charts. Every public table and chart is checked before release so that no box rests on fewer than 5 companies and no single company's WRDS figures appear. The licence requires both.",
       "technical": "Steps 29, 30 and 32 use this output. The dataset is made with `bq --location=$REGION mk -d capex`. Tables are loaded with `bq load --autodetect --source_format=CSV`. Charts come from `src/charts/make_charts.py` and are saved as PNG and PDF in `results/figures/`. The 7 charts cover Q1's path, Q1's base rate, the event study, stage shares, adoption, Q3's reactions, and Spark and LLM speed.",
-      "decisions": [],
-      "result": "Every chart redrawn from the cloud results on 25 Nov (results/figures/), except the Spark and LLM speed charts, whose tests (Steps 19 and 21) have not run. Two titles were rewritten because the full data changed the trial's finding: the Q2 robustness chart (the main comparison finds no clear effect; a few other exposure measures find small gains) and the AI-users chart (no clear gain for users; heavier users did somewhat better on some measures).",
-      "finished": "",
-      "doing": "Charts redrawn from the cloud results on 25 Nov; BigQuery loading not done yet."
+      "decisions": [
+        {
+          "what": "Load BigQuery with the Python client (google-cloud-bigquery) instead of the plan's `bq` command.",
+          "why": "The local gcloud login has expired, which `bq` needs; the Python client uses the same Application Default Credentials as the bucket.",
+          "tradeoff": "One more package in requirements.txt. Loading is free and the 130 KB sits inside BigQuery's free tier.",
+          "open": false
+        }
+      ],
+      "result": "All 13 public result tables loaded into BigQuery dataset `capex` (us-east1) on 25 Nov with src/charts/load_bigquery.py, which loads only a fixed list of result files and refuses any row under 5 firms. Every chart redrawn from the cloud results on 25 Nov (results/figures/), except the Spark and LLM speed charts, whose tests (Steps 19 and 21) have not run. Two titles were rewritten because the full data changed the trial's finding: the Q2 robustness chart (the main comparison finds no clear effect; a few other exposure measures find small gains) and the AI-users chart (no clear gain for users; heavier users did somewhat better on some measures).",
+      "finished": "2026-11-25"
     },
     {
       "n": 29,
