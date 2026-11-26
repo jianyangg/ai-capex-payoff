@@ -1,0 +1,137 @@
+# The 4 real SEC passages the demo page (docs/demo/index.html) shows, picked by hand on 26 Nov 2026.
+# src/charts/build_demo.py reads this file and copies it into docs/demo/data.js.
+#
+# Everything here is public. The text is from annual and quarterly reports on the SEC's EDGAR
+# site, and a company is named only by the name on its own report. No earnings-call text, no
+# WRDS value and no internal id is in this file.
+#
+# Where every value came from:
+#   company, form, filed, edgar_url
+#       The SEC's own quarterly index of reports (the laptop trial's copy of it), looked up by
+#       the report's SEC accession number. edgar_url opens the full report on sec.gov.
+#   passage
+#       The report's text as the Spark job cut it (the passage holding the AI paragraph and its
+#       neighbours), shortened by hand to two or three whole sentences so it can be read on a
+#       projector. Each sentence is copied character for character, typing mistakes included.
+#       " [...] " marks where sentences were left out.
+#   paragraph_before, paragraph_after   (first example only)
+#       The first sentence of the paragraph before and after the AI paragraph in the report.
+#   model, prompt_version, model_stage, model_use_type, evidence
+#       The label gpt-6-luna gave the whole passage, read from the laptop trial's label files
+#       for SEC reports. The trial used the same model and the same prompt (version e994d6bc)
+#       as the full run. evidence is the one sentence the model quoted as the reason for its
+#       label, and build_demo.py stops unless it appears word for word in `passage`.
+#   keyword_stage
+#       The stage the keyword rule (src/llm/keyword_baseline.py) gives the whole passage.
+#       build_demo.py runs the rule again on the shortened `passage` and stops unless it gives
+#       the same stage, so the page's live run of the rule shows what the pipeline got.
+#   filing_paragraphs   (first example only)
+#       The first report's own paragraphs around the AI paragraph, counted with the Spark job's
+#       own function (html_to_paragraphs in src/spark/extract_ai_passages.py) on the report as
+#       downloaded. `chars` is the length of each paragraph in characters, in reading order.
+#   guide_stage
+#       The stage labeling/labeling_guide.md gives this passage. All 4 are passages the guide
+#       itself uses (3 in "Worked examples from our filings", and the Franchise Group one in the
+#       "Stages" table), so people decided their stage. build_demo.py stops unless the model's
+#       stage is the same, because the page presents the model's label as the right one.
+#   note, why_chosen
+#       Written by hand. why_chosen says why this passage was picked.
+examples:
+- id: main
+  role: The paragraph the replay follows through steps 1 to 3
+  company: Baker Hughes Co
+  form: 10-K
+  filed: '2021-02-25'
+  edgar_url: https://www.sec.gov/Archives/edgar/data/1701605/0001701605-21-000026.txt
+  paragraph_before: '• Technology: Our culture is built on a heritage of innovation and invention in research
+    and development, with complementary capabilities.'
+  paragraph_after: '• Energy transition solutions: We are positioned to support our customers'' efforts
+    to reduce their carbon footprint with a range of emissions-reduction products and services.'
+  passage: '• Digital capabilities: We expect to benefit from the emerging demand for artificial intelligence
+    (AI) based solutions as part of our customers’ digital transformation initiatives. Launched in 2019,
+    our partnership with C3.ai is enabling us to deliver AI that is faster, easier, and more scalable
+    to drive outcomes for our customers. [...] We are also deploying these applications internally to
+    improve operational efficiencies, specifically for inventory optimization.'
+  model: gpt-6-luna
+  prompt_version: e994d6bc
+  model_stage: using
+  model_use_type: internal
+  evidence: We are also deploying these applications internally to improve operational efficiencies, specifically
+    for inventory optimization.
+  keyword_stage: using
+  guide_stage: using
+  why_chosen: One paragraph that mentions AI with one plain neighbour on each side, so it shows the Spark
+    rule exactly. The text is clean and the use it names (inventory) is easy to follow.
+- id: talks
+  role: Example of the stage talks
+  company: Interpublic Group of Companies, Inc.
+  form: 10-K
+  filed: '2024-02-20'
+  edgar_url: https://www.sec.gov/Archives/edgar/data/51644/0000051644-24-000013.txt
+  passage: As data-driven marketing solutions become increasingly core to the success of our brands, and
+    with the development of new and emerging technologies like generative AI, any failure to keep up with
+    rapidly changing technologies and standards in this space could harm our competitive position. These
+    technologies also present risks related to ethical considerations, intellectual property protection
+    and privacy and data protection.
+  model: gpt-6-luna
+  prompt_version: e994d6bc
+  model_stage: talks
+  model_use_type: na
+  evidence: As data-driven marketing solutions become increasingly core to the success of our brands,
+    and with the development of new and emerging technologies like generative AI, any failure to keep
+    up with rapidly changing technologies and standards in this space could harm our competitive position.
+  keyword_stage: talks
+  guide_stage: talks
+  why_chosen: A risk about AI as a trend, the most common kind of AI text. It is the labelling guide's
+    first worked example.
+- id: none
+  role: Example of the stage none
+  company: Franchise Group, Inc.
+  form: 10-Q
+  filed: '2022-11-03'
+  edgar_url: https://www.sec.gov/Archives/edgar/data/1528930/0001528930-22-000046.txt
+  passage: Our acquisition strategy typically targets businesses that are highly cash flow generative
+    with compelling unit economics that can be scaled by adding franchise and company owned units, or
+    that can be restructured to enhance performance and value to Franchise Group. We strive to create
+    value for our stockholders by generating free cash flow and capital-efficient growth across economic
+    cycles.
+  model: gpt-6-luna
+  prompt_version: e994d6bc
+  model_stage: none
+  model_use_type: na
+  evidence: ''
+  keyword_stage: talks
+  guide_stage: none
+  why_chosen: Spark keeps it because of the word generative, which here describes cash flow. It is the
+    labelling guide's own example of the stage none.
+- id: testing
+  role: Example of the stage testing, and the passage the keyword rule gets wrong
+  company: Alphabet Inc.
+  form: 10-K
+  filed: '2022-02-02'
+  edgar_url: https://www.sec.gov/Archives/edgar/data/1652044/0001652044-22-000019.txt
+  passage: People thought we were crazy when we acquired YouTube and Android and when we launched Chrome,
+    but those efforts have matured into major platforms for digital video and mobile devices and a safer,
+    popular browser. [...] Across the company, investments in AI and machine learning are increasingly
+    driving many of our latest innovations and have enabled us to build products that are smarter and
+    more helpful. [...] We are currently experimenting with MUM’s capabilities to make searching more
+    natural and intuitive and even enable entirely new ways to search.
+  model: gpt-6-luna
+  prompt_version: e994d6bc
+  model_stage: testing
+  model_use_type: product
+  evidence: We are currently experimenting with MUM’s capabilities to make searching more natural and
+    intuitive and even enable entirely new ways to search.
+  keyword_stage: using
+  guide_stage: testing
+  note: MUM is a Google AI model, the Multitask Unified Model.
+  why_chosen: The keyword rule sees launched, which is about the Chrome browser, and says using. The model
+    reads the sentence about experimenting and says testing, as the labelling guide does.
+# The paragraphs of the first example's report around its AI paragraph (see the header).
+filing_paragraphs:
+  example: main
+  n_paragraphs_in_report: 1270
+  n_ai_paragraphs_in_report: 6
+  first_shown: 38          # counting the report's paragraphs from 0
+  ai_paragraph: 51
+  chars: [42, 940, 458, 877, 199, 225, 221, 497, 537, 40, 212, 373, 555, 792, 550, 311, 524, 269, 524, 599, 246, 955, 605, 1517, 527, 687, 490]

@@ -29,13 +29,14 @@ Read the files in this order. Each one goes deeper than the one before it.
 1. This README gives the question, the answer, the main numbers and a map of the folders.
 2. [`paper/main.pdf`](paper/main.pdf) is the 9-page report and the fullest account of the methods, results and limits. GitHub shows it in the browser. Its LaTeX source is [`paper/main.tex`](paper/main.tex).
 3. [`docs/explorer/index.html`](docs/explorer/index.html) is the results explorer, i.e. every main result as charts you can change yourself, in 10 sections from Q1 to the pipeline's cost. It shows the full run. Open it from a clone by double-clicking the file, since it needs no server and no internet. GitHub only shows HTML files as source code.
-4. [`docs/walkthrough.html`](docs/walkthrough.html) is an illustrated tour of the project from the data to the results. Open it from a clone in the same way.
-5. [SETUP.md](SETUP.md) says how to install the code and run every step, on a laptop or on Google Cloud.
-6. For depth, three documents explain the choices behind each step.
+4. [`docs/demo/index.html`](docs/demo/index.html) is the 3-minute live demo, a replay of the recorded full run that follows one paragraph of one SEC report through the pipeline to the answer. Open it by double-clicking, then use the arrow keys.
+5. [`docs/walkthrough.html`](docs/walkthrough.html) is an illustrated tour of the project from the data to the results. Open it from a clone in the same way.
+6. [SETUP.md](SETUP.md) says how to install the code and run every step, on a laptop or on Google Cloud.
+7. For depth, three documents explain the choices behind each step.
    - [`docs/execution-plan.md`](docs/execution-plan.md) says why each step is done the way it is, step by step.
    - The progress dashboard, [`docs/progress-dashboard/index.html?run=cloud`](docs/progress-dashboard/index.html), gives each step's status, result and the decisions made on the way. Open the file in a browser and add `?run=cloud` to the address for the full run. Without it, the page shows the laptop trial.
    - [`labeling/labeling_guide.md`](labeling/labeling_guide.md) says how a passage gets its AI stage.
-7. For the code, start at [`dags/capex_pipeline.py`](dags/capex_pipeline.py), the Airflow pipeline. It lists the pipeline's 23 tasks, and its last lines give the order they run in. Most tasks run one script in `src/` as `python -m src.<folder>.<script>`. Two differ. `spark_extract` runs the Spark job on the laptop in the trial, and through [`scripts/run_spark_on_dataproc.sh`](scripts/run_spark_on_dataproc.sh) on Dataproc in the full run. `wait_for_call_labels` only waits until the Colab notebook has labelled every call passage. A few steps are run by hand and are not in the pipeline. These are the accuracy check (`src/llm/draw_test_set.py` and `src/llm/score_accuracy.py`), the BigQuery load, the explorer build, the paper's statistics (`src/analysis/paper_stats.py`) and the Spark speed test. [SETUP.md](SETUP.md) gives the command for each.
+8. For the code, start at [`dags/capex_pipeline.py`](dags/capex_pipeline.py), the Airflow pipeline. It lists the pipeline's 23 tasks, and its last lines give the order they run in. Most tasks run one script in `src/` as `python -m src.<folder>.<script>`. Two differ. `spark_extract` runs the Spark job on the laptop in the trial, and through [`scripts/run_spark_on_dataproc.sh`](scripts/run_spark_on_dataproc.sh) on Dataproc in the full run. `wait_for_call_labels` only waits until the Colab notebook has labelled every call passage. A few steps are run by hand and are not in the pipeline. These are the accuracy check (`src/llm/draw_test_set.py` and `src/llm/score_accuracy.py`), the BigQuery load, the explorer build, the paper's statistics (`src/analysis/paper_stats.py`) and the Spark speed test. [SETUP.md](SETUP.md) gives the command for each.
 
 Other places to look:
 
@@ -141,14 +142,14 @@ Four times the CPUs made the job twice as fast, at almost twice the cost per GB.
 | `src/spark/` | The Spark job that pulls AI passages out of the filings, and its checks |
 | `src/llm/` | The labelling prompt and scripts (live and Batch API), the keyword baseline, the accuracy check and the stage table |
 | `src/analysis/` | The company panel, one script for each question, the Spark speed test's and labelling runs' tables, and `paper_stats.py`, which works out the paper's intervals and tests |
-| `src/charts/` | `make_charts.py`, which draws every figure (with `--paper`, the paper's figures in its STIX font), `build_explorer.py`, which bundles the public result tables into the explorer page, and `load_bigquery.py` |
+| `src/charts/` | `make_charts.py`, which draws every figure (with `--paper`, the paper's figures in its STIX font), `build_explorer.py`, which bundles the public result tables into the explorer page, `build_demo.py`, which does the same for the live demo page, and `load_bigquery.py` |
 | `dags/` | The Airflow pipeline |
 | `scripts/` | The Dataproc scripts for the Spark job and the Spark speed test |
 | `notebooks/` | The Colab notebook that labels earnings-call text on a GPU |
 | `labeling/` | The labelling guide, the hand-labelled development passages, the 250 test passages and their reference labels |
-| `data_public/` | Small tables built by hand from SEC filings and company investor pages, and the language-model price list |
+| `data_public/` | Small tables built by hand from SEC filings and company investor pages, the language-model price list, and the live demo's three input files |
 | `results/` | The full run's result tables and charts, with the trial's in `results/trial/` |
-| `docs/` | The execution plan, the progress dashboard, the walkthrough, the results explorer and the Airflow screenshots |
+| `docs/` | The execution plan, the progress dashboard, the walkthrough, the results explorer, the live demo page (`docs/demo/`) and the Airflow screenshots |
 | `paper/` | The IEEE paper (`main.tex`, built as `main.pdf`), its references and its figures |
 | `tests/` | `pytest` tests on made-up data |
 | `data/` | The trial's local data. Scripts create it, and it is never committed. |

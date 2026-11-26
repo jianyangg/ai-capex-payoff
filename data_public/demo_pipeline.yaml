@@ -1,0 +1,239 @@
+# The pipeline figures the demo page (docs/demo/index.html) shows that sit in no result table.
+# src/charts/build_demo.py reads this file and copies it into docs/demo/data.js.
+#
+# Filled in by hand on 26 Nov 2026. Every value has a `source` beside it that says where it was
+# copied from. The sources are of four kinds:
+#   paper       paper/main.tex, with the section the sentence is in
+#   dashboard   docs/progress-dashboard/cloud_status.js, with the step whose "result" holds it
+#   table       a committed result table under results/, which build_demo.py reads again and
+#               compares with the value here, so the two can never disagree
+#   airflow     data_public/airflow_cloud_run_tasks.csv, which build_demo.py also compares
+# One value is worked out and not copied (the pieces going into the snippet stage), and its
+# source says how.
+#
+# Licence rule: nothing here is WRDS data. The file holds counts of files, passages and
+# snippets, clock times and settings. No company is named and no company's figure is given.
+
+# ---------------------------------------------------------------------------------------------
+# The 7 stages drawn across the top of the page, in pipeline order. They are the paper's
+# architecture figure with the side branches left out.
+#
+# id              the name build_demo.py and the page use for the stage
+# name            the two or three words printed in the stage's box
+# tool            what runs the stage, printed under the name
+# rows_in         how many things go in, and rows_in_unit says what they are
+# rows_out        how many things come out, and rows_out_unit says what they are
+# minutes         how long the stage took when the data was first made (24 to 26 Nov 2026)
+# minutes_what    what exactly was timed, in plain words
+# airflow_tasks   the tasks of dags/capex_pipeline.py that belong to this stage. Every one of
+#                 the 23 tasks is listed under exactly one stage, and build_demo.py checks that.
+stages:
+  - id: download
+    name: Download
+    tool: Python, 8 threads
+    rows_in: 51829
+    rows_in_unit: reports listed
+    rows_out: 51829
+    rows_out_unit: reports stored
+    minutes: 102
+    minutes_what: the 1.7 hours it took to fetch the 48,754 reports not already downloaded in the laptop trial
+    source: >-
+      paper, "Download and storage": 51,829 reports, "The 48,754 filings not already fetched in
+      the trial took 1.7 hours". dashboard, step 7: the same figures. 1.7 hours is 102 minutes.
+    airflow_tasks: [wrds_sample, public_download, wrds_lenders, sec_index, wrds_calls, wrds_pull, sec_download]
+
+  - id: spark
+    name: Find AI text
+    tool: Spark on Dataproc
+    rows_in: 51829
+    rows_in_unit: reports
+    rows_out: 61888
+    rows_out_unit: AI passages
+    minutes: 14.7
+    minutes_what: the Spark job alone, from the Spark History Server
+    source: >-
+      paper, "AI passages with Spark on Dataproc": "the job turned 51,829 filings into 61,888 AI
+      passages in 14.7 minutes". dashboard, step 8: the same figures.
+    airflow_tasks: [spark_extract]
+
+  - id: snippets
+    name: Cut snippets
+    tool: pandas
+    rows_in: 130469
+    rows_in_unit: pieces of text
+    rows_out: 109419
+    rows_out_unit: snippets
+    minutes: 4.1
+    minutes_what: the Airflow task build_units in the run of 26 Nov 2026 (247.5 seconds)
+    source: >-
+      paper, "Labelling AI use with language models": "drops pieces with no AI term of their own
+      (21,050 across both sources). That leaves 109,419 snippets". rows_in is worked out as
+      109,419 + 21,050 = 130,469. minutes: airflow, task build_units.
+    airflow_tasks: [build_units]
+
+  - id: label_sec
+    name: Label reports
+    tool: gpt-6-luna
+    rows_in: 57407
+    rows_in_unit: SEC snippets
+    rows_out: 57407
+    rows_out_unit: labels
+    minutes: 176.9
+    minutes_what: the live run that labelled 51,583 of them. The other 5,824 went through the Batch API over 25.2 hours
+    source: >-
+      paper, "Labelling AI use with language models": "(57,407 snippets)". table,
+      results/llm_runs.csv: the live row has 51,583 snippets and 2.948 hours, the Batch row
+      5,824 snippets and 25.2 hours. 2.948 hours is 176.9 minutes.
+    airflow_tasks: [label_sec]
+
+  - id: label_calls
+    name: Label calls
+    tool: Qwen3-8B on our GPU
+    rows_in: 52012
+    rows_in_unit: call snippets
+    rows_out: 52012
+    rows_out_unit: labels
+    minutes: 356.7
+    minutes_what: the labelling hours on one Colab L4 GPU, without the time to load the model
+    source: >-
+      paper, "Labelling AI use with language models": "(52,012 snippets)". table,
+      results/llm_runs.csv: the Qwen3-8B row has 52,012 snippets and 5.945 hours, which is
+      356.7 minutes.
+    airflow_tasks: [wait_for_call_labels]
+
+  - id: stage_table
+    name: Join by company
+    tool: pandas
+    rows_in: 109419
+    rows_in_unit: labelled snippets
+    rows_out: 52054
+    rows_out_unit: company-quarters
+    minutes: 0.8
+    minutes_what: the Airflow task stage_table in the run of 26 Nov 2026 (45.1 seconds)
+    source: >-
+      paper, "Data and preparation": "The result covers 52,054 firm-quarters of 1,762 firms".
+      dashboard, step 20: the same figures. minutes: airflow, task stage_table.
+    airflow_tasks: [stage_table]
+
+  - id: analysis
+    name: Answer
+    tool: SciPy, pyfixest
+    rows_in: 52054
+    rows_in_unit: company-quarters
+    rows_out: 20
+    rows_out_unit: public result tables
+    minutes: 55.5
+    minutes_what: the 11 analysis and chart tasks of the Airflow run of 26 Nov 2026 added up (3,328 seconds), 52.4 minutes of it the Q2 test
+    source: >-
+      paper, "Results in BigQuery and testing": "the 20 public result tables". minutes: airflow,
+      the sum of the 11 tasks listed below.
+    airflow_tasks: [exposure, panel, q1_reverse_dcf, q1_base_rate, q1_customer_payoff, q2_event_study, q2_usage, q3_lenders, keyword_baseline, llm_runs, charts]
+
+# ---------------------------------------------------------------------------------------------
+# Headline figures that are in the paper's text but in no result table. `value` is the number
+# as the paper prints it. Shares are written as fractions (0.120 is 12.0%).
+facts:
+  run_date:
+    value: "2026-11-26"
+    source: paper, "Orchestration with Airflow", "the cloud run of 26 Nov 2026". dashboard, step 27.
+  airflow_run_id:
+    value: "manual__2026-11-26T15:56:40"
+    source: dashboard, step 27.
+  chatgpt_release:
+    value: "2022-11-30"
+    source: paper, "Introduction", "Since ChatGPT came out on 30 Nov 2022".
+  study_firms:
+    value: 1764
+    source: paper, "Data and preparation", "The study covers 1,764 US firms".
+  sec_html_gb:
+    value: 118.3
+    source: paper, "Download and storage", "7.63 GB for 118.3 GB of HTML". dashboard, step 7.
+  sec_stored_gb:
+    value: 7.63
+    source: paper, "Download and storage", "7.63 GB for 118.3 GB of HTML". dashboard, step 7.
+  spark_workers:
+    value: 8
+    source: paper, "AI passages with Spark on Dataproc", "8 e2-standard-2 workers". dashboard, step 8.
+  stage_table_firms:
+    value: 1762
+    source: paper, "Data and preparation", "52,054 firm-quarters of 1,762 firms". dashboard, step 20.
+  # The share of company-quarters where AI is in regular use, by year. These come from the
+  # private stage table, which counts every company. The public sector table leaves out any
+  # sector with fewer than 5 companies in a quarter, so it cannot give exactly these figures
+  # (it gives 28.7% for 2025), and the page quotes the paper's.
+  share_using_2022:
+    value: 0.120
+    source: paper, "Data and preparation", "from 12.0% in 2022 to 17.3% in 2023, 22.9% in 2024 and 28.3% in 2025". dashboard, step 20.
+  share_using_2025:
+    value: 0.283
+    source: paper, "Data and preparation", the same sentence. dashboard, step 20.
+  results_identical:
+    value: true
+    source: >-
+      paper, "Orchestration with Airflow", "Every result CSV and PNG chart came out byte for byte
+      the same as the committed version". dashboard, step 27.
+
+# ---------------------------------------------------------------------------------------------
+# The notes of the page's detail drawer (key d), kept for questions. One list per step of the
+# page, 0 to 7. Each note is one or two plain sentences with the place it was copied from.
+notes:
+  0:
+    - text: The study covers 1,764 US companies worth at least $300M at the end of 2022 and followed by at least one analyst. Banks, other financial companies and utilities are left out.
+      source: paper, "Data and preparation".
+    - text: The same code runs as a laptop trial on 106 companies and as the full cloud run. Only a settings file differs between the two.
+      source: paper, "Results in BigQuery and testing".
+  1:
+    - text: The SEC blocks clients faster than 10 requests a second, so 8 download threads share one rate limiter. The 6 downloads that failed worked on retry.
+      source: paper, "Download and storage".
+    - text: Each download stops at the first </DOCUMENT> tag, which skips the exhibits. The reports are stored as Parquet, a compressed column file format.
+      source: paper, "Download and storage".
+  2:
+    - text: The 14.7 minutes is the Spark job alone. The Airflow task that wraps it took 19.3 minutes, because it also starts and deletes the Dataproc cluster.
+      source: paper, "AI passages with Spark on Dataproc" and "Orchestration with Airflow".
+    - text: Dataproc's out-of-memory killer stopped 6 of 23 executors and Spark ran their tasks again, so the output is complete but the time includes redone work.
+      source: paper, "AI passages with Spark on Dataproc".
+    - text: The executor memory fix. Python and Java's memory outside the heap peaked at about 1,030 MB, and Dataproc reserves 384 MB for them by default. We kept 3,277 MB per executor but split it as a 2,048 MB heap and 1,229 MB outside it.
+      source: paper, "AI passages with Spark on Dataproc".
+    - text: On the 2024 reports alone, 4 times the CPUs made the job 2.03 times as fast, at almost twice the cost per GB.
+      source: paper, "Spark scaling test".
+  3:
+    - text: Every request sends the labelling guide and worked examples plus one snippet, about 5,300 tokens in all. The model returns the stage, the type of use and the sentence that is its evidence.
+      source: paper, "Labelling AI use with language models".
+    - text: Why the batches failed. OpenAI's Batch API is half the price, but the account may have 20 million tokens waiting at once and one batch of about 7,600 snippets held about 40 million. Seven of the first eight batches failed, so we switched to live requests, 7 at a time.
+      source: paper, "LLM labelling runs".
+    - text: The bill for every OpenAI request in the project was $12.82, because 93% of input tokens came from the cheaper prompt cache.
+      source: paper, "LLM labelling runs".
+    - text: The model is cautious. It says "using" for 49 test snippets against 66 in the reference, and 43 of its 49 are right, so it misses about a third of real users and rarely claims use that is not there.
+      source: paper, "Label accuracy".
+    - text: The four example labels shown here were made by gpt-6-luna in the laptop trial, with the same prompt as the full run.
+      source: data_public/demo_examples.yaml.
+  4:
+    - text: The licence allows call text only on a model we run ourselves, so it goes to Qwen3-8B, an open-weights model, served with vLLM on one Colab L4 GPU.
+      source: paper, "Labelling AI use with language models" and "LLM labelling runs".
+    - text: The GPU had room for about 3 full requests, yet vLLM ran 32 at a time, because every request starts with the same guide and that part is stored once.
+      source: paper, "LLM labelling runs".
+    - text: Call labels have no blind test, so wrong "using" labels from calls are not measured.
+      source: paper, "Label accuracy".
+  5:
+    - text: A company-quarter takes the higher of its report stage and its call stage. A quarter with a report but no AI passage counts as no AI.
+      source: paper, "Data and preparation".
+    - text: The chart is drawn from the public sector table, which leaves out a sector in any quarter where it has fewer than 5 companies. The yearly shares in the caption are the paper's, counted over every company.
+      source: results/stage_by_industry_quarter.csv and paper, "Data and preparation".
+    - text: The 2026 share, 35.1%, is not comparable with earlier years. Only part of the year is reported, and first quarters weigh more because annual reports describe AI more fully.
+      source: paper, "Data and preparation".
+  6:
+    - text: The gap compares 563 companies in the most AI-exposed industries with 588 in the least exposed, before and after ChatGPT, with errors clustered by industry.
+      source: paper, "Data and preparation" and "Q2. Did AI-exposed firms pull ahead?".
+    - text: The smallest margin effect the data could detect is 3.5 points, so a gain of 2.1 points can be neither confirmed nor ruled out.
+      source: paper, "Q2. AI-exposed firms against the least exposed".
+    - text: Companies at "using" in every quarter from 2022 Q4 to 2024 Q4 grew revenue per employee 7.8% more than companies never at "using" (p = 0.024). This is a link and does not show cause.
+      source: paper, "Q2. AI-exposed firms against the least exposed", "Who adopted".
+    - text: The 6.2% is the central case. US businesses would pay the five builders $1.34tn for AI in 2035 and must earn $1.50 back per $1 paid. The 70 past stretches overlap, so they hold about 8 independent ones.
+      source: paper, "Q1. What the share prices require" and "Conclusion".
+  7:
+    - text: The 7 download tasks were skipped on purpose, since downloading again could change the data under the frozen results, e.g. when WRDS revises past quarters.
+      source: paper, "Orchestration with Airflow".
+    - text: Two tasks took most of the time, the Spark job on Dataproc (19.3 minutes) and the Q2 test (52.4 minutes, mostly its wild bootstrap).
+      source: paper, "Orchestration with Airflow".
+    - text: Airflow cannot hold a Colab GPU session, so the call labelling is run by hand and a pipeline task waits until the call labels are in the bucket.
+      source: paper, "Orchestration with Airflow".

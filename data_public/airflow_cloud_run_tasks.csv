@@ -1,0 +1,43 @@
+# Airflow task times of the full cloud run of 26 Nov 2026 (run id manual__2026-11-26T15:56:40),
+# the run the paper's Fig. "Airflow task graph" and docs/screenshots/airflow_cloud_run.png show.
+# The demo page docs/demo/index.html reads this file through src/charts/build_demo.py.
+#
+# Where every value came from: Airflow's own metadata database on the laptop that ran the pipeline
+# (Airflow 2.10.5 standalone, SQLite file airflow_home/airflow.db, table task_instance), read on
+# 26 Nov 2026. Nothing was typed by hand. The rows are the output of this one command:
+#
+#   sqlite3 -readonly -csv -header airflow_home/airflow.db "select task_id, state, start_date,
+#     end_date, duration from task_instance where run_id = 'manual__2026-11-26T15:56:40+00:00'
+#     order by start_date"
+#
+# task_id         the task's name in dags/capex_pipeline.py
+# state           success, or skipped for the 7 download tasks left out on purpose (refresh_ingest=false)
+# start_date      when the task started, UTC
+# end_date        when it ended, UTC
+# duration        seconds from start to end, as Airflow recorded it
+#
+# No WRDS data is in this file: it holds task names and clock times only.
+task_id,state,start_date,end_date,duration
+wrds_sample,skipped,"2026-11-26 15:56:42.446801","2026-11-26 15:56:42.573564",0.126763
+public_download,skipped,"2026-11-26 15:56:43.816505","2026-11-26 15:56:43.964121",0.147616
+wrds_lenders,skipped,"2026-11-26 15:56:45.190908","2026-11-26 15:56:45.303487",0.112579
+sec_index,skipped,"2026-11-26 15:56:46.550311","2026-11-26 15:56:46.648442",0.098131
+wrds_calls,skipped,"2026-11-26 15:56:47.856777","2026-11-26 15:56:48.000651",0.143874
+wrds_pull,skipped,"2026-11-26 15:56:49.622588","2026-11-26 15:56:49.830256",0.207668
+exposure,success,"2026-11-26 15:56:51.232229","2026-11-26 15:57:23.969758",32.737529
+q3_lenders,success,"2026-11-26 15:57:25.428944","2026-11-26 15:57:42.198029",16.769085
+sec_download,skipped,"2026-11-26 15:57:45.756493","2026-11-26 15:57:45.859028",0.102535
+panel,success,"2026-11-26 15:57:47.010128","2026-11-26 15:57:54.593315",7.583187
+q1_reverse_dcf,success,"2026-11-26 15:57:55.646113","2026-11-26 15:58:00.017484",4.371371
+spark_extract,success,"2026-11-26 15:58:01.223542","2026-11-26 16:17:19.777160",1158.553618
+q2_event_study,success,"2026-11-26 16:17:21.239998","2026-11-26 17:09:46.284269",3145.044271
+q1_base_rate,success,"2026-11-26 17:09:47.716237","2026-11-26 17:09:54.677069",6.960832
+build_units,success,"2026-11-26 17:09:58.085674","2026-11-26 17:14:05.610706",247.525032
+q1_customer_payoff,success,"2026-11-26 17:14:07.262290","2026-11-26 17:14:12.595807",5.333517
+label_sec,success,"2026-11-26 17:14:16.182131","2026-11-26 17:15:04.869441",48.68731
+wait_for_call_labels,success,"2026-11-26 17:15:06.018748","2026-11-26 17:15:40.932468",34.91372
+keyword_baseline,success,"2026-11-26 17:15:43.550221","2026-11-26 17:16:14.529319",30.979098
+stage_table,success,"2026-11-26 17:16:18.189487","2026-11-26 17:17:03.313617",45.12413
+llm_runs,success,"2026-11-26 17:17:04.847872","2026-11-26 17:17:38.722122",33.87425
+q2_usage,success,"2026-11-26 17:17:42.256011","2026-11-26 17:18:02.715706",20.459695
+charts,success,"2026-11-26 17:18:05.566491","2026-11-26 17:18:29.627817",24.061326

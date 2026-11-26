@@ -182,6 +182,12 @@ CAPEX_CONFIG=config/cloud.yaml python -m src.charts.make_charts --paper
 CAPEX_CONFIG=config/cloud.yaml python -m src.charts.build_explorer
 ```
 
+`build_demo.py` writes the data file of the live demo page [`docs/demo/index.html`](docs/demo/index.html), `docs/demo/data.js`. It reads 7 public result tables and three hand-checked files in `data_public/` (the pipeline's figures, the Airflow task times and 4 SEC passages), and stops if a row covers fewer than 5 companies or the output holds a WRDS company id.
+
+```bash
+CAPEX_CONFIG=config/cloud.yaml python -m src.charts.build_demo
+```
+
 ## Or run everything with Airflow
 
 The Airflow pipeline in `dags/capex_pipeline.py` runs every step above in order, one task per script. Airflow lives in its own environment, `airflow_venv/`, so that its pinned packages never clash with the project's:

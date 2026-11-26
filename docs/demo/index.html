@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Capex Payoff pipeline replay</title>
+<!--
+  The live demo page for the workshop of 11 Dec 2026. It is a guided replay of
+  the recorded full run: it follows one paragraph of one SEC report through
+  the 7 pipeline stages to one answer, in 8 steps the presenter moves through
+  with the arrow keys. Nothing is computed against the cloud while it plays.
+  The page says so in its top right corner on every step.
+
+  It opens by double-clicking this file, with no web server and no internet,
+  so everything it needs sits on disk next to it:
+    data.js                 the numbers and passages, written by
+                            `python -m src.charts.build_demo`
+    demo.js                 the code that draws every step
+    ../explorer/vendor/     D3, the charting library, shared with the explorer
+    ../screenshots/         the real Airflow screenshot shown on the last step
+  The text below holds no results. Every figure and every passage on the page
+  is filled in by demo.js from data.js.
+
+  Keys: Right arrow or Page Down goes on, Left arrow or Page Up goes back,
+  0 to 7 jump to a step, d opens the detail notes, c hides the clock.
+-->
+<style>
+  /* ------------------------------------------------------------------ tokens
+     The colours, corner radii and font are the results explorer's
+     (docs/explorer/index.html), so the two pages look like one project:
+     one warm grey family, and blue as the only accent hue. The four AI
+     stages share that hue from light to dark.
+
+     Sizes are in rem, and one rem is 1/80 of the page's width (see `html`
+     below). The page is designed as 80 x 45 rem, i.e. 1280 x 720 pixels with
+     a rem of 16 pixels, and every size grows with the screen: on a
+     1920 x 1080 projector a rem is 24 pixels and nothing has to reflow. */
+  :root {
+    --surface: #ffffff;
+    --fill: #f0eee9;            /* the quiet fill behind a box or a control */
+    --fill-strong: #e5e2db;
+    --text: #1a1916;
+    --text-secondary: #55534e;
+    --text-muted: #6f6d66;
+    --grid: #e9e7e1;
+    --context: #cfcdc6;         /* marks that are background, not the point */
+    --context-strong: #8f8c85;
+    --accent: #2a78d6;
+    --accent-soft: #dbe9fa;     /* the accent as a highlight behind dark text */
+    --error-fill: #fdecea;
+
+    --stage-none: #dddbd4;
+    --stage-talks: #86b6ef;
+    --stage-testing: #3987e5;
+    --stage-using: #104281;     /* also the fill of the one lit stage box */
+
+    --radius-swatch: 0.25rem;
+    --radius-inner: 0.4375rem;
+    --radius-control: 0.625rem;
+
+    --type-note: 0.875rem;      /* 14 px at 1280: sources and small labels */
+    --type-small: 1rem;
+    --type-body: 1.125rem;      /* 18 px: text inside the stage */
+    --type-read: 1.1875rem;     /* 19 px: the passage, which the room reads */
+    --type-lead: 1.375rem;
+    --type-caption: 1.75rem;    /* 28 px: the one sentence under each step */
+    --type-figure: 4.5rem;
+    --weight-strong: 650;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+
+    /* Motion, from the ui-polish rules: a surface takes 300 to 450 ms on a
+       strong ease-out, content fades in over about 260 ms, and an exit is
+       shorter than its entrance. */
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.455, 0.03, 0.515, 0.955);
+    --t-fade: 260ms;
+    --t-surface: 400ms;
+    --t-exit: 160ms;
+  }
+
+  * { box-sizing: border-box; }
+  /* One rem is 1/80 of the window's width or 1/45 of its height, whichever
+     is smaller, so the 80 x 45 rem page always fits whole in the window. */
+  html { font-size: min(calc(100vw / 80), calc(100vh / 45)); }
+  body {
+    margin: 0; background: var(--surface); color: var(--text); overflow: hidden;
+    font: var(--type-body)/1.4 var(--font); -webkit-font-smoothing: antialiased;
+    display: grid; place-items: center; height: 100vh;
+  }
+  p, h1, h2, ol, ul, dl, dd, figure { margin: 0; padding: 0; }
+  button { font: inherit; color: inherit; }
+  .num { font-variant-numeric: tabular-nums lining-nums; }
+
+  /* ----------------------------------------------------------- the page grid
+     Five rows: the title line with the replay badge, the 7 stage boxes, the
+     stage area, the caption, and the foot line with the clock. */
+  #page {
+    position: relative; width: 80rem; height: 45rem; padding: 0 1.75rem;
+    display: grid; grid-template-rows: 2.75rem 5.25rem minmax(0, 1fr) 6.75rem 2.25rem;
+  }
+  .top { display: flex; align-items: center; justify-content: space-between; font-size: var(--type-small); }
+  /* The project's one question stays here on every step, small and quiet. */
+  .top .project { color: var(--text-secondary); }
+  /* The badge is on every step: what moves on this page is a replay. It is a
+     coloured word with a small mark, not a pill. */
+  .badge { display: flex; align-items: center; gap: 0.5rem; font-weight: var(--weight-strong); color: var(--stage-using); }
+  .badge svg { width: 1.05rem; height: 1.05rem; }
+
+  /* ---------------------------------------------------------- the stage boxes
+     Seven plain boxes, the paper's architecture figure without its side
+     branches. Exactly one is lit on steps 1 to 6: a dark fill with white
+     text, and a small pointer under it, so it is not marked by colour alone.
+     On the last step every box shows a shape and a word: a tick and its run
+     time, or a dash and "skipped". */
+  .rail { list-style: none; display: grid; grid-template-columns: repeat(7, 1fr); gap: 1.25rem; align-items: start; }
+  .rail li { position: relative; }
+  /* The arrow between two boxes. */
+  .rail li + li::before {
+    content: ""; position: absolute; left: -0.9rem; top: 1.75rem; width: 0.5rem; height: 0.5rem;
+    border-top: 0.125rem solid var(--context-strong); border-right: 0.125rem solid var(--context-strong);
+    transform: rotate(45deg);
+  }
+  .box {
+    display: block; width: 100%; height: 4.25rem; padding: 0.55rem 0.75rem; border: 0; text-align: left; cursor: pointer;
+    background: var(--fill); border-radius: var(--radius-control); color: var(--text-secondary);
+    transition: background-color var(--t-fade) var(--ease-out), color var(--t-fade) var(--ease-out);
+  }
+  .box:hover { background: var(--fill-strong); }
+  .box:focus-visible { outline: 0.1875rem solid var(--accent); outline-offset: 0.125rem; }
+  .box-name { display: block; font-size: 1.0625rem; line-height: 1.25; font-weight: var(--weight-strong); color: var(--text); white-space: nowrap; }
+  .box-tool { display: block; font-size: var(--type-note); line-height: 1.3; margin-top: 0.2rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* The state line of the last step takes the tool line's place. */
+  .box-state { display: none; align-items: center; gap: 0.35rem; font-size: var(--type-small); line-height: 1.3; margin-top: 0.15rem; font-weight: var(--weight-strong); color: var(--text); white-space: nowrap; }
+  .box-state svg { width: 1.05rem; height: 1.05rem; flex: none; }
+  li.lit .box { background: var(--stage-using); color: #ffffff; }
+  li.lit .box-name { color: #ffffff; }
+  li.lit::after {
+    content: ""; position: absolute; left: 50%; top: 4.25rem; margin-left: -0.5rem;
+    border: 0.5rem solid transparent; border-top-color: var(--stage-using); border-bottom: 0;
+  }
+  .rail.proof .box-tool { display: none; }
+  .rail.proof .box-state { display: flex; }
+  .rail.proof li.skipped .box { background: transparent; box-shadow: inset 0 0 0 0.125rem var(--context); }
+  .rail.proof li.skipped .box-state { color: var(--text-secondary); }
+
+  /* ------------------------------------------------------------ the stage area
+     Each step's drawing is a .scene laid over the same area, and only the
+     current one is shown. A scene leaves quickly and the next one fades in
+     just after, so two are never readable at once. Because these are plain
+     transitions on opacity, a second key press mid-fade simply retargets
+     them from where they are. */
+  #stage { position: relative; min-height: 0; margin-top: 0.75rem; }
+  .scene {
+    position: absolute; inset: 0; opacity: 0; visibility: hidden;
+    transition: opacity var(--t-exit) ease-in, visibility 0s linear var(--t-exit);
+  }
+  .scene.on { opacity: 1; visibility: visible; transition: opacity 320ms var(--ease-out) 120ms, visibility 0s; }
+  /* A part of a scene that is shown on some beats only (see .show in demo.js). */
+  .part { opacity: 0; visibility: hidden; transition: opacity var(--t-exit) ease-in, visibility 0s linear var(--t-exit); }
+  .part.show { opacity: 1; visibility: visible; transition: opacity var(--t-fade) var(--ease-out) 80ms, visibility 0s; }
+
+  .label { font-size: var(--type-small); color: var(--text-secondary); }
+  .figure { font-size: var(--type-figure); line-height: 1; font-weight: var(--weight-strong); letter-spacing: -0.025em; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
+  .figure-text { font-size: var(--type-lead); line-height: 1.3; margin-top: 0.6rem; max-width: 26rem; }
+  .facts { display: grid; gap: 1.4rem; }
+  .fact-value { font-size: 2.5rem; line-height: 1; font-weight: var(--weight-strong); letter-spacing: -0.02em; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
+  .fact-text { font-size: var(--type-body); line-height: 1.3; margin-top: 0.3rem; color: var(--text-secondary); }
+  .source { font-size: var(--type-note); color: var(--text-muted); }
+
+  /* ---- step 0, the map: the three kinds of source */
+  #scene-map h1 { font-size: 3rem; line-height: 1.1; letter-spacing: -0.02em; font-weight: var(--weight-strong); margin-top: 1.25rem; }
+  #scene-map .lead { font-size: var(--type-lead); color: var(--text-secondary); margin-top: 0.6rem; }
+  .sources { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; margin-top: 2.5rem; }
+  .source-well { background: var(--fill); border-radius: var(--radius-control); padding: 1.4rem 1.5rem 1.6rem; }
+  .source-name { display: flex; align-items: center; gap: 0.6rem; font-size: 1.75rem; line-height: 1.2; font-weight: var(--weight-strong); }
+  .source-name svg { width: 1.5rem; height: 1.5rem; }
+  .source-kind { font-size: var(--type-body); font-weight: var(--weight-strong); color: var(--stage-using); margin-top: 0.2rem; }
+  .source-what { font-size: var(--type-lead); line-height: 1.35; margin-top: 0.9rem; color: var(--text-secondary); }
+
+  /* ---- steps 1 to 3, the paper: one report, one paragraph, one label
+     Three columns that never change place, so nothing has to slide:
+       A  the report as a column of grey paragraphs, later the four stages;
+       B  the paragraph's own text, which becomes the snippet card;
+       C  the figures of the step, later what the model and the rule say. */
+  #scene-paper { display: grid; grid-template-columns: 15.5rem 35.5rem minmax(0, 1fr); column-gap: 2.25rem; }
+  .col { position: relative; min-width: 0; }
+  .col > .part { position: absolute; inset: 0; }
+
+  .filing-head { font-size: var(--type-small); line-height: 1.3; }
+  .filing-head strong { display: block; font-size: var(--type-body); font-weight: var(--weight-strong); }
+  .filing-head a { display: block; color: var(--text-muted); font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; }
+  .filing-bars { position: relative; margin-top: 0.7rem; display: flex; flex-direction: column; gap: 0.22rem; }
+  .para {
+    background: var(--context); border-radius: 0.125rem; flex: none;
+    transition: background-color var(--t-fade) var(--ease-out);
+  }
+  /* The AI paragraph is dark and its two neighbours are mid-blue, and each
+     also gets a mark at its left edge, so they differ by more than colour. */
+  .found .para.hit { background: var(--stage-using); }
+  .found .para.near { background: var(--stage-talks); }
+  .para.hit, .para.near { position: relative; }
+  .found .para.hit::before {
+    content: ""; position: absolute; left: -0.9rem; top: 50%; margin-top: -0.35rem;
+    border: 0.35rem solid transparent; border-left: 0.5rem solid var(--stage-using); border-right: 0;
+  }
+  /* The scan line of step 2. demo.js moves it down the column once. */
+  .scan { position: absolute; left: -0.5rem; right: -0.5rem; top: 0; height: 0.1875rem; background: var(--accent); border-radius: 0.1rem; opacity: 0; }
+  .filing-foot { margin-top: 0.6rem; }
+  /* While the scan line is still on its way down, the text it will find is
+     not shown yet. It fades in when demo.js takes this class away. */
+  .scanning #passage.part, .scanning #spark-facts.part { opacity: 0; visibility: hidden; transition: none; }
+
+  .ladder-title { font-size: var(--type-body); font-weight: var(--weight-strong); }
+  .ladder { list-style: none; margin-top: 0.7rem; display: grid; gap: 0.35rem; }
+  .ladder li { padding: 0.6rem 0.75rem; border-radius: var(--radius-control); transition: background-color var(--t-fade) var(--ease-out); }
+  .ladder-name { display: flex; align-items: center; gap: 0.5rem; font-size: var(--type-body); font-weight: var(--weight-strong); }
+  .ladder-name i { width: 0.9rem; height: 0.9rem; border-radius: var(--radius-swatch); flex: none; }
+  .ladder-what { font-size: var(--type-note); line-height: 1.35; color: var(--text-secondary); margin-top: 0.15rem; }
+  /* The stage the model picked: the page's one "current" marker, a soft fill. */
+  .ladder li.picked { background: var(--fill); }
+  .ladder li.picked .ladder-what { color: var(--text); }
+
+  .counter-what { font-size: var(--type-lead); line-height: 1.3; margin-top: 0.6rem; }
+  .sizes { margin-top: 2.6rem; display: grid; gap: 0.9rem; max-width: 46rem; }
+  .size-row { display: grid; grid-template-columns: 11rem 1fr; align-items: center; column-gap: 1rem; font-size: var(--type-body); }
+  .size-row b { font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
+  .size-bar { height: 1.5rem; border-radius: var(--radius-swatch); background: var(--context); }
+  .size-bar.stored { background: var(--stage-using); }
+
+  .passage-head { font-size: var(--type-small); line-height: 1.3; min-height: 2.7rem; }
+  .passage-head strong { font-weight: var(--weight-strong); }
+  .passage-head a { color: var(--text-muted); font-size: 0.75rem; text-decoration: none; display: block; }
+  .neighbour { font-size: var(--type-small); line-height: 1.4; color: var(--text-muted); padding: 0 1rem; min-height: 1.4rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .passage-text {
+    font-size: var(--type-read); line-height: 1.46; margin: 0.45rem 0; padding: 0.8rem 1rem; border-radius: var(--radius-control);
+    background: transparent; transition: background-color var(--t-surface) var(--ease-out);
+  }
+  /* From step 3 the paragraph is a snippet: it sits on a quiet well. */
+  .card .passage-text { background: var(--fill); }
+  .passage-text mark.ai { background: var(--accent-soft); color: var(--text); font-weight: var(--weight-strong); padding: 0.05em 0.08em; border-radius: 0.2em; }
+  /* The evidence sentence is underlined, and only once the model has spoken. */
+  .passage-text .evidence { text-decoration: none; }
+  .evidence-on .passage-text .evidence { text-decoration: underline; text-decoration-color: var(--stage-using); text-decoration-thickness: 0.16em; text-underline-offset: 0.22em; }
+  /* The word the keyword rule reacted to: white on black, unlike any other mark. */
+  .passage-text .kw { border-radius: 0.2em; }
+  .keyword-on .passage-text .kw { background: var(--text); color: #ffffff; padding: 0.05em 0.25em; font-weight: var(--weight-strong); }
+  .live { font-size: var(--type-note); line-height: 1.4; color: var(--text-secondary); padding: 0 1rem; }
+  .live b { color: var(--text); font-weight: var(--weight-strong); }
+
+  .verdict + .verdict { margin-top: 1.5rem; }
+  .verdict-who { font-size: var(--type-small); color: var(--text-secondary); }
+  .verdict-stage { display: flex; align-items: center; gap: 0.6rem; font-size: 2.75rem; line-height: 1.1; font-weight: var(--weight-strong); letter-spacing: -0.02em; }
+  .verdict-stage svg { width: 1.9rem; height: 1.9rem; flex: none; }
+  .verdict-use { font-size: var(--type-body); margin-top: 0.15rem; }
+  .verdict-quote { font-size: var(--type-small); line-height: 1.4; margin-top: 0.7rem; color: var(--text-secondary); }
+  .verdict-quote q { color: var(--text); quotes: "\201C" "\201D"; text-decoration: underline; text-decoration-color: var(--stage-using); text-decoration-thickness: 0.12em; text-underline-offset: 0.2em; }
+  .verdict-check { display: flex; align-items: center; gap: 0.4rem; font-size: var(--type-small); margin-top: 0.5rem; font-weight: var(--weight-strong); }
+  .verdict-check svg { width: 1.1rem; height: 1.1rem; flex: none; }
+
+  /* ---- step 3, the score */
+  #scene-score { display: grid; grid-template-columns: minmax(0, 1fr) 27rem; column-gap: 3.5rem; padding-top: 0.75rem; }
+  .score-title { font-size: var(--type-lead); font-weight: var(--weight-strong); }
+  .score-rows { margin-top: 1.4rem; display: grid; gap: 1.6rem; }
+  .score-name { font-size: var(--type-lead); }
+  .score-line { display: grid; grid-template-columns: minmax(0, 1fr) 8.5rem; align-items: center; column-gap: 1rem; margin-top: 0.35rem; }
+  .score-track { height: 3.25rem; background: var(--fill); border-radius: var(--radius-swatch); }
+  .score-bar { height: 100%; border-radius: var(--radius-swatch); background: var(--context-strong); }
+  .score-bar.model { background: var(--stage-using); }
+  .score-value { font-size: 3rem; line-height: 1; font-weight: var(--weight-strong); letter-spacing: -0.02em; font-variant-numeric: tabular-nums lining-nums; }
+  .honest { display: grid; gap: 1.5rem; align-content: start; }
+  .honest h2 { font-size: var(--type-lead); font-weight: var(--weight-strong); }
+  .honest p { font-size: var(--type-body); line-height: 1.4; margin-top: 0.35rem; }
+  .kappa-scale { position: relative; height: 3.4rem; margin-top: 0.8rem; }
+  .kappa-track { position: absolute; left: 0; right: 0; top: 1.5rem; height: 0.5rem; background: var(--fill-strong); border-radius: 0.25rem; }
+  .kappa-mark { position: absolute; top: 0; transform: translateX(-50%); text-align: center; font-size: var(--type-note); font-weight: var(--weight-strong); white-space: nowrap; }
+  .kappa-mark::after { content: ""; display: block; margin: 0.15rem auto 0; }
+  .kappa-mark.got::after { width: 0.9rem; height: 0.9rem; border-radius: 50%; background: var(--stage-using); }
+  .kappa-mark.bar::after { width: 0.1875rem; height: 1.3rem; background: var(--text); }
+  .kappa-mark.below { top: 2.2rem; }
+  .verdict-check.miss { margin-top: 0.4rem; }
+
+  /* ---- step 4, the licensed lane */
+  #scene-lane { display: grid; grid-template-columns: 1fr 5rem 1fr 5rem 1fr; grid-template-rows: auto auto; align-content: start; align-items: stretch; padding: 1.5rem 1rem 0; }
+  .lane-box { border-radius: var(--radius-control); padding: 1.5rem 1.6rem; min-height: 15.5rem; }
+  .lane-box h2 { display: flex; align-items: center; gap: 0.6rem; font-size: 1.6rem; line-height: 1.2; font-weight: var(--weight-strong); }
+  .lane-box h2 svg { width: 1.5rem; height: 1.5rem; flex: none; }
+  .lane-box p { font-size: var(--type-body); line-height: 1.4; margin-top: 0.6rem; }
+  /* The locked box is the dark one: what is inside is not shown. */
+  .lane-box.locked { background: var(--text); color: #ffffff; }
+  .lane-box.locked p { color: #dddbd4; }
+  .lane-box.open { background: var(--fill); }
+  .redacted { margin-top: 1.1rem; display: grid; gap: 0.45rem; }
+  .redacted i { height: 0.7rem; border-radius: 0.125rem; background: #55534e; }
+  .lane-arrow { justify-self: center; align-self: center; width: 2.6rem; height: 2.6rem; color: var(--context-strong); }
+  .lane-count { font-size: 3.25rem; line-height: 1; font-weight: var(--weight-strong); letter-spacing: -0.02em; font-variant-numeric: tabular-nums lining-nums; margin-top: 1rem; }
+  .lane-rule { grid-column: 1 / 4; grid-row: 2; margin-top: 1.9rem; font-size: var(--type-body); color: var(--text-secondary); display: flex; align-items: center; gap: 0.5rem; }
+  .lane-rule svg { width: 1.2rem; height: 1.2rem; flex: none; color: var(--text); }
+  .lane-edge { grid-column: 1 / 4; grid-row: 1; align-self: stretch; margin: -1rem -1rem; border-radius: 1rem; box-shadow: inset 0 0 0 0.125rem var(--context); pointer-events: none; }
+  /* Each piece is given its column by name, because the outline shares the first three. */
+  #scene-lane > .lane-box, #scene-lane > .lane-arrow { grid-row: 1; position: relative; }
+  #scene-lane > :nth-child(2) { grid-column: 1; }
+  #scene-lane > :nth-child(3) { grid-column: 2; }
+  #scene-lane > :nth-child(4) { grid-column: 3; }
+  #scene-lane > :nth-child(5) { grid-column: 4; }
+  #scene-lane > :nth-child(6) { grid-column: 5; }
+
+  /* ---- steps 5 and 6, the charts: the drawing on the left, the figure on the right */
+  .chart-scene { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; column-gap: 2.5rem; }
+  .chart-title { font-size: var(--type-body); font-weight: var(--weight-strong); }
+  .chart-sub { font-size: var(--type-note); color: var(--text-secondary); }
+  .chart { position: relative; margin-top: 0.4rem; }
+  svg.plot { display: block; width: 100%; height: auto; overflow: visible; }
+  /* Sizes inside a drawing are in the drawing's own units (1 unit is 1 pixel
+     at 1280 wide), so labels grow with the page like everything else. */
+  svg.plot text { font-family: var(--font); font-size: 15px; fill: var(--text-secondary); font-variant-numeric: tabular-nums lining-nums; }
+  svg.plot .band-label { font-size: 17px; font-weight: 650; fill: var(--text); }
+  /* A label drawn over a filled area gets a white edge, so it stays readable. */
+  svg.plot .halo { paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+  svg.plot .mark-label { font-size: 16px; fill: var(--text); font-weight: 650; }
+  svg.plot .axis path, svg.plot .axis line { stroke: var(--grid); }
+  svg.plot .grid line { stroke: #ffffff; stroke-opacity: 0.55; }
+  svg.plot .grid.plain line { stroke: var(--grid); stroke-opacity: 1; }
+  svg.plot .grid path, svg.plot .axis.bare path { display: none; }
+  .side { display: grid; align-content: start; gap: 1.5rem; padding-top: 0.25rem; }
+  .side .figure { font-size: 4rem; }
+  .field-label { font-size: var(--type-small); font-weight: var(--weight-strong); display: block; margin-bottom: 0.4rem; }
+  /* The one live control, drawn like the explorer's: a fill, no border. */
+  select {
+    appearance: none; -webkit-appearance: none; display: block; width: 100%; min-height: 3rem;
+    font: inherit; font-size: var(--type-small); color: var(--text); padding: 0 2.75rem 0 1rem; border: 0;
+    border-radius: var(--radius-control); cursor: pointer; text-overflow: ellipsis;
+    background: var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9' fill='none' stroke='%2355534e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 1rem center / 0.875rem auto;
+    transition: background-color 150ms ease-out;
+  }
+  select:hover { background-color: var(--fill-strong); }
+  select:focus-visible { outline: 0.1875rem solid var(--accent); outline-offset: 0.125rem; }
+  /* The snippet card on its way into the chart (step 5). demo.js sizes it,
+     shrinks it to a dot and hands over to the dot drawn in the chart. */
+  #fly {
+    position: absolute; left: 0; top: 0; width: 9rem; height: 5.5rem; padding: 0.9rem 0.8rem; border-radius: var(--radius-control);
+    background: var(--surface); box-shadow: inset 0 0 0 0.1875rem var(--text); opacity: 0; pointer-events: none; transform-origin: 0 0;
+    display: grid; gap: 0.45rem; align-content: start;
+  }
+  #fly i { height: 0.55rem; border-radius: 0.125rem; background: var(--context-strong); }
+
+  /* ---- step 6, the bar */
+  .payoff-rows { display: grid; gap: 1.1rem; margin-top: 0.5rem; }
+
+  /* ---- the last beat, the answer */
+  #scene-answer { padding-top: 1.5rem; }
+  .answer-question { font-size: var(--type-lead); color: var(--text-secondary); }
+  .answer-big { font-size: 6rem; line-height: 1.05; font-weight: var(--weight-strong); letter-spacing: -0.03em; margin-top: 0.5rem; }
+  .answer-facts { grid-template-columns: repeat(2, 24rem); gap: 3rem; margin-top: 2.75rem; }
+
+  /* ---- step 7, the proof */
+  #scene-proof { display: grid; grid-template-columns: 26rem minmax(0, 1fr); column-gap: 3rem; padding-top: 0.5rem; }
+  .proof-list { list-style: none; display: grid; gap: 0.9rem; margin-top: 1.5rem; font-size: var(--type-body); line-height: 1.35; }
+  .proof-list li { display: grid; grid-template-columns: 1.4rem 1fr; column-gap: 0.6rem; align-items: start; }
+  .proof-list svg { width: 1.25rem; height: 1.25rem; margin-top: 0.15rem; }
+  .timeline-title { font-size: var(--type-body); font-weight: var(--weight-strong); }
+  #shot {
+    position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; row-gap: 0.5rem; background: var(--surface); isolation: isolate;
+  }
+  /* The screenshot is a picture of the whole browser window. The frame shows
+     the Airflow page inside it (the task list, the run's date and the task
+     graph) and hides the browser's own bars, so the boxes are large enough to
+     tell green from pink at the back of a room. The four numbers are the part
+     of the picture that is kept: from 7.8% to 95% of its width and from 23.5%
+     to 90.7% of its height. */
+  .shot-frame {
+    --keep-left: 0.078; --keep-width: 0.872; --keep-top: 0.235; --keep-height: 0.672;
+    position: relative; height: 100%; aspect-ratio: 2.165; max-width: 100%; margin: 0 auto; overflow: hidden;
+    border-radius: var(--radius-inner); box-shadow: inset 0 0 0 0.0625rem var(--context);
+  }
+  #shot img {
+    position: absolute; display: block; height: auto; max-width: none;
+    width: calc(100% / var(--keep-width)); left: calc(-100% * var(--keep-left) / var(--keep-width));
+    top: calc(-100% * var(--keep-top) / var(--keep-height)); z-index: -1;
+  }
+  .shot-key { display: flex; gap: 2rem; justify-content: center; font-size: var(--type-small); }
+  .shot-key span { display: flex; align-items: center; gap: 0.45rem; }
+  .shot-key i { width: 1.1rem; height: 0.8rem; border-radius: 0.15rem; }
+  .shot-key .ran { background: #cfe8cf; box-shadow: inset 0 0 0 0.125rem #3d9a3d; }
+  .shot-key .skipped { background: #ffd6e6; box-shadow: inset 0 0 0 0.125rem #e86aa0; }
+
+  /* ---------------------------------------------------------------- caption
+     One sentence per beat, 28 pixels at 1280 wide. It is swapped, not moved:
+     text the room is reading never slides. */
+  .says { align-self: center; }
+  /* The quiet line over the caption: why this step matters for the question. */
+  #why { font-size: var(--type-body); line-height: 1.3; color: var(--text-secondary); margin-bottom: 0.3rem; }
+  #caption {
+    font-size: var(--type-caption); line-height: 1.24; font-weight: 500; letter-spacing: -0.01em;
+    max-width: 74rem; text-wrap: balance;
+  }
+  #caption.swap { animation: caption-in 220ms var(--ease-out); }
+  @keyframes caption-in { from { opacity: 0; } to { opacity: 1; } }
+
+  /* ------------------------------------------------------------------- foot */
+  .foot { display: flex; align-items: center; justify-content: space-between; font-size: var(--type-note); color: var(--text-muted); }
+  .foot-left { display: flex; align-items: center; gap: 0.75rem; }
+  .nav { width: 2rem; height: 2rem; border: 0; border-radius: var(--radius-inner); background: transparent; color: var(--text-secondary); cursor: pointer; display: grid; place-items: center; }
+  .nav:hover { background: var(--fill); color: var(--text); }
+  .nav:active { transform: scale(0.97); }
+  .nav:focus-visible { outline: 0.1875rem solid var(--accent); outline-offset: 0.0625rem; }
+  .nav svg { width: 1rem; height: 1rem; }
+  #where { color: var(--text-secondary); }
+  #clock { font-size: var(--type-small); color: var(--text-secondary); font-variant-numeric: tabular-nums; min-width: 3rem; text-align: right; }
+  #clock[hidden] { display: block; visibility: hidden; }
+
+  /* ----------------------------------------------------------------- drawer
+     The depth kept for questions. It floats over the page, so it alone has a
+     shadow. Key d opens and closes it, and Escape closes it. */
+  #drawer {
+    position: absolute; top: 0; right: 0; bottom: 0; width: 30rem; padding: 1.5rem 1.75rem; background: var(--surface); z-index: 5;
+    box-shadow: -0.0625rem 0 0.125rem rgba(26, 25, 22, 0.12), -0.75rem 0 2rem rgba(26, 25, 22, 0.14);
+    transform: translateX(105%); visibility: hidden; overflow-y: auto;
+    transition: transform 300ms ease-in, visibility 0s linear 300ms;
+  }
+  #drawer.open { transform: none; visibility: visible; transition: transform 380ms var(--ease-out), visibility 0s; }
+  #drawer h2 { font-size: var(--type-lead); font-weight: var(--weight-strong); }
+  #drawer .drawer-step { font-size: var(--type-small); color: var(--text-secondary); margin-top: 0.15rem; }
+  #drawer ul { list-style: none; margin-top: 1.1rem; display: grid; gap: 0.9rem; }
+  #drawer li { font-size: var(--type-small); line-height: 1.45; }
+  #drawer .keys { margin-top: 1.5rem; font-size: var(--type-note); line-height: 1.5; color: var(--text-secondary); }
+  kbd { font: inherit; font-weight: var(--weight-strong); color: var(--text); background: var(--fill); border-radius: 0.25rem; padding: 0.05rem 0.35rem; }
+
+  #load-error { display: none; position: absolute; left: 1.75rem; right: 1.75rem; top: 9rem; z-index: 9; background: var(--error-fill); border-radius: var(--radius-control); padding: 1rem 1.25rem; font-size: var(--type-body); }
+
+  /* The viewer has asked the system for less motion: every change is
+     instant. demo.js checks the same setting and skips the scan line, the
+     chart's left-to-right draw and the card's flight. */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<!-- The shapes used as marks, drawn once and reused. A done or skipped state
+     is always one of these shapes next to a word, never a colour alone. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-tick" viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M5.5 10.4l3 3 6-6.6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-cross" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6.5 6.5l7 7m0-7l-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-skip" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3.2 2.6"/><path d="M6 10h8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 20 20"><rect x="3.5" y="9" width="13" height="9" rx="2" fill="currentColor"/><path d="M6.5 9V6.5a3.5 3.5 0 017 0V9" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-replay" viewBox="0 0 20 20"><path d="M4 10a6 6 0 106-6H6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M9 1L6 4l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 40 40"><path d="M4 20h30m-9-9l9 9-9 9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-left" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-right" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<div id="page">
+  <header class="top">
+    <span class="project" id="question"></span>
+    <span class="badge"><svg><use href="#i-replay"/></svg><span id="badge-text"></span></span>
+  </header>
+
+  <ol class="rail" id="rail" aria-label="The 7 pipeline stages"></ol>
+
+  <main id="stage">
+    <p id="load-error" role="alert"></p>
+
+    <!-- Step 0: where the data comes from -->
+    <section class="scene" id="scene-map">
+      <h1 class="question-text"></h1>
+      <p class="lead">Three kinds of data go in.</p>
+      <div class="sources">
+        <div class="source-well">
+          <div class="source-name">SEC</div>
+          <div class="source-kind">Public</div>
+          <p class="source-what">The annual and quarterly reports every listed US company must file.</p>
+        </div>
+        <div class="source-well">
+          <div class="source-name"><svg><use href="#i-lock"/></svg>WRDS</div>
+          <div class="source-kind">Licensed</div>
+          <p class="source-what">Company accounts, analysts' forecasts, earnings calls and debt prices.</p>
+        </div>
+        <div class="source-well">
+          <div class="source-name">Public statistics</div>
+          <div class="source-kind">Public</div>
+          <p class="source-what">US jobs by industry, corporate profits and inflation.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Steps 1 to 3: one report, one paragraph, one label -->
+    <section class="scene" id="scene-paper">
+      <div class="col" id="col-a">
+        <div class="part" id="filing">
+          <div class="filing-head"><strong id="filing-company"></strong><span id="filing-form"></span><a id="filing-link"></a></div>
+          <div class="filing-bars" id="filing-bars"><div class="scan" id="scan"></div></div>
+          <p class="source filing-foot" id="filing-foot"></p>
+        </div>
+        <div class="part" id="ladder-part">
+          <p class="ladder-title">The four stages of AI use</p>
+          <ol class="ladder" id="ladder"></ol>
+        </div>
+      </div>
+      <div class="col" id="col-b">
+        <div class="part" id="counter" style="right:-22rem">
+          <div class="figure" id="counter-figure"></div>
+          <p class="counter-what" id="counter-what"></p>
+          <div class="sizes">
+            <div class="size-row"><span><b id="size-html"></b> of HTML</span><div class="size-bar" style="width:100%"></div></div>
+            <div class="size-row"><span><b id="size-stored"></b> stored</span><div class="size-bar stored" id="size-stored-bar"></div></div>
+          </div>
+        </div>
+        <div class="part" id="passage">
+          <div class="passage-head part" id="passage-head"></div>
+          <p class="neighbour part" id="before"></p>
+          <p class="passage-text" id="passage-text"></p>
+          <p class="neighbour part" id="after"></p>
+          <p class="live" id="live"></p>
+        </div>
+      </div>
+      <div class="col" id="col-c">
+        <div class="part facts" id="spark-facts"></div>
+        <div class="part facts" id="snippet-facts"></div>
+        <div class="part" id="verdicts">
+          <div class="verdict part" id="verdict-model"></div>
+          <div class="verdict part" id="verdict-rule"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Step 3, last beat: how good the labels are -->
+    <section class="scene" id="scene-score">
+      <div>
+        <p class="score-title" id="score-title"></p>
+        <div class="score-rows" id="score-rows"></div>
+      </div>
+      <div class="honest">
+        <div>
+          <h2>Agreement beyond chance</h2>
+          <div class="kappa-scale" id="kappa-scale"></div>
+          <p class="verdict-check miss"><svg><use href="#i-cross"/></svg><span id="kappa-text"></span></p>
+        </div>
+        <div>
+          <h2>What the test compares with</h2>
+          <p>The reference labels were themselves made by a language model, Claude Fable 5.2, reading blind. They were not made by people, so the two models may share blind spots.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Step 4: the licensed lane, counts only -->
+    <section class="scene" id="scene-lane">
+      <div class="lane-edge"></div>
+      <div class="lane-box locked">
+        <h2><svg><use href="#i-lock"/></svg>Earnings calls</h2>
+        <p>Licensed text from WRDS. It is never shown here.</p>
+        <div class="redacted" aria-hidden="true"><i style="width:100%"></i><i style="width:92%"></i><i style="width:97%"></i><i style="width:64%"></i></div>
+      </div>
+      <svg class="lane-arrow"><use href="#i-arrow"/></svg>
+      <div class="lane-box open">
+        <h2>Our own GPU</h2>
+        <p id="lane-gpu"></p>
+        <div class="lane-count num" id="lane-count"></div>
+        <p style="margin-top:0.2rem">call snippets labelled</p>
+      </div>
+      <svg class="lane-arrow"><use href="#i-arrow"/></svg>
+      <div class="lane-box open">
+        <h2>What comes out</h2>
+        <p>One stage per snippet. A count of stages can be published, and the words cannot.</p>
+      </div>
+      <p class="lane-rule"><svg><use href="#i-lock"/></svg>Inside this line the text stays on machines we run ourselves.</p>
+    </section>
+
+    <!-- Step 5: the card joins the crowd -->
+    <section class="scene chart-scene" id="scene-crowd">
+      <div>
+        <p class="chart-title" id="crowd-title"></p>
+        <p class="chart-sub" id="crowd-sub"></p>
+        <div class="chart" id="crowd-chart"></div>
+      </div>
+      <div class="side">
+        <div>
+          <label class="field-label" for="sector">Sector</label>
+          <select id="sector"></select>
+        </div>
+        <div class="facts" id="crowd-facts"></div>
+      </div>
+      <div id="fly" aria-hidden="true"><i style="width:100%"></i><i style="width:88%"></i><i style="width:95%"></i><i style="width:60%"></i></div>
+    </section>
+
+    <!-- Step 6, first beat: exposed companies against the least exposed -->
+    <section class="scene chart-scene" id="scene-gap">
+      <div>
+        <p class="chart-title">Operating margin of companies in the most AI-exposed industries, minus the least exposed</p>
+        <p class="chart-sub" id="gap-sub"></p>
+        <div class="chart" id="gap-chart"></div>
+      </div>
+      <div class="side">
+        <div>
+          <div class="figure" id="gap-figure"></div>
+          <p class="figure-text" id="gap-text"></p>
+        </div>
+        <p class="verdict-check"><svg><use href="#i-cross"/></svg><span id="gap-check"></span></p>
+      </div>
+    </section>
+
+    <!-- Step 6, second beat: what the customers would have to earn -->
+    <section class="scene chart-scene" id="scene-payoff">
+      <div>
+        <p class="chart-title">Real growth of US corporate profits a year</p>
+        <p class="chart-sub" id="payoff-sub"></p>
+        <div class="chart" id="payoff-chart"></div>
+      </div>
+      <div class="side">
+        <div>
+          <div class="figure" id="payoff-figure"></div>
+          <p class="figure-text" id="payoff-text"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Step 7, last beat: the answer to the question -->
+    <section class="scene" id="scene-answer">
+      <p class="answer-question question-text"></p>
+      <p class="answer-big">Not visibly yet.</p>
+      <div class="answer-facts facts" id="answer-facts"></div>
+    </section>
+
+    <!-- Step 7: proof that it reruns -->
+    <section class="scene" id="scene-proof">
+      <div>
+        <div class="figure" id="proof-figure"></div>
+        <p class="figure-text" id="proof-text"></p>
+        <ul class="proof-list" id="proof-list"></ul>
+      </div>
+      <div>
+        <p class="timeline-title" id="timeline-title"></p>
+        <p class="chart-sub" id="timeline-sub"></p>
+        <div class="chart" id="timeline-chart"></div>
+      </div>
+      <figure class="part" id="shot">
+        <div class="shot-frame"><img id="shot-img" alt=""></div>
+        <figcaption class="shot-key"></figcaption>
+      </figure>
+    </section>
+  </main>
+
+  <div class="says" aria-live="polite">
+    <p id="why"></p>
+    <p id="caption"></p>
+  </div>
+
+  <footer class="foot">
+    <div class="foot-left">
+      <button class="nav" id="back" type="button" aria-label="Back"><svg><use href="#i-left"/></svg></button>
+      <button class="nav" id="next" type="button" aria-label="Next"><svg><use href="#i-right"/></svg></button>
+      <span id="where"></span>
+    </div>
+    <span id="clock" class="num" aria-label="Time since the replay started">0:00</span>
+  </footer>
+
+  <aside id="drawer" aria-label="Detail for questions" aria-hidden="true">
+    <h2>Detail for questions</h2>
+    <p class="drawer-step" id="drawer-step"></p>
+    <ul id="drawer-notes"></ul>
+    <p class="keys"><kbd>→</kbd> or <kbd>Page Down</kbd> goes on, <kbd>←</kbd> or <kbd>Page Up</kbd> goes back, <kbd>0</kbd> to <kbd>7</kbd> jump to a step, <kbd>d</kbd> opens these notes, <kbd>c</kbd> hides the clock, and <kbd>0</kbd> also sets the clock back to zero.</p>
+  </aside>
+</div>
+
+<script src="../explorer/vendor/d3.v7.9.0.min.js"></script>
+<script src="data.js"></script>
+<script src="demo.js"></script>
+</body>
+</html>
