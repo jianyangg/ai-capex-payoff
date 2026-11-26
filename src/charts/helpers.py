@@ -49,6 +49,24 @@ FIGURE_FORMATS = ("png", "pdf")
 MILLIONS_PER_BILLION = 1_000
 MILLIONS_PER_TRILLION = 1_000_000
 
+# Whether figures carry their own title and note. True for the dashboard,
+# where a chart is seen on its own. A paper gives every figure a caption and
+# discusses it in the text, so there the chart's own title and note would say
+# the same thing a second time in smaller print; `hide_titles_and_notes()`
+# turns them off for the rest of the run.
+_show_titles_and_notes = True
+
+
+def titles_and_notes_shown() -> bool:
+    """False after `hide_titles_and_notes()`, so a chart can use the room they would take."""
+    return _show_titles_and_notes
+
+
+def hide_titles_and_notes() -> None:
+    """Draw every later figure without its title and note (legends are kept)."""
+    global _show_titles_and_notes
+    _show_titles_and_notes = False
+
 
 # ============================================================ checks
 
@@ -132,6 +150,8 @@ def wrap_to_figure(text: str, font_size: float, character_width: float = CHARACT
 
 def add_title(fig: Figure, title: str) -> None:
     """The chart's message, bold, left-aligned above everything."""
+    if not _show_titles_and_notes:
+        return
     fig.suptitle(wrap_to_figure(title, theme.TITLE_FONT, BOLD_CHARACTER_WIDTH), x=LEFT_EDGE, ha="left")
 
 
@@ -144,9 +164,11 @@ def add_title_with_legend(fig: Figure, title: str, handles: Sequence, labels: Se
     an "outside" legend are each placed at the top without knowing about the
     other, and overlap.)
     """
+    # Without titles (paper mode) the legend keys stay, since the panels need them.
+    title_text = wrap_to_figure(title, theme.TITLE_FONT, BOLD_CHARACTER_WIDTH) if _show_titles_and_notes else None
     legend = fig.legend(
         handles, labels, loc="outside upper left", ncols=len(labels), alignment="left", borderpad=0,
-        borderaxespad=LEGEND_EDGE_PAD, title=wrap_to_figure(title, theme.TITLE_FONT, BOLD_CHARACTER_WIDTH),
+        borderaxespad=LEGEND_EDGE_PAD, title=title_text,
         title_fontproperties={"size": theme.TITLE_FONT, "weight": "bold"},
     )
     legend.get_title().set_multialignment("left")
@@ -159,6 +181,8 @@ def add_note(fig: Figure, note: str) -> None:
     note (rather than free-floating text) lets the layout engine reserve
     room for it, however many lines it wraps to.
     """
+    if not _show_titles_and_notes:
+        return
     fig.supxlabel(wrap_to_figure(note, theme.SMALL_FONT), x=LEFT_EDGE, ha="left",
                   fontsize=theme.SMALL_FONT, color=theme.TEXT_SECONDARY)
 

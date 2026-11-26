@@ -31,6 +31,11 @@ below does four things, in this order:
 Figures go to the figures/ folder inside the run's results folder (results_dir
 in the config): results/trial/figures/ for the trial run and results/figures/
 for the cloud run, each as <name>.png and .pdf.
+
+    python -m src.charts.make_charts --paper    (with CAPEX_CONFIG=config/cloud.yaml)
+draws only the paper's figures into paper/figures/, without their titles and
+notes (the paper's captions and text carry those) and at the width each one
+is printed at, so 8-point chart text stays 8-point in the PDF.
 """
 
 import argparse
@@ -54,7 +59,7 @@ from src.analysis.q2_event_study import (
 from src.analysis.q2_event_study import HIGH as HIGH_AI
 from src.analysis.q2_event_study import LOW as LOW_AI
 from src.analysis.q3_lenders import ALL, DIFFERENCE, HEAVY, LIGHT
-from src.charts import forms, theme
+from src.charts import forms, helpers, theme
 from src.charts.helpers import (
     format_millions_usd, format_share, require_finding, round_log_ticks, save_figure,
 )
@@ -63,6 +68,18 @@ from src.common.paths import results_path
 from src.llm.build_stage_table import MIN_FIRMS_PER_PUBLIC_CELL, USING
 
 FIGURES_FOLDER = "figures"  # inside the run's results folder
+PAPER_FIGURES_FOLDER = Path("paper/figures")
+# Height over width of the paper's robustness chart: 11 rows of 8-point labels
+# need about 0.025 of the width each at full width, plus room for panel titles and axes.
+PAPER_FOREST_ASPECT = 0.44
+# The paper's figures and the width each is printed at: one column of the
+# two-column page, or (for the three-panel event study) most of the page width.
+PAPER_WIDTHS = {
+    "q1_customer_payoff": theme.HALF_WIDTH,
+    "q2_event_study": theme.FULL_WIDTH,
+    "q2_robustness": theme.FULL_WIDTH,  # three panels with long row labels need the page width
+    "sys_spark_scaling": theme.HALF_WIDTH,
+}
 
 # ---- Q1
 MAIN_GROUP = "big5"
@@ -361,17 +378,19 @@ def chart_customer_payoff(results: Path) -> Drawn:
     multiples = ", ".join(f"{multiple:g}" for multiple in named["value_multiple"])
     figure = forms.range_rows(
         rows, row="label", low="min", mid="median", high="max", reference=best,
-        reference_label=f"Best {payoff.WINDOW_YEARS} years ever: {format_growth(best)} "
-                        f"({best_start}-{best_start + payoff.WINDOW_YEARS})",
+        # Short labels, so the chart still fits one column of the paper; the
+        # best stretch's years are in the note and the paper's text.
+        reference_label=f"Best {payoff.WINDOW_YEARS} years: {format_growth(best)}",
         second_reference=(normal, f"Normal: {format_growth(normal)}"),
         x_format=format_growth,
-        x_label=f"US corporate profit growth needed a year, {AI_FIRST_YEAR} to {AI_LAST_EXPLICIT_YEAR}, "
-                "after inflation",
+        x_label=f"Real profit growth needed a year to {AI_LAST_EXPLICIT_YEAR}",
         title=f"To pay for the builders' AI revenue, US corporate profits must grow "
               f"{central['extra_profit_growth'] * POINTS:.1f} points a year faster than normal in the central "
               f"case, a pace kept up in only {reached} of {len(windows)} {payoff.WINDOW_YEARS}-year stretches "
               f"since {int(windows['start_year'].min())}",
-        note=f"Needed: profits {central['profit_lift_before_ai_bill']:.0%} higher in {AI_LAST_EXPLICIT_YEAR} than "
+        note=f"Profits are US corporate profits, growth is after inflation, and the best {payoff.WINDOW_YEARS} "
+             f"years ran from {best_start} to {best_start + payoff.WINDOW_YEARS}. "
+             f"Needed: profits {central['profit_lift_before_ai_bill']:.0%} higher in {AI_LAST_EXPLICIT_YEAR} than "
              "without AI in the central case, counted before the AI bill is paid. Dots: middle of the required "
              "AI revenue over all discount-rate and margin cases; lines: lowest to highest. Low, central and high "
              f"assumptions: US customers pay {us} of the builders' AI revenue; {business} of that needs new "
@@ -482,8 +501,10 @@ def chart_robustness(results: Path) -> Drawn:
     require_finding(not excludes_zero[main].any(), "the main comparison's 95% interval includes zero for every outcome")
     require_finding((table.loc[excludes_zero, "ci_low"] > 0).all(),
                     "every variant whose 95% interval excludes zero shows a gain")
+    # Untitled (paper) version: the rows sit closer, so the figure takes less of the page.
     figure = forms.forest(
         table, row="variant", estimate="effect", low="ci_low", high="ci_high", panel="outcome",
+        aspect=None if helpers.titles_and_notes_shown() else PAPER_FOREST_ASPECT,
         panel_titles={outcome.name: OUTCOME_TEXT[outcome.name].title for outcome in OUTCOMES},
         row_order=list(dict.fromkeys(table["variant"])), highlight={MAIN_VARIANT_LABEL},
         title="The main comparison finds no clear effect; a few other ways of measuring AI exposure find "
@@ -763,7 +784,10 @@ def remove_stale_figures(figures: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("names", nargs="*", help="charts to draw (default: all)")
-    names = parser.parse_args().names
+    parser.add_argument("--paper", action="store_true",
+                        help="draw the paper's figures, untitled and at print width, into paper/figures/")
+    arguments = parser.parse_args()
+    names = arguments.names
     unknown = set(names) - {chart.name for chart in CHARTS}
     if unknown:
         parser.error(f"no chart called {sorted(unknown)}; choose from {[chart.name for chart in CHARTS]}")
@@ -773,18 +797,24 @@ def main() -> None:
     # trial tables and never replace the cloud run's figures.
     results = results_path(load_config())
     figures = results / FIGURES_FOLDER
+    if arguments.paper:
+        figures = PAPER_FIGURES_FOLDER
+        names = names or list(PAPER_WIDTHS)
+        helpers.hide_titles_and_notes()
 
     theme.apply_theme()
     for chart in CHARTS:
         if names and chart.name not in names:
             continue
+        if arguments.paper:
+            theme.apply_theme(PAPER_WIDTHS.get(chart.name, theme.FULL_WIDTH))
         if chart.waits_for and not (results / chart.waits_for).exists():
             print(f"Skipped {chart.name}: {results / chart.waits_for} is written by the cloud run only")
             continue
         drawn = chart.draw(results)
         png, _ = save_figure(drawn.figure, figures, chart.name, drawn.counted, MIN_FIRMS_PER_PUBLIC_CELL)
         print(f"Wrote {png} and .pdf")
-    if not names:
+    if not names and not arguments.paper:
         remove_stale_figures(figures)
 
 

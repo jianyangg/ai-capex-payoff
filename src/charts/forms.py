@@ -374,8 +374,11 @@ def event_study(data: pd.DataFrame, *, period: str, estimate: str, low: str, hig
 
 def forest(data: pd.DataFrame, *, row: str, estimate: str, low: str, high: str, panel: str,
            panel_titles: Mapping[str, str], row_order: Sequence[str], highlight: Collection[str],
-           title: str, note: str) -> Figure:
+           title: str, note: str, aspect: float | None = None) -> Figure:
     """One estimate with its interval per row, one panel per outcome: a "forest plot".
+
+    `aspect` (height over width) overrides the default height, which leaves
+    room for a title and a note; a figure drawn without them can be shorter.
 
     Rows listed in `highlight` are drawn in colour and the rest in grey, so
     the eye goes to the main result and reads the others as "does anything
@@ -384,7 +387,8 @@ def forest(data: pd.DataFrame, *, row: str, estimate: str, low: str, high: str, 
     estimate for is simply left empty there.
     """
     position = {name: index for index, name in enumerate(row_order)}
-    aspect = ROWS_BASE_ASPECT + ROW_ASPECT * max(len(row_order), MIN_FOREST_ROWS)
+    if aspect is None:
+        aspect = ROWS_BASE_ASPECT + ROW_ASPECT * max(len(row_order), MIN_FOREST_ROWS)
     fig, axes = panel_grid(len(panel_titles), len(panel_titles), aspect, sharey=True)
     for ax, (key, title_text) in zip(axes, panel_titles.items()):
         ax.axvline(0, color=theme.TEXT_SECONDARY, linewidth=theme.HAIRLINE)

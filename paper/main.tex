@@ -15,6 +15,9 @@
 \usepackage{makecell}  % two-line table cells: estimate, then its interval
 % Left-aligned paragraph column for tables, so wrapped labels are not stretched.
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+% A short plain note under a table (what stars, brackets and units mean),
+% so the caption above the table can stay one line.
+\newcommand{\tablenote}[1]{\par\smallskip\parbox{\columnwidth}{\raggedright\scriptsize #1}}
 \usepackage{xcolor}
 \usepackage{url}
 \usepackage{tikz}
@@ -149,7 +152,7 @@ Builders' filings and investor pages (by hand) & AI revenue disclosures, US shar
 
 \textbf{The three Vs.} Volume is the 118.3 GB of filing HTML and the 65 GB call table. Velocity is new filings every quarter and new prices every day; the pipeline can re-download the data and re-run the processing and analysis (Section~\ref{sec:airflow}). Variety is the mix of HTML reports, call transcripts, accounts, forecasts, daily market quotes and public statistical tables, which have to be joined on firm and quarter.
 
-\textbf{Company panel.} A pandas script builds one row per firm per calendar quarter from 2019 Q1. Each row has three outcomes. Operating margin is operating income before depreciation divided by sales (Compustat \texttt{oibdpq}/\texttt{saleq}), bounded to $[-1, 1]$ so that a firm with almost no sales cannot dominate the average. Revenue per employee is yearly sales over yearly staff, in logs, since staff counts are reported once a year. Forecast revisions are the analysts raising their earnings forecast minus those cutting it, over all analysts following the firm, averaged over the quarter. Revenue per employee and forecast revisions are clipped at their 1st and 99th percentiles, so that a handful of extreme values cannot drive the result. Quarters with zero or negative sales are dropped.
+\textbf{Company panel.} A pandas script builds one row per firm per calendar quarter from 2019 Q1. Each row has three outcomes. Operating margin is operating income before depreciation divided by sales (Compustat \texttt{oibdpq}/\texttt{saleq}), bounded to $[-1, 1]$ so that a firm with almost no sales cannot dominate the average. Revenue per employee is yearly sales over yearly staff, in logs, since staff counts are reported once a year. Forecast revisions are the analysts raising their earnings forecast minus those cutting it, per 100 analysts following the firm, averaged over the quarter, so $+5$ points means 5 more raises than cuts per 100 analysts. Revenue per employee and forecast revisions are clipped at their 1st and 99th percentiles, so that a handful of extreme values cannot drive the result. Quarters with zero or negative sales are dropped.
 
 \textbf{AI exposure score.} Each 4-digit NAICS industry (the US industry code, e.g. 5132 is software publishers) gets the employment-weighted average of its jobs' human-rated exposure scores from Eloundou et al.~\cite{eloundou2023gpts}, using BLS job counts from May 2022, before ChatGPT. Firms in the top third of the score are the high-AI group (563 firms in the main test) and firms in the bottom third the low-AI group (588 firms). The middle third is left out of the main test. Two other ratings, the model-rated score from the same paper and the Felten et al. score~\cite{felten2023language}, are used as checks.
 
@@ -200,7 +203,7 @@ The main test compares the change in each outcome for high-AI firms, before and 
 y_{it} = \alpha_i + \lambda_t + \sum_{k \neq -1} \beta_k \, H_i \, \mathbf{1}[t - t_0 = k] + \varepsilon_{it}.
 \label{eq:es}
 \end{equation}
-Here $y_{it}$ is an outcome of firm $i$ in quarter $t$, $\alpha_i$ is a firm effect that removes each firm's usual level, $\lambda_t$ is a quarter effect that removes anything that hit all firms at once (COVID, interest rates), $H_i$ is 1 for a high-AI firm, and $t_0$ is 2022 Q4. The model needs one period as its zero point, $k=-1$ (2022 Q3). The published $\beta_k$ are then shifted so that the pre-ChatGPT ones average zero, so each $\beta_k$ reads as the gap between high-AI and low-AI firms in quarter $k$ minus their usual gap before ChatGPT. The shift moves every $\beta_k$ by the same amount, so the summary number and the pre-trend test do not change. With 0/1 markers the best fit lands close to group averages, so $\beta_k$ is in effect that difference in differences. A firm counts for the quarters it reports, as long as it has at least 4 quarters before 2022 Q4 and 1 after, and the sample ends in 2026 Q2, since later quarters are only partly reported. ChatGPT reached every firm on the same date, so the ordinary two-way fixed-effects estimator applies, and the newer estimators for staggered dates are not needed~\cite{roth2023trending}. One summary number $\beta$ comes from the same model with a single after-ChatGPT term.
+Here $y_{it}$ is an outcome of firm $i$ in quarter $t$, $\alpha_i$ is a firm effect that removes each firm's usual level, $\lambda_t$ is a quarter effect that removes anything that hit all firms at once (COVID, interest rates), $H_i$ is 1 for a high-AI firm, and $t_0$ is 2022 Q4. The model needs one period as its zero point, $k=-1$ (2022 Q3). The published $\beta_k$ are then shifted so that the pre-ChatGPT ones average zero, so each $\beta_k$ reads as the gap between high-AI and low-AI firms in quarter $k$ minus their usual gap before ChatGPT. The shift moves every $\beta_k$ by the same amount, so the summary number and the pre-trend test do not change. A firm counts for the quarters it reports, as long as it has at least 4 quarters before 2022 Q4 and 1 after, and the sample ends in 2026 Q2, since later quarters are only partly reported. ChatGPT reached every firm on the same date, so the ordinary two-way fixed-effects estimator applies, and the newer estimators for staggered dates are not needed~\cite{roth2023trending}. One summary number $\beta$ comes from the same model with a single after-ChatGPT term.
 
 Four checks come with it, each built into the pyfixest script.
 \begin{itemize}
@@ -214,11 +217,11 @@ Nine or ten further versions per outcome (28 in all, Fig.~\ref{fig:rob}) change 
 
 \textbf{Firms that use AI.} Exposure says which firms could use AI; the labels say which did. The two jobs differ. Exposure is fixed before ChatGPT, so it gives the fair main test, while the labels show adoption but are chosen by the firms. For each firm, the change in each outcome (average after ChatGPT minus average before) is regressed on a use measure, with the exposure group as a control and errors clustered by industry. The use measure is either being at \using{} by 2024 Q4 (0 or 1) or the share of quarters from 2022 Q4 to 2024 Q4 at \using{} (0 to 1). This is descriptive. Firms doing well have more money to adopt AI and more good news to report.
 
-\textbf{How uncertainty is reported.} Every Q2 table gives the estimate, its wild cluster bootstrap p-value with stars at the 10\%, 5\% and 1\% levels, and a 95\% confidence interval from industry-clustered standard errors with Student's $t$ critical values (clusters minus one degrees of freedom). The two can differ slightly near a cut-off, since they come from different methods; the bootstrap p-value is the test the paper relies on. Charts show 95\% intervals as error bars. Rates from counts (label accuracy, the share of firms reaching a growth rate) get exact or Wilson 95\% intervals, and kappa gets a bootstrap interval from 10,000 resamples of the 250 test snippets. A script, \texttt{src/analysis/paper\_stats.py}, computes all of these from the committed result tables and writes them to \texttt{results/paper\_stats.csv}.
+\textbf{How uncertainty is reported.} The Q2 table shows each estimate with stars from its wild cluster bootstrap p-value, at the 10\%, 5\% and 1\% levels. The text gives the 95\% confidence interval of each result it discusses. These intervals come from industry-clustered standard errors with Student's $t$ critical values (clusters minus one degrees of freedom). Near a cut-off the stars and the interval can disagree slightly, since they come from different methods, and the bootstrap p-value is the test the paper relies on. Charts show 95\% intervals as error bars. Rates from counts (label accuracy, the share of firms reaching a growth rate) get exact or Wilson 95\% intervals, and kappa gets a bootstrap interval from 10,000 resamples of the 250 test snippets.
 
 \subsection{Q3. Do shareholders and lenders react?}
 
-A capex surprise is reported capital spending (capex) minus the last analyst consensus before the announcement, over the consensus (IBES). A consensus needs at least 3 analysts, and the surprise is clipped at its 5th and 95th percentiles, because a tiny consensus can turn a normal quarter into a surprise above 1,000\%. For each announcement, the stock reaction is the firm's return minus the S\&P 500's from the day before to the day after; the CDS reaction is the change in the 5-year credit default swap spread (the price of insurance against default) minus the other builders' average change; and the bond reaction is the change in the volume-weighted bond price minus the other builders' bond return over the same days, so that interest-rate moves cancel out. The CDS and bond controls need at least 5 other builders. Each reaction is regressed on the surprise with errors clustered by firm, for all events and separately for heavy and light borrowers, split at the median of debt over assets in the quarter before the announcement, whose balance sheet is already public.
+A capex surprise is reported capital spending (capex) minus the last analyst consensus before the announcement, over the consensus (IBES). A consensus needs at least 3 analysts, and the surprise is clipped at its 5th and 95th percentiles, because a tiny consensus can turn a normal quarter into a surprise above 1,000\%. Each announcement gets three reactions, measured from the day before to the day after. The stock reaction is the firm's return minus the S\&P 500's. The CDS reaction is the change in the firm's 5-year CDS spread minus the other builders' average change. The bond reaction is the change in the firm's volume-weighted bond price minus the other builders' bond return, so that interest-rate moves cancel out. The CDS and bond controls need at least 5 other builders. Each reaction is regressed on the surprise with errors clustered by firm, for all events and separately for heavy and light borrowers, split at the median of debt over assets in the quarter before the announcement, whose balance sheet is already public.
 
 \subsection{Labelling AI use with language models}
 \label{sec:labelling}
@@ -240,7 +243,7 @@ Each subsection gives one question's result and what it means. All p-values are 
 Table~\ref{tab:acc} gives the scores on the 250 test snippets. \texttt{gpt-6-luna} got 81.2\% of stages right with a kappa of 0.605, and the keyword rule 58.4\% with a kappa of 0.076, about what guessing gives. The model is clearly better. Of the 95 snippets where exactly one of the two is right, the model is the right one in 76, and McNemar's exact test (a paired test on those 95) gives $p = 3\times10^{-9}$. The plan's bar was a kappa of 0.7. Even the top of the model's 95\% interval, 0.697, falls just short of it, so the bar is not met, and the result is reported as is.
 
 \begin{table}[t]
-\caption{Label agreement with the blind reference on 250 SEC snippets, with 95\% intervals (Wilson for accuracy, bootstrap for kappa; \texttt{paper\_stats.csv})}
+\caption{Agreement with the blind reference on 250 SEC snippets}
 \label{tab:acc}
 \centering
 \footnotesize
@@ -252,103 +255,112 @@ Table~\ref{tab:acc} gives the scores on the 250 test snippets. \texttt{gpt-6-lun
 Keyword rule & 58.4\% [52.2, 64.3] & 0.076 [$-0.005$, 0.159] \\
 \bottomrule
 \end{tabular}
-\end{table} The errors have a direction. The model says \using{} for 49 snippets against 66 in the reference, and 43 of its 49 are right (88\%). So it rarely claims use that is not there, but it misses about a third of real users. Those missed users sit among the non-users in Q2, which shrinks a gap between users and non-users, so the user gaps below are probably understated by the labelling error. The keyword rule finds only 8 of the 66 users. The blind test covers SEC labels only. Call labels have no blind test, so false \using{} labels from calls are not measured, which is a limit of this paper.
+\tablenote{Brackets give 95\% intervals.}
+\end{table}
+
+The errors have a direction. The model says \using{} for 49 snippets against 66 in the reference, and 43 of its 49 are right (88\%). So it rarely claims use that is not there, but it misses about a third of real users. Those missed users sit among the non-users in Q2, which shrinks a gap between users and non-users, so the user gaps below are probably understated by the labelling error. The keyword rule finds only 8 of the 66 users. The blind test covers SEC labels only. Call labels have no blind test, so false \using{} labels from calls are not measured, which is a limit of this paper.
 
 \subsection{Q1. What the share prices require}
 
-The 18 required paths need \$1.7tn to \$6.8tn of AI revenue in 2035, with a median of \$3.16tn (Fig.~\ref{fig:payoff}, \texttt{q1\_required\_path.csv}). From the low starting point that is 46\% to 69\% nominal growth a year (43\% to 65\% after inflation); from the high one, 15\% to 33\% (13\% to 30\% after inflation). History says these rates are rare. Of the 506 companies with at least \$31bn of real sales in some year since 1980, 12 ever kept up 20\% real growth a year for nine years, i.e. 2.4\% of firms (exact 95\% interval 1.2\% to 4.1\%) and 0.5\% of the 6,256 firm-start-year cases. Of the 27 companies above \$234bn, none kept up even 10\%, which puts the true rate below 12.8\% with 95\% confidence (\texttt{q1\_base\_rate\_exceedance.csv}, \texttt{paper\_stats.csv}). In 2025 dollars the median required revenue is \$2.4tn to \$2.7tn, close to the most the five largest US companies ever sold together in one year, \$3.05tn in 2012.
+The 18 required paths need \$1.7tn to \$6.8tn of AI revenue in 2035, with a median of \$3.16tn. From the low starting point that is 46\% to 69\% nominal growth a year (43\% to 65\% after inflation); from the high one, 15\% to 33\% (13\% to 30\% after inflation). History says these rates are rare. Of the 506 companies with at least \$31bn of real sales in some year since 1980, 12 ever kept up 20\% real growth a year for nine years, i.e. 2.4\% of firms (exact 95\% interval 1.2\% to 4.1\%) and 0.5\% of the 6,256 firm-start-year cases. Of the 27 companies above \$234bn, none kept up even 10\%, which puts the true rate below 12.8\% with 95\% confidence. In 2025 dollars the median required revenue is \$2.4tn to \$2.7tn, close to the most the five largest US companies ever sold together in one year, \$3.05tn in 2012.
 
-Table~\ref{tab:payoff} turns that revenue into the customers' side. In the central case US businesses pay the builders \$1.34tn for AI in 2035, \$1.92 of every \$100 of their sales. At \$1.50 back per \$1 paid, profits must be 28\% higher in 2035 than without AI, i.e. 6.2\% real growth a year against the usual 3.3\%. Only 2 of the 70 nine-year stretches since 1947 reached that, and the best was 7.1\% (1958 to 1967). With every assumption at its mildest (customers only break even, and the lowest $R$, $u$ and $b$), the bar falls to 4.1\%, which 31\% of stretches reached; with demanding assumptions profits must double, which never happened. In productivity terms the central case needs output per hour to grow 0.48 points a year faster, about a third of the 1.6 extra points of the 1995 to 2004 computer and internet boom (\texttt{q1\_productivity\_history.csv}).
+Table~\ref{tab:payoff} turns that revenue into the customers' side. In the central case US businesses pay the builders \$1.34tn for AI in 2035, \$1.92 of every \$100 of their sales. At \$1.50 back per \$1 paid, profits must be 28\% higher in 2035 than without AI, i.e. 6.2\% real growth a year against the usual 3.3\%. Only 2 of the 70 nine-year stretches since 1947 reached that, and the best was 7.1\% (1958 to 1967). With every input at its mildest (customers only break even, and the lowest $R$, $u$ and $b$), the bar falls to 4.1\%, which 22 of the 70 stretches reached. With every input at its harshest, profits must double and grow 11.9\% a year, which never happened. In productivity terms the central case needs output per hour to grow 0.48 points a year faster, about a third of the 1.6 extra points of the 1995 to 2004 computer and internet boom.
+
+Fig.~\ref{fig:payoff} shows how much of that spread comes from the required revenue $R$ alone. Each row keeps $u$, $b$ and $m$ at their low, central or high values, and its line runs over the 18 values of $R$, with the dot at the middle one. So the low row's dot (4.8\%) is above the table's mildest case (4.1\%), which also takes the smallest $R$, and 4.1\% is the left end of that row's line. In the same way the table's harshest case, 11.9\%, is the right end of the high row's line. Even with the mildest customer inputs, the middle $R$ needs 4.8\% a year, well above the usual 3.3\%.
 
 \begin{table}[t]
-\caption{What US businesses must earn to pay the builders' AI revenue in 2035 (\texttt{q1\_customer\_payoff.csv})}
+\caption{What US businesses must earn to pay for AI in 2035}
 \label{tab:payoff}
 \centering
 \footnotesize
-\begin{tabular}{@{}L{3.4cm}rrr@{}}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrr@{}}
 \toprule
- & Low & Central & High \\
+ & Mildest & Central & Harshest \\
 \midrule
-$u$, US share of builders' revenue & 51\% & 56\% & 61\% \\
+$u$, US share of revenue & 51\% & 56\% & 61\% \\
 $b$, share needing new value & 60\% & 75\% & 90\% \\
 $m$, cash back per \$1 paid & \$1 & \$1.50 & \$2 \\
-Required AI revenue $R$, 2035 & \$1.68tn & \$3.16tn & \$6.83tn \\
-AI bill paid by US businesses & \$0.52tn & \$1.34tn & \$3.77tn \\
+$R$, AI revenue required & \$1.68tn & \$3.16tn & \$6.83tn \\
+AI bill of US businesses & \$0.52tn & \$1.34tn & \$3.77tn \\
 Bill per \$100 of sales & \$0.75 & \$1.92 & \$5.42 \\
-Profits higher by, 2035 & 7\% & 28\% & 105\% \\
-Real profit growth needed a year & 4.1\% & 6.2\% & 11.9\% \\
-9-year stretches since 1947 reaching it & 31\% & 2 of 70 & none \\
+Rise in profits by 2035 & 7\% & 28\% & 105\% \\
+Real profit growth needed & 4.1\% & 6.2\% & 11.9\% \\
+Past 9-year stretches as fast & 22 of 70 & 2 of 70 & 0 of 70 \\
 \bottomrule
 \end{tabular}
+\tablenote{Mildest and harshest set every input, $R$ included, to its low or high end. Growth needed is a year, 2026 to 2035.}
 \end{table}
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{q1_customer_payoff.pdf}
-\caption{Real growth of US corporate profits needed a year from 2026 to 2035 for customers to pay the builders' AI revenue. Dots are the middle required revenue and lines run from the lowest to the highest over the 18 discount-rate, margin and starting-point cases, for each set of customer assumptions.}
+\caption{Real profit growth needed a year to 2035, by customer assumptions}
 \label{fig:payoff}
 \end{figure}
 
 \subsection{Q2. AI-exposed firms against the least exposed}
 
-Fig.~\ref{fig:es} shows $\beta_k$ from Eq.~\eqref{eq:es} for each outcome. Table~\ref{tab:q2} brings the main test and the use comparisons together.
+Fig.~\ref{fig:es} shows $\beta_k$ from Eq.~\eqref{eq:es} for each outcome, for the 563 high-AI against the 588 low-AI firms. The x-axis counts quarters from 2022 Q4, when ChatGPT came out (years for revenue per employee), each dot has its 95\% interval, and the grey band covers effects smaller than the data could detect. Table~\ref{tab:q2} brings the main test and the use comparisons together.
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.74\textwidth]{q2_event_study.pdf}
-\caption{Event study of high-AI against low-AI firms (563 against 588). The x-axis counts quarters (years for revenue per employee) from 2022 Q4, when ChatGPT came out, so $-4$ is a year before. Each dot is $\beta_k$ from Eq.~(\ref{eq:es}) with its 95\% interval; the grey band is the smallest effect the data can detect.}
+\includegraphics[width=0.8\textwidth]{q2_event_study.pdf}
+\caption{High-AI minus low-AI firms, quarter by quarter around ChatGPT}
 \label{fig:es}
 \end{figure*}
 
 \begin{table}[t]
-\caption{Q2 results in one place. Each cell gives the effect, after ChatGPT minus before, with stars from the wild cluster bootstrap p-value ($^{*}p<0.10$, $^{**}p<0.05$, $^{***}p<0.01$) and the p-value, and below it the 95\% confidence interval from industry-clustered standard errors. Units are points of operating margin, log points (about \%) of revenue per employee and points of forecast revisions (\texttt{paper\_stats.csv})}
+\caption{Q2 effects, after ChatGPT against before}
 \label{tab:q2}
 \centering
-\scriptsize
-\setlength{\tabcolsep}{2pt}
-\renewcommand{\arraystretch}{1.15}
-\begin{tabular}{@{}L{2.35cm}ccc@{}}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrr@{}}
 \toprule
-Comparison & Margin & Rev./employee & Forecasts \\
+ & Margin & \makecell[r]{Revenue per\\employee} & \makecell[r]{Forecast\\revisions} \\
 \midrule
-High against low exposure (1,151 firms) & \makecell{$+2.1$ (0.16)\\ $[-0.3, 4.6]$} & \makecell{$0.0$ (0.99)\\ $[-4.6, 4.7]$} & \makecell{$+0.027$ (0.29)\\ $[-0.018, 0.073]$} \\
-Smallest detectable effect & 3.5 & 6.6 & 0.065 \\
-Continuous score, per SD & \makecell{$+1.2^{*}$ (0.083)\\ $[0.1, 2.3]$} & \makecell{$+0.6$ (0.73)\\ $[-1.7, 2.8]$} & \makecell{$+0.020^{*}$ (0.095)\\ $[0.002, 0.038]$} \\
-Felten et al. rating & \makecell{$+1.9$ (0.32)\\ $[-1.1, 4.9]$} & \makecell{$0.0$ (0.99)\\ $[-5.4, 5.3]$} & \makecell{$+0.048^{**}$ (0.044)\\ $[0.006, 0.090]$} \\
+\multicolumn{4}{@{}l}{\textit{AI-exposed against least exposed industries}} \\
+Main test & $+2.1$ & $0.0$ & $+2.7$ \\
+Smallest detectable & 3.5 & 6.6 & 6.5 \\
+Exposure as a score$^{\dagger}$ & $+1.2^{*}$ & $+0.6$ & $+2.0^{*}$ \\
+Another exposure rating & $+1.9$ & $0.0$ & $+4.8^{**}$ \\
 \midrule
-Users by 2024 Q4 against rest & \makecell{$+0.5$ (0.59)\\ $[-1.2, 2.2]$} & \makecell{$+1.4$ (0.45)\\ $[-2.0, 4.8]$} & \makecell{$+0.014$ (0.24)\\ $[-0.009, 0.037]$} \\
-Share of quarters using, 0 to 1 & \makecell{$+3.2$ (0.19)\\ $[-0.3, 6.6]$} & \makecell{$+7.8^{**}$ (0.024)\\ $[2.3, 13.2]$} & \makecell{$+0.067^{**}$ (0.015)\\ $[0.023, 0.111]$} \\
-\quad without NAICS 334 & \makecell{$+4.9^{**}$ (0.017)\\ $[2.0, 7.9]$} & \makecell{$+10.3^{***}$ (0.004)\\ $[5.2, 15.5]$} & \makecell{$+0.085^{***}$ (0.004)\\ $[0.041, 0.128]$} \\
-\quad top and bottom 1\% dropped & \makecell{$+4.0$ (0.12)\\ $[0.4, 7.5]$} & \makecell{$+9.1^{**}$ (0.012)\\ $[3.6, 14.7]$} & \makecell{$+0.058^{**}$ (0.025)\\ $[0.016, 0.099]$} \\
+\multicolumn{4}{@{}l}{\textit{Firms using AI against the rest}} \\
+Using AI by 2024 Q4 & $+0.5$ & $+1.4$ & $+1.4$ \\
+Using AI in every quarter & $+3.2$ & $+7.8^{**}$ & $+6.7^{**}$ \\
+\quad without hardware makers & $+4.9^{**}$ & $+10.3^{***}$ & $+8.5^{***}$ \\
+\quad extremes dropped & $+4.0$ & $+9.1^{**}$ & $+5.8^{**}$ \\
 \bottomrule
 \end{tabular}
+\tablenote{Stars give the wild cluster bootstrap p-value. $^{*}$ below 0.10, $^{**}$ below 0.05, $^{***}$ below 0.01. Units are percentage points of sales for margin, \% for revenue per employee, and analysts raising minus cutting per 100 analysts for forecast revisions. $^{\dagger}$ Per standard deviation of exposure.}
 \end{table}
 
-\textbf{Main test.} None of the three outcomes moves significantly. Operating margin rose 2.1 points more for high-AI firms, revenue per employee 0.0\% and forecast revisions 0.027. All three 95\% intervals include zero (Table~\ref{tab:q2}). The 90\% intervals, which the equivalence test uses, are 0.1 to 4.2 points and $-3.9\%$ to $+3.9\%$. None passes the equivalence test either (TOST p 0.81, 0.20 and 0.13), so the result is inconclusive. It does not show that AI had no effect. The data could detect a margin effect of 3.5 points or a revenue per employee effect of 6.6\%, against 7.8 points with the 70 firms of the laptop trial (\texttt{results/trial/q2\_main.csv}), so the full run is more than twice as sharp but still too coarse for small effects. Revenue per employee was already drifting before ChatGPT (trend over the last two pre-ChatGPT years, $p=0.003$), so that measure is weak. Operating margin and forecast revisions show no pre-trend over the last two years ($p=0.30$ and $0.71$).
+\textbf{Main test.} None of the three outcomes moves significantly. Operating margin rose 2.1 points more for high-AI firms (95\% interval $-0.3$ to 4.6, $p=0.16$), revenue per employee 0.0\% ($-4.6$ to 4.7, $p=0.99$) and forecast revisions 2.7 points ($-1.8$ to 7.3, $p=0.29$). All three intervals include zero. The 90\% intervals, which the equivalence test uses, are 0.1 to 4.2 points and $-3.9\%$ to $+3.9\%$. None passes the equivalence test either (TOST p 0.81, 0.20 and 0.13), so the result is inconclusive. It does not show that AI had no effect. The data could detect a margin effect of 3.5 points or a revenue per employee effect of 6.6\%, against 7.8 points in the laptop trial of 70 firms, so the full run is more than twice as sharp but still too coarse for small effects. Revenue per employee was already drifting before ChatGPT (trend over the last two pre-ChatGPT years, $p=0.003$), so that measure is weak. Operating margin and forecast revisions show no pre-trend over the last two years ($p=0.30$ and $0.71$).
 
 Operating margin is measured after the AI bill is paid, so in Q2's terms the Q1 bar means that exposed firms' margins should not fall behind. They did not fall behind. The estimate is +2.1 points, and although it is not significant, it gives no sign of AI costs eating into margins yet.
 
-\begin{figure}[t]
+\begin{figure*}[t]
 \centering
-\includegraphics[width=\columnwidth]{q2_robustness.pdf}
-\caption{The main Q2 result (blue) and the versions that change one choice each. Dots are the after-ChatGPT gap between high-AI and low-AI firms and bars are 95\% intervals from industry-clustered standard errors. The continuous-score row is per standard deviation of exposure, so its size is not comparable with the other rows.}
+\includegraphics[width=0.9\textwidth]{q2_robustness.pdf}
+\caption{The main Q2 result (blue) and the versions that change one choice each}
 \label{fig:rob}
-\end{figure}
+\end{figure*}
 
-\textbf{Other versions.} Fig.~\ref{fig:rob} shows all of them with their 95\% intervals. Of the 28 other estimates, four have p below 0.10 and all four point up. These are the continuous score for margin (+1.2 points per standard deviation of exposure) and for forecast revisions, and both other exposure ratings for forecast revisions. Only the Felten et al. rating is below 0.05. Margin effects shrink to +0.5 points without the technology sector ($p=0.61$) and to $-0.6$ with a separate linear trend per group ($p=0.53$). All four estimates with p below 0.10 point up, but no version shows a clear gain on margin or revenue per employee.
+\textbf{Other versions.} Fig.~\ref{fig:rob} shows each version's after-ChatGPT gap with its 95\% interval. The score row is per standard deviation of exposure, so its size cannot be compared with the other rows. Of the 28 other estimates, four have p below 0.10 and all four point up. These are the score for margin (+1.2 points, $p=0.083$) and for forecast revisions (+2.0 points, $p=0.095$), and both other exposure ratings for forecast revisions. Only the Felten et al. rating is below 0.05 (+4.8 points, $p=0.044$). Margin effects shrink to +0.5 points without the technology sector ($p=0.61$) and to $-0.6$ with a separate linear trend per group ($p=0.53$). All four estimates with p below 0.10 point up, but no version shows a clear gain on margin or revenue per employee.
 
-\textbf{Who adopted.} The exposure score tracks real adoption. In 2022, 23.7\% of high-AI firm-quarters were at \using{} against 4.2\% of low-AI ones; in 2025, 51.9\% against 13.0\% (\texttt{q2\_adoption.csv}, yearly averages of quarters). Firms at \using{} by 2024 Q4 did not clearly do better than the rest (margin +0.5 points, $p=0.59$). Heavier users did. A firm at \using{} in every quarter from 2022 Q4 to 2024 Q4, against one never at \using{}, grew revenue per employee 7.8\% more ($p=0.024$) and had better forecast revisions (+0.067, $p=0.015$). One worry was that a few chipmakers drive this. Without the 157 makers of computers, chips and electronics (NAICS 334) the link gets stronger (+10.3\%, $p=0.004$), and without each outcome's top and bottom 1\% of firms it holds (+9.1\%, $p=0.012$). Medians tell the same story, e.g. high-AI users' revenue per employee rose 15.9 log points at the median against 12.6 for high-AI non-users (\texttt{q2\_usage.csv}). This is a link and does not show cause. The cautious SEC labels may understate it, while firms that do well adopting more may overstate it.
+\textbf{Who adopted.} The exposure score tracks real adoption. In 2022, 23.7\% of high-AI firm-quarters were at \using{} against 4.2\% of low-AI ones, and in 2025 51.9\% against 13.0\% (yearly averages of quarters). Firms at \using{} by 2024 Q4 did not clearly do better than the rest (margin +0.5 points, $p=0.59$). Heavier users did. A firm at \using{} in every quarter from 2022 Q4 to 2024 Q4, against one never at \using{}, grew revenue per employee 7.8\% more (95\% interval 2.3\% to 13.2\%, $p=0.024$) and had better forecast revisions (+6.7 points, 2.3 to 11.1, $p=0.015$). One worry was that a few chip makers drive this. Without the 157 makers of computers, chips and electronics (the hardware makers in Table~\ref{tab:q2}) the link gets stronger (+10.3\%, 5.2 to 15.5, $p=0.004$), and without each outcome's top and bottom 1\% of firms it holds (+9.1\%, 3.6 to 14.7, $p=0.012$). Medians tell the same story, e.g. high-AI users' revenue per employee rose 15.9 log points at the median against 12.6 for high-AI non-users. This is a link and does not show cause. The cautious SEC labels may understate it, while firms that do well adopting more may overstate it.
 
 \subsection{Q3. Shareholders and lenders}
 
-None of the 40 estimates has a clustered p-value below 0.05; the smallest is 0.25 (\texttt{q3\_reactions.csv}). They cover 310 share-price events of 22 builders, 246 bond events of 18 and 195 CDS events of 16, for all events and for heavy against light borrowers, with the surprise clipped at its 5th and 95th percentiles (main), at its 1st and 99th, or as a rank. They also include the heavy-minus-light differences and the change in the logarithm of the CDS spread. So neither shareholders nor lenders of these 22 builders react measurably when the builders spend more than expected. With a few hundred events the intervals are wide, e.g. $-3.6$ to $+3.3$ percentage points of share return for a surprise of 100\% of the consensus, so moderate reactions cannot be ruled out.
+None of the 40 estimates has a clustered p-value below 0.05, and the smallest is 0.25. They cover 310 share-price events of 22 builders, 246 bond events of 18 and 195 CDS events of 16, for all events and for heavy against light borrowers, with the surprise clipped at its 5th and 95th percentiles (main), at its 1st and 99th, or as a rank. They also include the heavy-minus-light differences and the change in the logarithm of the CDS spread. So neither shareholders nor lenders of these 22 builders react measurably when the builders spend more than expected. With a few hundred events the intervals are wide, e.g. $-3.6$ to $+3.3$ percentage points of share return for a surprise of 100\% of the consensus, so moderate reactions cannot be ruled out.
 
 % =====================================================================
 \section{System overview}
 \label{sec:system}
 % =====================================================================
 
-The system turns raw filings, licensed WRDS tables and public statistics into the result tables above, and it can re-run every step in order. Fig.~\ref{fig:arch} shows its parts and Table~\ref{tab:system} gives each part's tool, where it runs and its size.
+The system turns raw filings, licensed WRDS tables and public statistics into the result tables above, and it can re-run every step in order. Fig.~\ref{fig:arch} shows its parts and Table~\ref{tab:system} gives each part's tool, where it runs and its size. In Fig.~\ref{fig:arch}, grey boxes are data sources, blue boxes run on Google Cloud, orange boxes are the language models, and white boxes are Python scripts on a laptop. WRDS call text is stored in the private bucket and read only by the team's own model, so it never goes to a hosted model API.
 
 \begin{figure*}[t]
 \centering
@@ -388,7 +400,7 @@ The system turns raw filings, licensed WRDS tables and public statistics into th
 \draw[arr] (stage) -- (an); \draw[arr] (an) -- (res); \draw[arr] (res) -- (bq);
 \node[draw, dashed, rounded corners, inner sep=5pt, fit=(sec)(calls)(bq)(stage)(qwen), label={[anchor=north west, yshift=-2pt]north west:{\ Airflow 2.10.5, 23 tasks}}] {};
 \end{tikzpicture}
-\caption{System architecture. Grey boxes are data sources, blue boxes run on Google Cloud, orange boxes are the language models, and white boxes are Python scripts on a laptop. Airflow runs every box except the Colab labelling, for which it waits, and the BigQuery load, which is run by hand. WRDS call text is stored in the private bucket and only read by the team's own model; it never goes to a hosted model API.}
+\caption{System architecture}
 \label{fig:arch}
 \end{figure*}
 
@@ -427,16 +439,16 @@ On the full data the job turned 51,829 filings into 61,888 AI passages in 14.7 m
 
 \subsection{Spark scaling test}
 
-The same job ran on the 2024 filings (0.91 GB) on four cluster sizes, twice each (Table~\ref{tab:spark}, Fig.~\ref{fig:spark}). Costs are Google's list prices for us-east1 read on 26 Nov 2026 (\texttt{spark\_scaling\_prices.csv}). The one-machine size is an \texttt{e2-highmem-4} (4 CPUs, 32 GB) instead of the planned \texttt{e2-standard-4} (16 GB), because on one machine the driver, Hadoop's services and four 3.3 GB executors ran out of memory. It keeps the same 4 CPUs running tasks, so the speed-up still compares CPUs doing the work. The two runs of each size were within 0.5\% to 2.2\% of each other (\texttt{paper\_stats.csv}), small next to the gaps between sizes, so the speed-ups do not depend on which run is used.
+The same job ran on the 2024 filings (0.91 GB) on four cluster sizes, twice each (Table~\ref{tab:spark}, Fig.~\ref{fig:spark}). Costs are Google's list prices for us-east1 read on 26 Nov 2026. The one-machine size is an \texttt{e2-highmem-4} (4 CPUs, 32 GB) instead of the planned \texttt{e2-standard-4} (16 GB), because on one machine the driver, Hadoop's services and four 3.3 GB executors ran out of memory. It keeps the same 4 CPUs running tasks, so the speed-up still compares CPUs doing the work. The two runs of each size were within 0.5\% to 2.2\% of each other, small next to the gaps between sizes, so the speed-ups do not depend on which run is used.
 
 \begin{table}[t]
-\caption{Spark scaling on the 2024 filings, mean of two runs (\texttt{spark\_scaling.csv})}
+\caption{Spark scaling on the 2024 filings}
 \label{tab:spark}
 \centering
 \footnotesize
 \begin{tabular}{@{}lrrrr@{}}
 \toprule
-Cluster & CPUs & Seconds [run range] & Speed-up & \$/GB \\
+Cluster & CPUs & Seconds & Speed-up & \$/GB \\
 \midrule
 One \texttt{e2-highmem-4} & 4 & 606 [604, 607] & 1.00 & 0.042 \\
 2 workers & 4 & 583 [580, 586] & 1.04 & 0.064 \\
@@ -444,12 +456,13 @@ One \texttt{e2-highmem-4} & 4 & 606 [604, 607] & 1.00 & 0.042 \\
 8 workers & 16 & 298 [295, 301] & 2.03 & 0.081 \\
 \bottomrule
 \end{tabular}
+\tablenote{Seconds are the mean of two runs, with the faster and slower run in brackets. Cost is per GB of input at list prices.}
 \end{table}
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{sys_spark_scaling.pdf}
-\caption{Speed-up of the Spark job against the number of CPUs running tasks, with the ideal (linear) line. Four times the CPUs give twice the speed.}
+\caption{Spark speed-up against the ideal}
 \label{fig:spark}
 \end{figure}
 
@@ -460,19 +473,20 @@ Four times the CPUs made the job 2.03 times as fast, at almost twice the cost pe
 Table~\ref{tab:llm} gives the speed and cost of the three ways the labels were made, measured from the label files' token counts, request times and file write times. The rows use different models on different text, so they describe the setups as used and are not a ranking.
 
 \begin{table}[t]
-\caption{LLM labelling runs (\texttt{llm\_runs.csv}). Units are snippets; cost per 1,000 units at list prices}
+\caption{Speed and cost of the three labelling setups}
 \label{tab:llm}
 \centering
 \footnotesize
 \begin{tabular}{@{}L{2.7cm}rrrr@{}}
 \toprule
-Setup & Units & Units/h & Hours & \$/1,000 \\
+Setup & Snippets & Per hour & Hours & \$/1,000 \\
 \midrule
 \texttt{gpt-6-luna}, live API, 7 at a time & 51,583 & 17,496 & 2.9 & 0.56 \\
 \texttt{gpt-6-luna}, Batch API & 5,824 & 231 & 25.2 & 0.28 \\
 Qwen3-8B, vLLM, one L4, 32 at a time & 52,012 & 8,748 & 5.9 & 0.03 \\
 \bottomrule
 \end{tabular}
+\tablenote{Cost is per 1,000 snippets at list prices (Colab compute units for the GPU).}
 \end{table}
 
 \textbf{Batch against live API.} OpenAI's Batch API charges half the live price per token, so the run started there. But the account may have only 20 million tokens waiting at once, and a batch of about 7,600 snippets held about 40 million (5,315 a snippet), so seven of the first eight batches failed. Batches small enough to fit ran one after another and took 4 to 10 hours each, so the rest would have taken more than a week. The run switched to live requests at 7 at a time, which used about 75\% of the account's limit of 2 million tokens a minute (8 at a time had hit the limit). The live run finished in 2.9 hours. The API costs are list prices times the tokens in the label files, \$28.84 for the live run; cached prompt tokens were not recorded, so the invoice may be lower. \todo{check the OpenAI usage page and give the invoiced cost, or keep this list-price estimate}
@@ -482,14 +496,14 @@ Qwen3-8B, vLLM, one L4, 32 at a time & 52,012 & 8,748 & 5.9 & 0.03 \\
 \subsection{Orchestration with Airflow}
 \label{sec:airflow}
 
-An Airflow 2.10.5 pipeline runs the processing and analysis steps in order, with one Bash task per script, so they all re-run from one trigger. The BigQuery load, the label accuracy check and the Spark speed test are run by hand. Fig.~\ref{fig:airflow} shows the cloud run of 26 Nov 2026. The 7 download tasks were skipped on purpose by a run setting, since downloading again could change the data under the frozen results, e.g. when WRDS revises past quarters. The other 16 tasks passed on the first try in 1 hour 22 minutes. Two took most of the time, the Spark job on Dataproc (19.3 minutes) and the Q2 event study (52.4 minutes, mostly the wild bootstrap). Every result CSV and PNG chart came out byte for byte the same as the committed version, so the pipeline reproduces the paper's numbers. The Colab labelling step is the one manual step, since Airflow cannot hold a Colab GPU session. The pipeline has a task that waits until the call labels are in the bucket.
+An Airflow 2.10.5 pipeline runs the processing and analysis steps in order, with one Bash task per script, so they all re-run from one trigger. The BigQuery load, the label accuracy check and the Spark speed test are run by hand. Fig.~\ref{fig:airflow} shows the cloud run of 26 Nov 2026. Its grid on the left has one column per run, and the right-hand column is this run. Dark green tasks succeeded and pink ones were skipped on purpose. Of the two earlier runs, the first stopped at a failed Spark task (red), so the tasks after it did not run (orange), and the second ran before two later tasks were added. The 7 download tasks were skipped on purpose by a run setting, since downloading again could change the data under the frozen results, e.g. when WRDS revises past quarters. The other 16 tasks passed on the first try in 1 hour 22 minutes. Two took most of the time, the Spark job on Dataproc (19.3 minutes) and the Q2 event study (52.4 minutes, mostly the wild bootstrap). Every result CSV and PNG chart came out byte for byte the same as the committed version, so the pipeline reproduces the paper's numbers. The Colab labelling step is the one manual step, since Airflow cannot hold a Colab GPU session. The pipeline has a task that waits until the call labels are in the bucket.
 
-\begin{figure*}[t]
+\begin{figure}[t]
 \centering
-\includegraphics[width=0.6\textwidth]{airflow_cloud_run.png}
-\caption{The Airflow graph of the full cloud run on 26 Nov 2026. Dark green tasks succeeded and pink tasks were skipped on purpose because the data was already downloaded. The grid on the left has one column per run. The highlighted right-hand column is this run. The two earlier columns are earlier runs, the first of which stopped at a failed Spark task (red), so the tasks after it did not run (orange), and the second of which ran before the \texttt{llm\_runs} and \texttt{q1\_customer\_payoff} tasks were added.}
+\includegraphics[width=\columnwidth]{airflow_cloud_run.png}
+\caption{Airflow view of the full cloud run on 26 Nov 2026}
 \label{fig:airflow}
-\end{figure*}
+\end{figure}
 
 \subsection{Results in BigQuery}
 
@@ -505,9 +519,9 @@ The same code runs as a laptop trial (106 firms) and as the full cloud run (1,76
 
 AI spending has not visibly paid off yet, and it is too early to rule out that it will. The builders' share prices assume AI revenue of \$1.7tn to \$6.8tn a year by 2035. For their customers to pay the middle \$3.2tn and gain from it, US corporate profits must grow about as fast as in their best nine years on record, and keep it up to 2035. The customers have started to adopt AI quickly, but their results show no clear gain so far, and the heaviest users' lead on revenue per employee is a link rather than proof. Investors and lenders of 22 AI builders do not react to them spending more than expected.
 
-The limits are these. The study firms are US listed firms worth at least \$300M with analyst coverage, without banks and utilities, so the gains measure misses consumers, private firms and foreign buyers of AI. The firms define AI revenue in different ways, and only two of the five give a dollar figure. The customer payoff rests on three assumed inputs ($u$, $b$, $m$), which move the needed growth from 4.1\% to 11.9\%. The 70 profit stretches overlap, so they hold about 8 independent ones. Corporate profits include foreign earnings and leave out non-corporate firms. Exposure is set for whole industries rather than for each firm. The labels missed about a third of users against a reference that is itself a language model, and call labels have no blind test. The use comparison is not causal, and Q3 has only a few hundred events. The most useful next step is to re-run Q2 each quarter as more post-ChatGPT data arrives. The smallest margin effect the data can detect (3.5 points) is still larger than the margin rise of about 1 point that the central case implies after the AI bill is paid (\texttt{q1\_customer\_payoff.csv}), so the present data cannot yet tell whether customers are on track.
+The limits are these. The study firms are US listed firms worth at least \$300M with analyst coverage, without banks and utilities, so the gains measure misses consumers, private firms and foreign buyers of AI. The firms define AI revenue in different ways, and only two of the five give a dollar figure. The customer payoff rests on three assumed inputs ($u$, $b$, $m$), which move the needed growth from 4.1\% to 11.9\%. The 70 profit stretches overlap, so they hold about 8 independent ones. Corporate profits include foreign earnings and leave out non-corporate firms. Exposure is set for whole industries rather than for each firm. The labels missed about a third of users against a reference that is itself a language model, and call labels have no blind test. The use comparison is not causal, and Q3 has only a few hundred events. The most useful next step is to re-run Q2 each quarter as more post-ChatGPT data arrives. The smallest margin effect the data can detect (3.5 points) is still larger than the margin rise of about 1 point that the central case implies after the AI bill is paid, so the present data cannot yet tell whether customers are on track.
 
-The code is at \url{https://github.com/jianyangg/ai-capex-payoff}\todo{make the repository public before submission}, and the video is at \todo{YouTube link}.
+Every number in this paper comes from the result tables in the \texttt{results} folder of the code repository, and the intervals and tests come from its script \texttt{src/analysis/paper\_stats.py}. The code is at \url{https://github.com/jianyangg/ai-capex-payoff}\todo{make the repository public before submission}, and the video is at \todo{YouTube link}.
 
 \bibliographystyle{IEEEtran}
 \bibliography{references}
