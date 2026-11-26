@@ -19,7 +19,7 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-25 16:20",
+  "updated": "2026-11-25 16:30",
   "now": "Labels, accuracy check (kappa 0.605), AI-stage table and Q1 done. Next: Q2 (needs the margin choice) and Q3.",
   "phases": [
     {
@@ -647,7 +647,7 @@ window.CLOUD_STATUS = {
       "activity": "analyse",
       "phase": "analysis",
       "title": "Q3: do lenders see more risk?",
-      "status": "pending",
+      "status": "done",
       "reason": "",
       "depends_on": [
         10,
@@ -657,8 +657,8 @@ window.CLOUD_STATUS = {
       "plain": "This step measures how shareholders and lenders react to surprise AI spending. It is the answer to Q3. Planned: a Python script (`src/analysis/q3_lenders.py`, not written yet).\n\nWhat goes in: the capex surprises and CDS prices from Step 12, and share prices from Step 10.\n\nWhat comes out: for each surprise, two price moves from the day before the announcement to the day after. The first is the share price's move compared with the S&P 500. The second is the CDS price's move compared with other builders. Each move is related to the size of the surprise, and builders with a lot of debt are compared with builders with little debt.\n\nWhy it is needed: the pattern we are looking for is a share price that doesn't fall while the CDS price rises, meaning shareholders are relaxed but lenders are worried. There are at most a few hundred surprises, so the results are reported with their wide margins of error.",
       "technical": "Chart 6 uses this output. The script is `src/analysis/q3_lenders.py`. The window runs from the day before to the day after each announcement. Bond prices, if kept, use the volume-weighted price change. Errors are clustered by firm. Heavy and light borrowers are split at the median of debt divided by assets. The outputs are `results/q3_reactions.csv` and one chart.",
       "decisions": [],
-      "result": "",
-      "finished": ""
+      "result": "Rerun on the cloud data 25 Nov: the same as the trial. None of the 40 estimates (share, bond and CDS reactions to capex surprises, for all events and for heavy against light borrowers) has a clustered p-value under 0.05, so neither shareholders nor lenders react measurably when these firms spend more than analysts expected. results/q3_reactions.csv.",
+      "finished": "2026-11-25"
     },
     {
       "n": 27,
