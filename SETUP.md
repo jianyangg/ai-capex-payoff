@@ -298,7 +298,7 @@ CAPEX_CONFIG=config/cloud.yaml python -m src.analysis.spark_scaling
 
 The first command lists each finished run in `gs://$BUCKET/logs/speed-test/manifest.csv`. If a run fails, the test stops, and running the command again skips the finished runs. The second command writes `results/spark_scaling.csv` with the seconds, speed-up against one machine and cost per GB of each run. It takes today's prices from Google's price list (the Cloud Billing Catalog API). If Google answers that the Cloud Billing API is off for the project, run `gcloud services enable cloudbilling.googleapis.com` once.
 
-**LLM speed and cost table (Step 19).** `llm_runs.py` reads the saved label files of the full run (only their token counts, timings and file times, never the text) and writes `results/llm_runs.csv`: units an hour, tokens, hours and cost per 1,000 units for the live API, the Batch API and vLLM on the L4. Prices come from `data_public/llm_prices.csv`, with the source of each.
+**LLM speed and cost table (Step 19).** `llm_runs.py` reads the saved label files of the full run (only their token counts, timings and file times, never the text) and writes `results/llm_runs.csv`, which gives units an hour, tokens, hours and cost per 1,000 units for the live API, the Batch API and vLLM on the L4. Prices come from `data_public/llm_prices.csv`, with the source of each.
 
 ```bash
 CAPEX_CONFIG=config/cloud.yaml python -m src.analysis.llm_runs
