@@ -3,8 +3,10 @@
 Run with:  python -m src.charts.load_bigquery --project <gcp-project-id>
 
 BigQuery is Google Cloud's SQL database. The analysis never reads from it:
-every result already sits in results/*.csv. It is loaded so the demo's
-explorer (Step 29) can query the results with SQL, as in homework 0.
+every result already sits in results/*.csv. It is loaded so the demo can
+query the results with SQL, as in homework 0. (The explorer page of Step 29
+does not read BigQuery: it reads docs/explorer/data.js, which
+build_explorer.py writes from the same result files.)
 
 What goes in: the result files named in PUBLIC_TABLES, one BigQuery table
 per file, named after the file (results/q2_main.csv becomes table q2_main).

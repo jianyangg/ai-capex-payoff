@@ -4,6 +4,11 @@ Run with:  python -m src.llm.draw_test_set --source sec
            python -m src.llm.draw_test_set --source call
 (after the LLM has labelled that source with label_units.py)
 
+In the full run only the SEC set was used, and the three people never labelled
+it: by a team decision on 25 Nov 2026, Claude Fable 5.2 labelled the 250 SEC
+units blind, and score_accuracy.py --answers scores against those labels
+(labeling/test_250_answers_fable.csv). The sheets below are still written.
+
 The test set answers one question: do the LLM's stages match what a careful
 person reading the same text would say? So it is drawn at random from the
 units the LLM labelled, 250 SEC units and 100 call units, the same number

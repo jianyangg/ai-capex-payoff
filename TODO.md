@@ -14,8 +14,9 @@ Everything left until the end of the project. Step numbers are those of [`docs/e
 - [x] The LLM speed and cost table from the real labelling runs (Step 19, 26 Nov 2026), in place of the planned vLLM against Ollama test, since no A100 was available.
 - [x] One complete Airflow run in cloud mode, 1 h 22 min, with every result unchanged (Step 27, 26 Nov 2026, [screenshot](docs/screenshots/airflow_cloud_run.png)).
 - [x] The outlier check on "heavier users" in `src/analysis/q2_usage.py`, written to `results/q2_usage_checks.csv` (26 Nov 2026).
-- [x] The interactive results explorer, built with D3, in [`docs/explorer/`](docs/explorer/index.html) (Step 29, 26 Nov 2026). It opens offline; hosting waits for the public repository.
+- [x] The interactive results explorer, built with D3, in [`docs/explorer/`](docs/explorer/index.html), with 10 sections from Q1 to the labelling cost (Step 29, 26 Nov 2026). It opens offline by double-clicking. Hosting it on the web waits for the public repository.
 - [x] The customer payoff step that links Q1 to Q2, and the answer to the big question at the top of the README (26 Nov 2026).
+- [x] The paper drafted at 10 pages in [`paper/`](paper/main.tex), with the system diagram (Figure 1, each pipeline step and where it runs), the paper's figures in the STIX font from `make_charts --paper`, and its intervals and tests from `src/analysis/paper_stats.py` (Step 30, 26 Nov 2026).
 
 ## Before the results are frozen (7 Dec)
 
@@ -23,13 +24,14 @@ Everything left until the end of the project. Step numbers are those of [`docs/e
 
 ## Paper and demo
 
-- [ ] Paper draft (due 1 Dec), final (due 18 Dec), 10 pages (Step 30).
-- [ ] The system diagram: each pipeline step and where it runs (laptop, Dataproc, Colab, bucket).
+- [ ] Fill in the paper's 5 placeholders, which the draft build counts on page 1. These are the three authors' UNIs, the video link, and making the repository at the paper's link (github.com/jianyangg/ai-capex-payoff) public. If the code is released as a new clean repository instead (Step 31), the link changes too.
+- [ ] Submit the paper draft (due 1 Dec) and the final paper (due 18 Dec), 10 pages at most (Step 30).
 - [ ] Slides and demo for 11 Dec.
 - [ ] The YouTube video.
 
 ## Later, not now
 
 - [ ] Rewrite the WRDS section of the execution plan for a public reader, and check the git history for data files and secrets.
+- [ ] Move the SEC contact email in `config/cloud.yaml` and `config/trial.yaml` to an environment variable, and document it in SETUP.md (Step 31).
 - [ ] Make the repository public.
 - [ ] Delete the WRDS data from the bucket and from every laptop at the end of term, as the WRDS licence asks. The trial's public results in `results/trial/` are not WRDS data and stay.

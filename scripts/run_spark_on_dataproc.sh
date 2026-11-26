@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the Spark job src/spark/extract_ai_passages.py (README pipeline step 3,
+# Run the Spark job src/spark/extract_ai_passages.py (SETUP.md pipeline step 3,
 # execution plan Step 8) on a Dataproc cluster for the full cloud run, then
 # delete the cluster.
 #
@@ -13,9 +13,9 @@
 # src/spark/extract_ai_passages.py for what each one does.
 #
 # Before running:
-#   - REGION and BUCKET are set in the shell (README, "Running on Google Cloud");
+#   - REGION and BUCKET are set in the shell (SETUP.md, "Once on each laptop");
 #   - config/cloud.yaml's data_root is gs://$BUCKET and that change is committed;
-#   - the SEC filings are already in the bucket (README pipeline step 2).
+#   - the SEC filings are already in the bucket (SETUP.md pipeline step 2).
 #
 # What the script does, in order:
 #   1. Packs the committed `src` folder into src.zip. The job imports
@@ -160,7 +160,7 @@ gcloud storage cp "$BUILD_DIR/src.zip" "$JOB_SCRIPT" "$CONFIG_FILE" "$CODE_URL/"
 # never starts. The machines still reach PyPI to install the packages through
 # the project's Cloud NAT gateway (capex-nat on the router capex-router in
 # us-east1), and reach the bucket through Private Google Access on the
-# region's network. Both were set up once; see the README's one-time setup.
+# region's network. Both were set up once; see SETUP.md, "Once for the project".
 if [[ $NUM_WORKERS -eq 0 ]]; then
     SIZE_FLAGS=(--single-node)
     MASTER_MACHINE=$SINGLE_NODE_MACHINE

@@ -1,1018 +1,524 @@
-# AI Capex Payoff: execution plan
+# AI Capex Payoff execution plan
 
-EECS E6893 Big Data Analytics, Columbia, Fall 2026. Team: Jian Yang Lim, Vy Dang, William Deng.
-Written 20 Nov 2026. Follow the steps in order. Each step ends with a "Done when" check; do not move on until it passes.
+EECS E6893 Big Data Analytics, Columbia, Fall 2026, by Jian Yang Lim, Vy Dang and William Deng.
+
+This document explains, step by step, how the project is built and why each step is done the way it is. It was written on 20 Nov 2026, before the work, and brought up to date on 26 Nov 2026, after the full run on Google Cloud (24 to 26 Nov 2026, 1,764 companies) had replaced the laptop trial (106 companies). Each step now says what the step is for, how it works, and what actually ran and came out. Where a later decision changed a step, the step describes the approach that ran and says why it changed.
+
+Other documents hold the rest. The results and their full reasoning are in the paper, [`paper/main.tex`](../paper/main.tex). The commands to run each step are in [`SETUP.md`](../SETUP.md), which uses the same step numbers. Each step's log of results and decisions is on the progress dashboard, [`progress-dashboard/index.html`](progress-dashboard/index.html) (add `?run=cloud` for the full run). Every number below comes from the full run unless it is marked as the trial's.
 
 ---
 
-## ⚠ WRDS data and AI coding agents (read before using Claude Code, Codex or any chat tool)
+## WRDS data and the licence rules
 
-**The rule:** rows of WRDS data must never appear on the screen of an AI agent or chat tool. Whatever an agent sees is sent to the company that runs it (Anthropic, OpenAI, Google). The WRDS AI policy forbids loading WRDS data into such services unless it is a protected, institution-licensed one. Our personal Claude Code and Codex accounts are not.
+Most of the project's company data comes from WRDS (Wharton Research Data Services), a paid research database that Columbia licenses for its students. The licence lets us use the data for research but not pass it on, so the project follows a fixed set of rules about where the data goes and what may be published.
 
-**What WRDS told us** (support ticket 160387, reply of 10 Nov 2026):
-- S&P data (the call transcripts) may be used with AI tools if the work stays in "a secure and private environment, preferably licensed through your institution".
-- Google Colab and Google Cloud are acceptable. Colab's built-in AI assistant can collect prompts and code for training, so it stays off.
-- WRDS said twice that it is "concerned" about an open-source model not protecting the data from model training. It did not say yes or no to ours. We decided on 10 Nov to go ahead without asking again.
+### What WRDS data the project uses
 
-**What an agent may and may not do**
+The project reads five kinds of WRDS data. Each team member signs in with their own Columbia WRDS account.
 
-| Allowed | Not allowed |
-|---|---|
-| Write and edit every script, including the ones that query WRDS | Print, `head()`, `cat` or open any file under `gs://BUCKET/wrds/` or `gs://BUCKET/derived/` |
-| Run a WRDS script whose output goes to a file and whose terminal output is only row counts, column names and timings | Run an ad-hoc `select` that returns rows to the terminal |
-| Read table and column names (the database's structure is not licensed content) | Read call transcript text, in any amount, for any reason |
-| Read anything from SEC filings, BLS and the exposure-score files (all public) | Debug by pasting a failing WRDS row or an LLM mistake on a call passage into the chat |
-| Read group-level results under `results/` after the 5-firm check | Read firm-level panels, labels or Compustat/IBES/Markit/TRACE values |
-
-**Steps by risk**
-
-| Risk | Steps | How to work |
+| Data | WRDS source | Used for |
 |---|---|---|
-| **Free**: public data only | 1–4, 7, 8, 9, 14, 15, 17, 19, 21, 27, 29, 31, 32, and the SEC-text parts of 13, 16, 18 | Agents can run these and read all output |
-| **Code only**: touches WRDS | 5, 6, 10, 12, 20, 22, 23, 24, 25, 26, 28, 30 | The agent writes the script. A person runs it, or the agent runs it with output limited to counts. Only group-level results (regression tables, shares, charts) go back to the agent |
-| **People only**: call transcript text | 11 (checking the pull), the call parts of 13, 16 and 18 | A person reads and labels. No agent or chat tool sees this text. Prompt mistakes on calls are diagnosed by a person |
+| Company accounts, i.e. quarterly and yearly sales, profits, staff, debt, cash and daily share prices | S&P Compustat | Picking the study companies (Step 6), the company panel (Step 10), Q1 |
+| Analysts' forecasts, i.e. how many analysts raised or cut their earnings forecasts each month, and their forecasts of capital spending | IBES | Q2's forecast revisions (Step 10), Q3's spending surprises (Step 12) |
+| Earnings-call transcripts, i.e. what managers said on their quarterly calls with investors | S&P Capital IQ transcripts | AI labels (Steps 11, 13, 16) |
+| The price of insuring a company's debt against default (credit default swaps, CDS) | Markit | Q3 (Step 12) |
+| Bond descriptions and bond trades | Mergent FISD and FINRA TRACE | Q3 (Step 12) |
 
-**Guardrails to set up before any agent session**
-1. Give the agent a rules file (`CLAUDE.md` / `AGENTS.md`) containing the "Not allowed" column above.
-2. Every script that reads WRDS data logs only shapes and counts. No `print(df)`, no `df.head()`, no sample rows in error messages.
-3. Keep the WRDS password out of the agent's reach where possible: a person runs the WRDS pulls (Steps 6, 10, 11, 12) in their own terminal. They are short to run and need a Duo approval on a phone anyway.
-4. Error traces can contain data. If a WRDS script fails, read the trace yourself and pass on only the error type and line number.
-5. Tune the LLM prompt on SEC text only (Step 15 already does). The prompt is then applied to calls unseen.
+Appendix A lists the size and coverage of the larger tables.
+
+### The rules followed
+
+1. **No WRDS data in the repository.** WRDS data lives only in a private Google Cloud Storage bucket and on the team's laptops. `.gitignore` keeps out `data/`, every Parquet file and every CSV file except the labelling files, `data_public/` and the result tables. All of it is deleted at the end of the term (Step 32).
+2. **Only totals over at least 5 companies are published.** Every number in the paper, the charts, the results explorer, BigQuery and this document covers at least 5 companies, and no single company's WRDS value appears anywhere. Each analysis script, the chart script, the BigQuery loader and the explorer's data builder check this before writing, and drop a smaller group whole, its count included.
+3. **Earnings-call text never goes to a hosted AI service.** Call text is the most sensitive data in the project. It is labelled only by Qwen3-8B, an open-weights model whose weights we download and run on a GPU we rent in Google Colab, and the text is never used to train a model. Colab's built-in AI assistant stays off while call text is loaded. SEC filings are public, so their text goes to a hosted model (Step 16).
+4. **Quotes come from SEC filings and company investor pages only**, never from earnings calls.
+5. **Queries run on the WRDS server.** Every query filters by date, company list or keyword inside the WRDS database and downloads only the rows needed. The call-transcript table is 65 GB, so this also saves hours of transfer and keeps text we never use out of our storage.
+6. **No credentials in any file.** WRDS passwords stay in each person's own PostgreSQL password file in their home folder, outside the repository. API keys are read from environment variables. [`SETUP.md`](../SETUP.md) explains the setup.
+
+### AI coding assistants
+
+The code was written with the help of AI coding assistants, and whatever such an assistant sees is sent to the company that runs it. So the assistants wrote and ran scripts but never saw a row of WRDS data.
+
+- Every script that reads WRDS data prints only counts, column names, timings and group averages, never a row, a company or a sample in an error message.
+- The assistants may read the database's table and column names, which are not licensed content, and anything public, i.e. SEC filings, BLS job counts, the exposure ratings and the result tables after the 5-company check.
+- When a WRDS script failed, a person read the error and passed on only the error type and line number.
+- The labelling prompt was tuned on SEC text only (Step 15) and then applied to call text unseen. No person and no hosted model read call text.
+
+### What WRDS told us about AI tools
+
+Before the project started we asked WRDS support whether its data may be used with AI tools. WRDS replied that S&P data, which includes the call transcripts, may be used with AI tools if the work stays in a secure and private environment, preferably one licensed through the university, and that Google Colab and Google Cloud are acceptable. WRDS also said it was concerned about open-source models not protecting the data from being used for training, and it did not say yes or no to our open-weights model. We went ahead with Qwen3-8B run on our own GPU with no training on the text, and nothing in the project claims that WRDS approved the model.
 
 ---
 
-## 0. Read this first
+## 0. Overview
 
 ### 0.1 What the project asks
 
-Big Tech will spend close to $600 billion on AI in 2026. The project asks whether that spending is paying off. It has three questions.
+The project asks whether the AI spending of the five largest cloud and AI builders, Microsoft, Alphabet, Amazon, Meta and Oracle, is paying off. It splits that into three questions.
 
 | # | Question | What answers it |
 |---|---|---|
-| Q1 | How much AI revenue, year by year, does Big Tech need to justify the rise in its stock market value since the end of 2022? Has any company ever grown that fast? | A reverse DCF (work backwards from the stock value to the revenue it needs) and a count of how often real companies grew that fast |
-| Q2 | Since ChatGPT came out (30 Nov 2022), did companies whose staff do work AI can do improve more than companies where AI can do little? And did the gains show up at the companies that actually use AI? | A before/after comparison of two groups of companies, plus a new dataset of which companies use AI |
-| Q3 (stretch) | When an AI builder announces more spending than analysts expected, do its lenders get more worried even if its stock goes up? | Stock, bond and CDS moves around each announcement |
+| Q1 | How much AI revenue do the five builders' share prices require each year, and has any large company ever grown that fast? | A reverse DCF (work backwards from the market value to the revenue it needs), a count of how often large companies grew that fast, and a step that turns the required revenue into the profit US businesses must earn to pay for it |
+| Q2 | Since ChatGPT came out (30 Nov 2022), did companies in industries where AI can do much of the work improve more than companies where it can do little? And do the companies that actually use AI do better? | A before and after comparison of the two groups, plus a new dataset of which companies use AI, built from SEC filings and earnings calls |
+| Q3 | Do shareholders and lenders react when these companies spend more than analysts expected? | Share, bond and CDS price moves around each spending announcement, for 23 builders |
 
-Q3 is a stretch goal: do it only if Q1 and Q2 are on schedule.
+The plan treated Q3 as a stretch goal. It was finished in full, bonds included, so nothing from the plan's list of cuts was cut.
 
 ### 0.2 Terms used in this plan
 
 | Term | Meaning |
 |---|---|
-| High-AI firm | A firm in an industry whose jobs are mostly work that AI can do (writing, coding, analysis, customer support). Top third of the AI exposure score in Step 9. |
-| Low-AI firm | A firm in an industry where AI can do little of the work (construction, trucking, restaurants). Bottom third of the score. |
-| AI exposure score | A number per industry: the share of its jobs' tasks that a language model can do. Built from public data measured before ChatGPT (Step 9). |
-| AI stage | How far a firm has gone with AI in a given quarter: `none`, `talks`, `testing`, `using`. Assigned by the LLM (Phase 4). |
-| Firm-quarter | One company in one calendar quarter, e.g. Microsoft in 2024 Q3. |
-| Passage | A paragraph from a filing or earnings call that mentions AI, plus the paragraph before and after it. |
-| Reverse DCF | A normal DCF takes forecasts and outputs a value. A reverse DCF takes the value from the stock market and solves for the growth that would justify it. |
-| Base rate | How often something has happened historically, e.g. "3% of companies this size grew sales 25% a year for 10 years". |
-| CDS | Credit default swap: insurance against a company not repaying its debt. Its price (the "spread") rises when lenders think default is more likely. |
-| Capex surprise | Actual capital spending in a quarter minus what analysts forecast just before it was announced. |
-| WRDS | Wharton Research Data Services: the licensed database we reach through Columbia. Holds Compustat, IBES, Capital IQ transcripts, TRACE, FISD and Markit. |
-| κ (kappa) | Cohen's kappa: agreement between two labelers after removing agreement expected by chance. 0.7 or more counts as good. |
+| Study companies | The 1,764 US companies the project covers (Step 6). |
+| High-AI and low-AI companies | Companies in the top and bottom third of the AI exposure score (Step 9). The middle third is left out of the main Q2 test. |
+| AI exposure score | A number per industry, the share of its jobs' tasks a language model could do, built from public data measured before ChatGPT (Step 9). |
+| AI stage | How far a company has got with AI in a quarter, one of `none`, `talks`, `testing`, `using` (Step 14). |
+| Passage | A paragraph of an SEC filing that mentions AI, plus one paragraph on each side, as the Spark job cuts it (Step 8). |
+| Snippet | One piece of AI text the language model reads at once, either one passage or one earnings-call speaker turn that mentions AI, at most 4,000 characters (Step 13). |
+| Reverse DCF | A normal DCF (discounted cash flow) model takes forecasts and gives a value. A reverse DCF takes the market value and solves for the growth that would justify it. |
+| Base rate | How often something has happened before, e.g. how many large companies kept up 20% real sales growth for nine years. |
+| CDS | Credit default swap, i.e. insurance against a company not repaying its debt. Its price (the spread) rises when lenders see more risk. |
+| Capex surprise | Reported capital spending in a quarter minus the analysts' last average forecast before the announcement, divided by that forecast. |
+| Cohen's kappa | Agreement between two labellers after removing the agreement chance alone would give. 0.7 or more is the plan's bar for good. |
 
-### 0.3 Deadlines and what is graded
+### 0.3 Deadlines and grading
 
-| Date | Deliverable |
-|---|---|
-| 1 Dec | Internal: full paper draft |
-| 7 Dec | Internal: results frozen (no new analysis after this) |
-| 11 Dec | Oral presentation and working demo |
-| 18 Dec | Paper (10 pages maximum), open-source code, YouTube video |
-
-The paper is graded on: introduction 5%, related work 5%, data and preparation 10%, methods 25%, experiments 20%, system overview 25%, conclusion 5%, writing 5%. System and methods together are half the grade, so the Spark, Airflow, GPU and LLM measurements in this plan are not optional extras.
-
-### 0.4 Data rules (these apply to every step)
-
-WRDS data is licensed through Columbia. Breaking these rules puts the university's access at risk.
-
-1. Each person logs in to WRDS with their own account. Never share a login.
-2. WRDS data lives only in the private Cloud Storage bucket (Step 3) and on our own machines. Delete it at the end of the term.
-3. Never paste WRDS text (especially call transcripts) into any chat tool: ChatGPT, Claude, Gemini, Copilot or Colab's built-in AI assistant. Turn the Colab assistant off (Step 16).
-4. The LLM runs only from weights we download, on a GPU we control. No fine-tuning on WRDS text.
-5. Anything public (paper, charts, demo, GitHub) shows only group totals with at least 5 firms per group. No firm-level WRDS numbers, no transcript text. Quotes come from SEC filings only.
-6. The GitHub repo never contains data files, WRDS passwords or API keys.
-
-What WRDS confirmed in writing (support ticket 160387, 10 Nov 2026): S&P data may be used with AI tools, and Colab and Google Cloud are acceptable. WRDS voiced a concern about open-source models and did not explicitly approve ours. Do not write "WRDS approved the LLM" anywhere.
-
-### 0.5 Work packages and order
-
-Tasks that share data and code are grouped into packages. Whoever starts a package should finish it.
-
-| Package | Steps | Suggested owner |
+| Date | Deliverable | Status on 26 Nov 2026 |
 |---|---|---|
-| A. Filing pipeline | 6, 7, 8, 21 | Person 1 |
-| B. LLM labeling | 13–19 | Person 2 |
-| C. Company data and Q2 | 9, 10, 24, 25 | Person 3 |
-| D. Q1 valuation | 22, 23 | Person 3 |
-| E. Q3 lenders (stretch) | 12, 26 | Person 1 |
-| F. Write-up and demo | 27–32 | Everyone |
+| 1 Dec | Internal deadline for the full paper draft | Drafted on 26 Nov |
+| 7 Dec | Internal deadline for freezing the results | Frozen on 26 Nov |
+| 11 Dec | Oral presentation and working demo | Not started |
+| 18 Dec | Paper (10 pages at most), open-source code, YouTube video | Not started |
 
-The chain that sets the schedule is: Step 6 → 7 → 8 → 13–19 → 25. It has no spare days. Q1 (Steps 22–23) and Q3 (Steps 12, 26) do not depend on it and can run in parallel. The Gantt chart in this folder shows the dates.
+The course grades the paper on introduction 5%, related work 5%, data and preparation 10%, methods 25%, experiments 20%, system overview 25%, conclusion 5% and writing 5%. System and methods are half the grade, which is why the Spark, Airflow and language-model measurements (Steps 19, 21, 27) are part of the plan and not extras.
 
-### 0.6 If we fall behind, cut in this order
+### 0.4 Order of the work
 
-1. Bond trades in Q3 (keep CDS, which is one clean daily number per firm).
-2. The LLM on earnings calls (keep SEC filings).
-3. The interactive explorer (keep static charts).
-4. All of Q3.
+The longest chain of steps that wait on each other runs from the company list (Step 6) to the SEC download (7), the Spark job (8), the labelling (13 to 20) and the Q2 usage check (25). Q1 (Steps 22, 23) and Q3 (Steps 12, 26) do not depend on it and ran alongside. The plan had a list of things to cut if time ran short (bond trades, then call labels, then the explorer, then all of Q3). None was needed. Three things were never to be cut, the blind accuracy check (Step 18), the pre-trend check (Step 24) and the speed tests (Steps 19, 21), and all three ran, though Step 19 changed form.
 
-Never cut: the blind accuracy check (Step 18), the pre-trend check (Step 24), the Spark and LLM speed tests (Steps 19, 21).
+### 0.5 Two runs of the same code
+
+The same code ran twice, and only a settings file differs between the runs. The laptop trial ([`config/trial.yaml`](../config/trial.yaml), finished 23 Nov 2026) used 106 companies, i.e. the 6 Big Tech firms plus 100 study companies drawn at random across sectors. It ran Spark on the laptop and labelled call text on a Colab GPU. The full run ([`config/cloud.yaml`](../config/cloud.yaml), 24 to 26 Nov 2026) used all 1,764 study companies, Spark on Dataproc and the private Cloud Storage bucket. The trial caught most problems cheaply, e.g. that a 12,000-character document per company and quarter cut off text (Step 13). Each run writes its result tables to its own folder, `results/` for the full run and `results/trial/` for the trial, so a rerun of one can never overwrite the other.
 
 ---
 
-## Phase 1. Setup (half a day)
+## Phase 1. Setup
 
 ### Step 1. Accounts
 
-Each team member needs:
+Each team member needs a Google account with Google Cloud (new accounts get $300 of credit), a WRDS account through Columbia, and a GitHub account. Whoever labels call text needs Colab compute, bought as Colab Pro compute units.
 
-- A Google account with Google Cloud. New accounts get $300 of credit: https://cloud.google.com/free
-- A WRDS account through Columbia: https://wrds-www.wharton.upenn.edu (register with the Columbia email; approval can take a day).
-- A GitHub account.
-- For whoever runs the LLM: Colab pay-as-you-go compute units (about $10 per 100 units), bought at https://colab.research.google.com/signup
+**What ran.** All accounts were set up. Only one team member's laptop is set up for the cloud run so far, which matters for Step 31's check on a clean machine.
 
-**Done when:** each person can log in to the Google Cloud console and to WRDS.
+### Step 2. Google Cloud project
 
-### Step 2. Google Cloud project (as in HW0)
+One person creates the project, links it to the billing account with the credit, sets a $50 budget with alerts at 50% and 90% before running anything, and adds the other two as editors. The project uses region `us-east1`. The Spark speed test (Step 21) needs 20 virtual CPUs at once, so the CPU quota is checked early, since raising it can take a day.
 
-One person creates the project and adds the others.
+**What ran.** Done on 23 Nov 2026. One change from the plan was forced by the university. Columbia's Google Cloud organisation forbids public internet addresses on machines, and the first test cluster never started because it asked for one. So cluster machines get private addresses only, reach the internet through a Cloud NAT gateway (a shared router for outgoing traffic), and reach the bucket through Private Google Access. The project can run one 20-CPU cluster at a time, which sets the largest cluster in Steps 8 and 21.
 
-1. Console → project picker → **New project**. Name it `capex-payoff`. Note the project ID (it may get a numeric suffix).
-2. **Billing** → confirm the project is linked to the account holding the $300 credit.
-3. **Billing → Budgets & alerts → Create budget**: amount $50, alerts at 50% and 90%. Do this before running anything.
-4. **IAM & Admin → IAM → Grant access**: add the two teammates' Google emails with role **Editor**.
-5. Install the Cloud SDK on your laptop (https://cloud.google.com/sdk/docs/install), then:
+### Step 3. Private storage bucket
 
-```bash
-gcloud init                      # pick your account and the capex-payoff project
-gcloud info                      # check it prints the right account and project
-gcloud services enable dataproc.googleapis.com compute.googleapis.com \
-    storage.googleapis.com bigquery.googleapis.com
-```
+All data the pipeline writes, public and WRDS alike, sits in one Cloud Storage bucket with public access blocked, so the licence rules apply to one place.
 
-6. Set these shell variables. Every later command uses them. Add them to `~/.zshrc` or re-run them in each new terminal.
-
-```bash
-export PROJECT_ID=$(gcloud config get-value project)
-export REGION=us-east1
-export ZONE=us-east1-b
-export BUCKET=${PROJECT_ID}-data
-```
-
-7. **Quota check.** The Spark speed test (Step 21) needs 20 virtual CPUs at once. Console → **IAM & Admin → Quotas** → filter "CPUs" and region `us-east1`. If the limit is below 24, or the account is still on the free trial (which caps running CPUs), click **Activate full account** on the Billing page (the $300 credit stays) and request an increase to 24. Approval can take a day, so do this now.
-
-**Done when:** `gcloud dataproc clusters list --region=$REGION` runs without an error (it prints an empty list).
-
-### Step 3. Private storage bucket (as in HW0)
-
-```bash
-gcloud storage buckets create gs://$BUCKET --location=$REGION \
-    --uniform-bucket-level-access --public-access-prevention
-gsutil ls gs://$BUCKET            # prints nothing, no error
-```
-
-Folder layout inside the bucket (folders appear when the first file is written):
-
-| Path | Contents | Public? |
+| Folder | Contents | Private? |
 |---|---|---|
-| `raw/sec/` | SEC filings as Parquet | Public data |
-| `raw/public/` | BLS and AI-exposure files | Public data |
-| `wrds/` | Everything pulled from WRDS | **Private** |
-| `derived/` | Passages, firm-quarter documents, LLM labels, panels | **Private** (mixes WRDS data) |
-| `results/` | Group-level tables and chart data | Safe to publish after the 5-firm check |
-| `code/` | Scripts submitted to Dataproc | Public code |
+| `raw/` | SEC filings as Parquet, the SEC filing list, public BLS and exposure files | Public data |
+| `wrds/` | Everything pulled from WRDS | Private |
+| `derived/` | Passages, snippets, labels, the company panel, the AI-stage table | Private, since it mixes in WRDS data |
+| `code/` | Code sent to Dataproc and Colab | Public code |
+| `logs/`, `scratch/` | Dataproc run records and Spark event logs, test outputs | No data |
 
-**Done when:** all three team members can run `gsutil ls gs://$BUCKET`.
+The result tables are not in the bucket. They are written to `results/` in the repository after the 5-company check.
+
+**What ran.** Done on 23 Nov 2026.
 
 ### Step 4. Code repository
 
-1. Create a **private** GitHub repo `ai-capex-payoff` (make it public on 18 Dec, after Step 31's check).
-2. Layout:
+The code lives in a private GitHub repository, `ai-capex-payoff`, until the release (Step 31). The README's table "What is in this repository" lists the folders. Four rules apply to all code.
 
-```
-ai-capex-payoff/
-  README.md
-  requirements.txt
-  .gitignore              # must contain: data/  *.parquet  *.csv  .env  .pgpass
-  src/
-    ingest/               # sec_index.py, sec_download.py, wrds_pull.py
-    spark/                # extract_ai_passages.py
-    llm/                  # prompt.py, label_client.py, keyword_baseline.py
-    analysis/             # exposure.py, panel.py, q1_reverse_dcf.py, q1_base_rate.py,
-                          # q2_event_study.py, q2_usage.py, q3_lenders.py
-    charts/               # make_charts.py
-  dags/                   # capex_pipeline.py  (Airflow)
-  notebooks/              # colab_label.ipynb
-  labeling/               # labeling_guide.md, dev_50.csv, test_250.csv (SEC text only)
-  tests/
-```
+- Every script is a command-line program that reads from and writes to paths set in the config file. The only notebook is the Colab labelling notebook.
+- A script that cannot get its data stops with an error. It never fills in made-up, cached or default values.
+- Every number in the paper is written by a script to a table under `results/`, so it can be made again.
+- Comments explain why a step is done, at a level a computer science undergraduate can follow.
 
-3. Python 3.11 and a virtual environment:
-
-```bash
-python3.11 -m venv .venv && source .venv/bin/activate
-pip install pandas pyarrow requests psycopg2-binary gcsfs scipy statsmodels \
-    pyfixest scikit-learn matplotlib duckdb openpyxl pytest
-pip freeze > requirements.txt
-```
-
-4. Coding rules for the whole project:
-   - Every script is a command-line program that reads from and writes to explicit paths. No notebooks in the pipeline except the Colab labeling notebook.
-   - A script that cannot get its data stops with an error. It never substitutes made-up, cached-from-elsewhere or default values.
-   - Every number that goes in the paper is produced by a script and saved under `results/`, so it can be regenerated.
-   - Write comments that explain why a step is done, at a level a CS undergraduate can follow.
-
-**Done when:** all three members have cloned the repo and `pytest` runs (zero tests is fine).
+**What ran.** Python 3.11, with packages pinned in `requirements.txt`. 357 `pytest` tests pass, all on made-up data.
 
 ### Step 5. WRDS connection
 
-WRDS exposes a PostgreSQL database. Each person, on their own laptop:
+WRDS is a PostgreSQL database. `src/common/wrds.py` opens one connection per script run and sends every query through it. One connection, because every WRDS sign-in sends a Duo push that a person approves on their phone, and WRDS warns accounts that sign in too often. For the same reason there is no automatic retry, since a retry is another sign-in. If a connection fails, the run stops so a person can look first.
 
-1. Create `~/.pgpass` with one line, then lock it down:
-
-```bash
-echo "wrds-pgdata.wharton.upenn.edu:9737:wrds:YOUR_WRDS_USERNAME:YOUR_WRDS_PASSWORD" >> ~/.pgpass
-chmod 600 ~/.pgpass
-```
-
-2. Test:
-
-```python
-import psycopg2
-conn = psycopg2.connect(host="wrds-pgdata.wharton.upenn.edu", port=9737,
-                        dbname="wrds", user="YOUR_WRDS_USERNAME", sslmode="require")
-cur = conn.cursor(); cur.execute("select count(*) from comp.company"); print(cur.fetchone())
-```
-
-The first connection triggers a Duo push on your phone. If the connection times out, approve the push and retry once.
-
-Rule for all WRDS queries: filter on the server (dates, firm lists, keywords in the `WHERE` clause) and download only the result. The raw tables are far too big to download: the transcript text table is 65 GB and the bond trade table is 73 GB.
-
-**Done when:** the test prints a row count.
+**What ran.** Every WRDS script uses this helper. The connection settings and the password file are described in [`SETUP.md`](../SETUP.md).
 
 ---
 
-## Phase 2. Public data
+## Phase 2. Public data and the company list
 
-### Step 6. Decide which companies are in the study (30 minutes)
+### Step 6. Decide which companies are in the study
 
-This comes first because the SEC download in Step 7 fetches these companies' filings before anyone else's.
+This comes first because every later step, the SEC download included, works on a fixed list of companies. `src/ingest/wrds_sample.py` keeps a company if all of these hold.
 
-Run on WRDS and save the result to `gs://$BUCKET/wrds/sample_firms.parquet`:
+- It is a US company (Compustat's country code is USA) with an SEC filer number (CIK) and an industry code.
+- It is not a bank or other financial firm (SIC codes 6000 to 6999) or a utility (4900 to 4999), because their margins cannot be compared with other companies'.
+- It was worth at least $300M on 30 Dec 2022, the last trading day of 2022, adding up its US-dollar share classes (e.g. Alphabet's two listed classes). Smaller companies have patchy data.
+- At least one stock analyst follows it, i.e. it has an IBES ticker, because Q2 uses analysts' forecast revisions.
 
-```sql
--- US companies, not financial firms or utilities, worth at least $300M at the end of 2022.
--- Financial firms and utilities are dropped because their margins are not comparable.
-select c.gvkey, c.conm, c.cik, c.naics, c.sic, c.gsector,
-       sum(s.prccd * s.cshoc) / 1e6 as mktcap_musd_2022   -- add up share classes (e.g. GOOGL + GOOG)
-from comp.company c
-join comp.secd s on s.gvkey = c.gvkey
-where s.datadate = '2022-12-30'
-  and c.fic = 'USA'
-  and c.cik is not null
-  and c.sic is not null
-  and not (c.sic::int between 6000 and 6999)
-  and not (c.sic::int between 4900 and 4999)
-group by 1, 2, 3, 4, 5, 6
-having sum(s.prccd * s.cshoc) >= 300e6;
-```
+The script also saves the S&P 500 members on the same date, for a robustness check in Step 24, and the trial's random sample of 100.
 
-Then keep only firms with analyst coverage: join to `comp.security` on `gvkey` and require a non-null `ibtic` (the IBES ticker).
+**What ran.** 1,764 study companies, finished 24 Nov 2026. The S&P 500 list has 434 companies, fewer than 500. The plan asked for the gap to be explained before the list was used, and that was not recorded. The S&P 500 check in Step 24 ran on the list as it is (99 high-AI and 112 low-AI companies for operating margin).
 
-Measured on 20 Nov 2026 with a slightly looser version of this query (any single share class above $300M): 2,044 firms, of which 1,764 have an IBES ticker. Expect about 1,750 study firms, so about 580 in each third in Step 9. Record the exact count from your run.
+### Step 7. Download SEC filings
 
-Also save the S&P 500 list as of end-2022 for the robustness check in Step 24:
+The SEC's public archive (EDGAR) holds every annual report (10-K) and quarterly report (10-Q). The project needs their text to find what companies say about AI.
 
-```sql
-select gvkey from comp.idxcst_his
-where gvkeyx = '000003' and "from" <= '2022-12-31' and (thru is null or thru >= '2022-12-31');
-```
+1. `src/ingest/sec_index.py` reads the SEC's 32 quarterly index files, 2019 Q1 to 2026 Q4, and keeps the 10-K and 10-Q filings of the study companies, matched on CIK.
+2. `src/ingest/sec_download.py` fetches each filing. A filing on EDGAR is the whole submission with every exhibit and image, often tens of megabytes. Only the main document is needed, and it always comes first, so the downloader streams the file and stops at the first `</DOCUMENT>` tag.
+3. The SEC blocks clients faster than 10 requests a second and requires a User-Agent with a contact email. So 8 threads share one rate limiter, and a single main thread writes the files, so no two threads can write the same file.
+4. The raw HTML is stored, not cleaned text. Cleaning runs in Spark (Step 8), in parallel, instead of on one machine.
+5. Filings are saved as Parquet files of 500 filings each, under `raw/sec/year=YYYY/`. On start the script reads which filings the saved files already hold and skips them, so a stopped download carries on where it left off. A failed filing is retried, then written to `sec_failed.csv`.
 
-`gvkeyx = '000003'` is "S&P 500 Comp-Ltd" in `comp.idx_index`. On 20 Nov 2026 this query returned 434 companies, fewer than 500. Before using the list, find out why (for example members later deleted from the table, or firms listed under a different index code such as `'000283'`) and note the answer in the README. If it cannot be explained, name the check "large-cap firms in the S&P 500 list available to us (434 firms)" in the paper.
+The plan was to download every 10-K and 10-Q of every US company, about 187,000 filings, on a small cloud machine over 10 to 15 hours. That changed before the trial. Every later step uses only the study companies, so the list keeps only their filings, which cut the job to about a quarter of the size. It then ran from a laptop straight into the bucket.
 
-**Done when:** `sample_firms.parquet` exists, has one row per `gvkey`, and the firm count is written in the repo's `README.md`.
+**What ran.** 51,829 filings listed (12,921 annual, 38,908 quarterly). 3,075 were reused from the trial and 48,754 fetched in 1.7 hours (8.2 a second) on 24 Nov 2026. The 6 that failed worked on retry, so none are missing. The 118.3 GB of HTML is stored compressed as 7.63 GB.
 
-### Step 7. Download SEC filings (start it and leave it running; 10+ hours)
+### Step 8. Extract AI passages with Spark on Dataproc
 
-**What:** every 10-K (annual report) and 10-Q (quarterly report) filed from 1 Jan 2019 to today. About 187,000 filings, estimated from the 2025 count (6,690 10-Ks and 17,289 10-Qs).
+This step turns the 51,829 HTML filings into two tables, one with every passage that mentions AI and one with a row per filing giving its number of AI passages, zero included. A filing with no AI passage is a result too, since Step 13 marks that company's quarter `none`.
 
-**How it works:**
+`src/spark/extract_ai_passages.py` does the following for each filing.
 
-1. EDGAR publishes one index file per quarter listing every filing:
-   `https://www.sec.gov/Archives/edgar/full-index/{YEAR}/QTR{1-4}/master.idx`
-   After a short header, each line is `CIK|Company Name|Form Type|Date Filed|Filename`, for example
-   `1000045|OLD MARKET CAPITAL Corp|10-Q|2025-02-14|edgar/data/1000045/0000950170-25-021128.txt`
-2. `src/ingest/sec_index.py` downloads the 32 index files (2019 Q1 to 2026 Q4), keeps rows whose form type is exactly `10-K` or `10-Q`, and writes `filing_list.parquet`. It sorts filings so that companies in `sample_firms.parquet` (matched on CIK) come first. If the download has to be stopped early, the study firms are already done.
-3. `src/ingest/sec_download.py` fetches each filing from `https://www.sec.gov/Archives/` + `Filename`. That file is the whole submission, including exhibits and images, and can be tens of megabytes. We only need the main document, which is always first. So the script streams the file and stops reading at the first `</DOCUMENT>` tag:
+1. It strips the HTML with regular expressions and splits the text into paragraphs, dropping pieces under 40 characters (page numbers, table cells, headings).
+2. It marks paragraphs with an AI term. A case-sensitive pattern finds "AI", "A.I.", "GenAI", "LLM" and "GPT", so that words like "said" never match. A case-insensitive list finds phrases such as "artificial intelligence", "machine learning", "generative", "large language model", "chatbot" and "copilot".
+3. It takes one paragraph of context on each side of each hit, merges windows that overlap so no text repeats, and packs each window into passages of at most 4,000 characters, splitting long windows at paragraph breaks so no text is lost.
 
-```python
-import requests
+Every filing is independent of every other, so Spark only hands filings out to CPU cores and collects the results. The per-filing function runs as a Python UDF (user-defined function) in Spark's Python workers, and the filings are repartitioned into 400 tasks so large and small filings spread evenly. The same code runs on a laptop and on Dataproc, Google's managed Spark service. `scripts/run_spark_on_dataproc.sh` creates the cluster, runs the job, saves the run's records to `logs/` in the bucket and deletes the cluster. `src/spark/check_passages.py` prints the share of filings with an AI passage by year and a sample of 30 passages for a person to read.
 
-SESSION = requests.Session()
-# The SEC requires a User-Agent that names you and gives a contact email. Without it you get 403.
-SESSION.headers["User-Agent"] = "Columbia EECS6893 project YOUR_UNI@columbia.edu"
+**What ran.** On 24 Nov 2026, on an `e2-standard-4` master and 8 `e2-standard-2` workers, 51,829 filings gave 61,888 AI passages (478 of them cut at 4,000 characters) in 14.7 minutes. Reading the input took 2.3 minutes, the repartition moved 15.7 GiB between machines, and cleaning and matching took 9.4 minutes. Dataproc's out-of-memory killer stopped 6 of 23 executors along the way. Spark re-ran their tasks, so the output is complete, but the time includes redone work and is not used as a timing.
 
-def fetch_primary_document(url: str) -> bytes:
-    """Return the main document of a filing (bytes up to the first </DOCUMENT>)."""
-    buf = bytearray()
-    with SESSION.get(url, stream=True, timeout=60) as resp:
-        resp.raise_for_status()
-        for chunk in resp.iter_content(chunk_size=1 << 16):
-            buf += chunk
-            end = buf.find(b"</DOCUMENT>")
-            if end != -1:
-                return bytes(buf[:end])     # closing the connection skips the exhibits
-    raise ValueError(f"no </DOCUMENT> tag in {url}")
-```
+Three problems were fixed on the way, and the fixes are now in the scripts.
 
-4. Rules for the downloader:
-   - **At most 10 requests per second in total** (the SEC blocks faster clients). Use 8 worker threads with a shared rate limiter.
-   - Store the raw HTML, not cleaned text. Cleaning is done later in Spark, in parallel (Step 8). Doing it here on one machine would take days.
-   - Write Parquet files of 500 filings each, compression `zstd`, `row_group_size=50` (large strings need small row groups or Spark runs out of memory). Columns: `cik`, `accession`, `form`, `filed_date`, `company_name`, `html`. Write to `gs://$BUCKET/raw/sec/year=YYYY/part-NNNNN.parquet`.
-   - Keep a manifest of finished accession numbers so a restart continues where it stopped.
-   - On an HTTP error: retry 3 times with a pause, then write the filing to `failed.csv` with the error and move on. At the end, print the failure count. More than 1% failed means something is wrong; investigate before continuing.
-5. Run it on a small cloud machine so it survives your laptop sleeping:
+- The cluster image ships NumPy 1.26, and the pyarrow version used needs NumPy 2, so the script installs NumPy 2.4.6 on the cluster.
+- Spark will not start unless its event-log folder exists, and a Cloud Storage folder only exists once a file is in it. So the script writes an empty `.keep` file there first.
+- The executor memory was split wrongly for this job. Dataproc reserves 3,277 MB per executor, as a 2,893 MB Java heap plus 384 MB for everything else. Measured on a laptop set up like one executor, the job needs about 1,030 MB outside the heap (about 610 MB of Java's own memory and about 420 MB for the Python worker). So two executors could outgrow an 8 GB worker. [`config/cloud.yaml`](../config/cloud.yaml) now keeps the same 3,277 MB but splits it as a 2,048 MB heap and 1,229 MB outside it. Rewriting the cleaning in Spark's built-in functions was rejected, since it would not shrink Java's own memory and Python's HTML and Unicode rules have no exact Java equivalent, so the output would change.
 
-```bash
-gcloud compute instances create sec-dl --zone=$ZONE --machine-type=e2-standard-2 \
-    --boot-disk-size=50GB --scopes=storage-rw
-gcloud compute ssh sec-dl --zone=$ZONE
-# on the VM:
-sudo apt-get update && sudo apt-get install -y python3-pip tmux git
-git clone <your repo> && cd ai-capex-payoff && pip install requests pyarrow gcsfs pandas
-tmux new -s dl
-python3 src/ingest/sec_index.py --out gs://$BUCKET/raw/filing_list.parquet
-python3 src/ingest/sec_download.py --list gs://$BUCKET/raw/filing_list.parquet \
-    --out gs://$BUCKET/raw/sec/ --limit 1000        # timing test first
-```
+The memory fix was in place for the speed test (Step 21) and the Airflow run (Step 27). The plan's other checks, the yearly share of filings that mention AI and the reading of 30 passages, are printed by `check_passages.py`, but their outcome in the full run was not recorded.
 
-6. **Timing test.** After the first 1,000 filings, note the elapsed time and total bytes, and extrapolate to 187,000. My estimate is 10 to 15 hours and 30 to 60 GB stored; neither is measured. If the extrapolation is over 30 hours, restrict to filings of the study firms plus all filings from 2021 onward, and write that decision in the README.
-7. Remove `--limit` and let it run (detach from tmux with `Ctrl-b d`). When it finishes:
+### Step 9. Build the AI exposure score
 
-```bash
-gcloud compute instances delete sec-dl --zone=$ZONE     # stop paying for the VM
-```
+Q2 compares companies whose workers do work AI can do with companies where AI can do little. For the comparison to be fair, the score must describe the industry, not what a company did afterwards, and must be measured before ChatGPT. `src/analysis/exposure.py` builds it from three public sources.
 
-**Done when:** `gsutil du -sh gs://$BUCKET/raw/sec/` shows the data, the manifest count is within 1% of the filing list, and the README records the number of filings, total size and failure count.
+1. US job counts by industry and job, BLS (the Bureau of Labor Statistics) May 2022, at the 4-digit NAICS level (NAICS is the US industry code, e.g. 5132 is software publishers). The BLS site refuses scripts, so the file is downloaded in a browser and copied to the bucket by hand.
+2. Each job's share of tasks a language model could do, from Eloundou, Manning, Mishkin and Rock (2023, "GPTs are GPTs"). The main score uses the ratings made by people, and the ratings made by GPT-4 are a robustness check.
+3. A second, independent score from Felten, Raj and Seamans, built from the abilities each job needs, as another robustness check.
 
-### Step 8. Extract AI passages with Spark on Dataproc (as in HW0 and HW1)
+The industry score is the average job score weighted by how many people hold each job. A company gets the score of its 4-digit industry, after moving any company still filed under a retired 2017 code to its 2022 code with the Census Bureau's official concordance. A company with no match keeps an empty score and drops out of Q2; it is never given another industry's score. Companies are then cut into thirds by score.
 
-**What:** turn 187,000 HTML filings into (a) a table of passages that mention AI, and (b) a table with one row per filing saying how many AI passages it has, including zero.
-
-1. Write `src/spark/extract_ai_passages.py`:
-
-```python
-import html, re, sys
-from pyspark.sql import SparkSession, functions as F, types as T
-
-# Case-sensitive: "AI" must be capitalized so we do not match words like "said".
-AI_CASED = re.compile(r"\b(AI|A\.I\.|GenAI|LLMs?|GPT[-\w]*)\b")
-AI_ANYCASE = re.compile(
-    r"artificial intelligence|machine learning|generative|large language model|"
-    r"deep learning|neural network|chatbot|copilot", re.IGNORECASE)
-
-BLOCK_TAGS = re.compile(r"</?(p|div|tr|br|li|h[1-6]|table)[^>]*>", re.IGNORECASE)
-DROP_BLOCKS = re.compile(r"<(script|style)[^>]*>.*?</\1>", re.IGNORECASE | re.DOTALL)
-ANY_TAG = re.compile(r"<[^>]+>")
-
-def html_to_paragraphs(doc):
-    """Strip HTML and return a list of paragraphs (regex-based: fast enough for 187k filings)."""
-    doc = DROP_BLOCKS.sub(" ", doc)
-    doc = BLOCK_TAGS.sub("\n", doc)          # block-level tags become paragraph breaks
-    doc = html.unescape(ANY_TAG.sub(" ", doc))
-    paras = [re.sub(r"\s+", " ", p).strip() for p in doc.split("\n")]
-    return [p for p in paras if len(p) >= 40]  # drop page numbers, table cells, headings
-
-def ai_passages(doc):
-    paras = html_to_paragraphs(doc)
-    hits = [i for i, p in enumerate(paras) if AI_CASED.search(p) or AI_ANYCASE.search(p)]
-    out, last_end = [], -1
-    for i in hits:                            # each hit plus one paragraph of context each side
-        start, end = max(i - 1, last_end + 1), min(i + 1, len(paras) - 1)
-        if start <= end:
-            out.append((i, " ".join(paras[start:end + 1])[:4000]))
-            last_end = end
-    return out
-
-schema = T.ArrayType(T.StructType([T.StructField("para_id", T.IntegerType()),
-                                   T.StructField("text", T.StringType())]))
-
-if __name__ == "__main__":
-    src, dst = sys.argv[1], sys.argv[2]
-    spark = SparkSession.builder.appName("extract_ai_passages").getOrCreate()
-    filings = spark.read.parquet(src).repartition(400)       # spread work evenly over executors
-    with_passages = filings.withColumn("passages", F.udf(ai_passages, schema)("html")).drop("html")
-    with_passages.cache()
-    (with_passages.select("cik", "accession", "form", "filed_date", F.explode("passages").alias("p"))
-        .select("cik", "accession", "form", "filed_date", "p.para_id", "p.text")
-        .write.mode("overwrite").parquet(dst + "/passages"))
-    (with_passages.select("cik", "accession", "form", "filed_date",
-                          F.size("passages").alias("n_ai_passages"))
-        .write.mode("overwrite").parquet(dst + "/filing_counts"))
-```
-
-2. Unit-test `html_to_paragraphs` and `ai_passages` locally on 5 real filings before using the cluster (`tests/test_extract.py`). Check by eye that "AI" matches and "said" does not.
-3. Create the cluster. `--max-idle` deletes it automatically if you forget:
-
-```bash
-gcloud dataproc clusters create capex-spark --region=$REGION \
-    --image-version=2.2-debian12 \
-    --master-machine-type=e2-standard-4 --master-boot-disk-size=100 \
-    --worker-machine-type=e2-standard-2 --worker-boot-disk-size=50 --num-workers=8 \
-    --optional-components=JUPYTER --enable-component-gateway \
-    --max-idle=30m
-```
-
-4. Submit the job:
-
-```bash
-gsutil cp src/spark/extract_ai_passages.py gs://$BUCKET/code/
-gcloud dataproc jobs submit pyspark gs://$BUCKET/code/extract_ai_passages.py \
-    --cluster=capex-spark --region=$REGION \
-    -- gs://$BUCKET/raw/sec/ gs://$BUCKET/derived/sec
-```
-
-Watch progress in the console under **Dataproc → Jobs**. If executors run out of memory, recreate the cluster with `--worker-machine-type=e2-highmem-2`.
-
-5. Delete the cluster when the job finishes (Step 21 recreates clusters for the speed test):
-
-```bash
-gcloud dataproc clusters delete capex-spark --region=$REGION
-```
-
-6. Checks:
-   - `filing_counts` has one row per downloaded filing.
-   - Share of filings with at least one AI passage, by year. It should rise sharply from 2023. If 2019 already shows most filings mentioning AI, the keyword list is too loose; inspect 30 random 2019 passages.
-   - Read 30 random passages. At least 27 should really be about AI.
-
-**Done when:** both output tables exist, the three checks pass, and the README records the job's run time and the yearly share of filings mentioning AI.
-
-### Step 9. Build the AI exposure score (public data, half a day)
-
-**What:** a score per industry saying how much of its workforce's work a language model can do, measured before ChatGPT.
-
-Inputs:
-
-1. **Jobs in each industry.** BLS Occupational Employment and Wage Statistics, May 2022, industry-specific file at 4-digit NAICS: https://www.bls.gov/oes/tables.htm → May 2022 → "National industry-specific" → download the 4-digit NAICS file (`oesm22in4.zip`). The BLS site returns error 403 to scripts, so download it in a browser and upload it to `gs://$BUCKET/raw/public/`. Columns needed: `NAICS`, `OCC_CODE` (6-digit job code), `TOT_EMP` (employment), `O_GROUP` (keep rows where it equals `detailed`).
-2. **How much of each job AI can do.** Eloundou, Manning, Mishkin and Rock (2023), "GPTs are GPTs". File `data/occ_level.csv` at https://github.com/openai/GPTs-are-GPTs . Columns: `O*NET-SOC Code` (8-digit, e.g. `11-1011.00`), `Title`, `dv_rating_beta` (GPT-4-rated share of tasks exposed) and `human_rating_beta` (human-rated). Use `human_rating_beta` as the main score and `dv_rating_beta` as a robustness check.
-3. **Second, independent score for robustness.** Felten, Raj and Seamans, file `Language Modeling AIOE and AIIE.xlsx` at https://github.com/AIOE-Data/AIOE . It already contains an industry-level score by 4-digit NAICS.
-
-`src/analysis/exposure.py`:
-
-1. Cut the 8-digit job code to 6 digits (`11-1011.00` → `11-1011`) and average the score within each 6-digit code.
-2. Join to the BLS file on the job code. Report the share of employment that fails to match; it should be under 5%.
-3. Industry score = employment-weighted average of the job scores within each 4-digit NAICS industry.
-4. Give each study firm the score of the first 4 digits of its `naics` code from Step 6. Count the firms with no match and list their industries in the README. Do not assign them a score from a different industry; they drop out of Q2.
-5. Rank the matched firms by score. Top third = `high_ai`, bottom third = `low_ai`, middle third = `mid`.
-6. Sanity check: print the 10 highest and 10 lowest industries. Software, insurance, legal and financial services should be near the top; construction, trucking, food service near the bottom. If not, there is a join bug.
-
-**Done when:** `gs://$BUCKET/derived/exposure.parquet` has `gvkey`, `naics4`, `score`, `score_dv`, `score_felten`, `group`, and the sanity check passes.
+**What ran.** Built on 24 Nov 2026. In the main Q2 test the high-AI group has 563 companies and the low-AI group 588, across 162 industries.
 
 ---
 
 ## Phase 3. WRDS data
 
-Write one function per pull in `src/ingest/wrds_pull.py`. Each saves a Parquet file under `gs://$BUCKET/wrds/`. Restrict every query to the firms in `sample_firms.parquet` by uploading the gvkey list as a temporary table or passing it as an array parameter.
+Each pull runs on the WRDS server for the study companies only and saves one Parquet file under `wrds/` in the bucket. The scripts are `src/ingest/wrds_pull.py` (company data), `src/ingest/wrds_calls.py` (calls) and `src/ingest/wrds_lenders.py` (Q3).
 
 ### Step 10. Company results and analyst forecasts
 
-1. **Quarterly results** from `comp.fundq`, fiscal quarters ending 2018-01-01 to today:
+The pulls are quarterly results from Compustat (sales, operating income before depreciation, the announcement date, assets, debt, cash, capital spending), yearly sales and employee counts, monthly analyst forecast revisions from IBES, the link from IBES tickers to Compustat company ids, and daily share prices. Capital spending is reported as a running total within the fiscal year, so the previous quarter's total is subtracted to get each quarter's own figure.
 
-```sql
-select gvkey, datadate, fyearq, fqtr, rdq, saleq, oibdpq, niq, atq, cogsq, xsgaq,
-       cheq, dlttq, dlcq, capxy
-from comp.fundq
-where indfmt = 'INDL' and datafmt = 'STD' and popsrc = 'D' and consol = 'C'
-  and datadate between '2018-01-01' and current_date   -- the table contains a few stray future dates
-  and gvkey = any(%(gvkeys)s);
-```
+`src/analysis/panel.py` then builds one row per company per calendar quarter from 2019 Q1 with the three Q2 outcomes.
 
-   `saleq` = sales, `oibdpq` = operating income before depreciation, `rdq` = the date the results were announced, `capxy` = capital spending, cumulative within the fiscal year (subtract the previous quarter to get the quarter's own figure).
-2. **Annual employees** from `comp.funda`: `gvkey, datadate, fyear, emp, sale` with the same four filters. Employee counts are only reported once a year.
-3. **Analyst forecast revisions** from `ibes.statsum_epsus`: `ticker, statpers, measure, fiscalp, fpi, numest, numup, numdown, meanest` where `measure = 'EPS'`, `fiscalp = 'ANN'`, `fpi = '1'` (the current fiscal year) and `statpers >= '2018-01-01'`. `numup` and `numdown` are how many analysts raised or lowered their forecast that month.
-4. **Link** IBES `ticker` to `gvkey` through `comp.security` (`ibtic` = IBES ticker).
-5. **Daily stock prices** for the Q1 and Q3 firms only (Steps 12 and 22) from `comp.secd`: `gvkey, datadate, prccd, cshoc, ajexdi, trfd`. Market value = `prccd * cshoc`. Daily return uses the adjusted price `prccd / ajexdi * trfd`. S&P 500 index level: `comp.idx_daily` where `gvkeyx = '000003'`.
-
-`src/analysis/panel.py` then builds one row per firm per calendar quarter (2019 Q1 onward) with:
-
-| Outcome | Formula | Frequency |
+| Outcome | How it is measured | How often |
 |---|---|---|
-| Operating margin | `oibdpq / saleq` | Quarterly |
-| Revenue per employee | `sale / emp` | Annual |
-| Forecast revisions | `(numup - numdown) / numest`, averaged over the months in the quarter | Quarterly |
+| Operating margin | Operating income before depreciation divided by sales | Quarterly |
+| Revenue per employee | Yearly sales divided by yearly employees, in logs | Yearly, since staff counts are reported once a year |
+| Forecast revisions | Analysts raising their earnings forecast minus those cutting it, per 100 analysts, averaged over the quarter's months | Quarterly |
 
-Drop firm-quarters with `saleq <= 0`. Clip each outcome at its 1st and 99th percentile (this stops a handful of extreme values from driving the result). Join `exposure.parquet`.
+Quarters with zero or negative sales are dropped. Revenue per employee and forecast revisions are clipped at their 1st and 99th percentiles so a handful of extreme values cannot drive the result. Operating margin is bounded to between -100% and +100% of sales instead (Step 24 explains why).
 
-**Done when:** `gs://$BUCKET/derived/panel.parquet` exists; print firms per quarter (should be roughly flat) and the mean of each outcome by group and year.
+**What ran.** Pulled and built on 24 Nov 2026. Six empty Compustat rows with no fiscal year made the panel join stop on a duplicate that did not exist. They had no sales and no staff count, so they are now dropped first.
 
-### Step 11. Earnings call passages (skip if cutting calls; see 0.6)
+### Step 11. Earnings call passages
 
-**What:** the parts of earnings calls where AI comes up, 2019 to today. These are S&P Capital IQ transcripts. Rule 3 in section 0.4 applies: this text never goes into a chat tool.
+Managers often talk about AI more openly on calls with investors than in filings, so calls are a second source for the AI labels. The transcripts are S&P Capital IQ's, read through WRDS, and the most sensitive data in the project (see the rules above).
 
-1. Tables in schema `ciq_transcripts`:
-   - `wrds_transcript_detail`: one row per transcript version. Columns used: `companyid`, `keydevid` (the call), `transcriptid`, `mostimportantdateutc` (call date), `keydeveventtypename`, `transcriptcreationdate_utc`.
-   - `ciqtranscriptcomponent`: one row per speaker turn. Columns used: `transcriptid`, `componentorder`, `componenttext`. This is the 65 GB table.
-2. A call often has several transcript versions. Keep one: for each `keydevid`, the row with the latest `transcriptcreationdate_utc`.
-3. Keep only `keydeveventtypename = 'Earnings Calls'`. This spelling was confirmed on 20 Nov 2026: July 2026 had 7,447 transcript rows of this type.
-4. Pull one month at a time, filtering the text on the server:
+1. A call often has several transcript versions. Only the latest version of each call is kept, and only events of the type "Earnings Calls".
+2. The AI word search runs inside the WRDS database, with the same two patterns as the Spark job written in PostgreSQL's regular-expression syntax, and only matching speaker turns are downloaded. The transcript table is 65 GB, so filtering where the data lives avoids hours of transfer. `tests/test_wrds_calls.py` runs both versions of the patterns over the same sentences and fails if they disagree.
+3. The pull runs one month at a time and saves one file per month, so a failure costs one month.
+4. A separate list of every earnings call, without text, records which companies held a call with no AI speaker turn, which makes that quarter `none` for calls.
+5. Capital IQ's company ids are linked to Compustat's through WRDS's link table, requiring the call date to fall inside the link's date range.
 
-```sql
-select d.companyid, d.keydevid, d.transcriptid, d.mostimportantdateutc as call_date,
-       c.componentorder, c.componenttext
-from ciq_transcripts.wrds_transcript_detail d
-join ciq_transcripts.ciqtranscriptcomponent c using (transcriptid)
-where d.mostimportantdateutc >= %(month_start)s and d.mostimportantdateutc < %(month_end)s
-  and d.keydeveventtypename = 'Earnings Calls'
-  and (c.componenttext ~ '\m(AI|GenAI|LLMs?|GPT)\M'
-       or c.componenttext ~* 'artificial intelligence|machine learning|generative|large language model|chatbot|copilot');
-```
+**What ran.** Calls from January 2019 to October 2026, in 94 monthly files, pulled by 24 Nov 2026.
 
-   A test month took about 3 minutes and returned about 11,000 speaker turns (35 MB). Expect about 5 hours for 95 months. Save one Parquet file per month so a failure only costs one month.
-5. Also pull, without text, the list of all earnings calls per company per quarter. A firm that held a call with no AI turn is stage `none` for that source.
-6. Link `companyid` to `gvkey` with `ciq.wrds_gvkey` (`companyid`, `gvkey`, `startdate`, `enddate`; require the call date to fall inside the date range).
+### Step 12. Lender data for Q3
 
-**Done when:** `gs://$BUCKET/wrds/call_passages/` has one file per month and `call_list.parquet` exists.
+Q3 asks how shareholders and lenders react to spending surprises, so it needs the surprises and three daily prices for each builder.
 
-### Step 12. Lender data for Q3 (stretch; start only if Steps 6–11 are on schedule)
+1. **Builders.** [`labeling/builders.csv`](../labeling/builders.csv) lists the AI builders by public ticker and name: the five, plus chip, server, network and data-centre firms such as Nvidia, Broadcom and Equinix. Q3 covers 23 builders.
+2. **Capex surprises.** From IBES's quarterly forecasts of capital spending, take the last average forecast before each announcement and the reported figure. A forecast needs at least 3 analysts, and the surprise is clipped at its 5th and 95th percentiles, because a tiny forecast can turn a normal quarter into a surprise above 1,000%.
+3. **CDS.** One 5-year senior unsecured US-dollar spread per builder per day from Markit, averaging the two rows Markit sometimes holds for a day. Markit uses its own tickers, so each builder's ticker was looked up in Markit's entity list and confirmed by a person.
+4. **Bonds.** US-dollar, fixed-coupon, non-convertible bonds with more than a year to run, from Mergent FISD, and their trades since 2023 from TRACE, with cancelled and corrected trades removed, giving one volume-weighted price per bond per day.
 
-1. **Builder list.** Save `labeling/builders.csv` with `gvkey`, `ticker`, `name`. Start from: Microsoft, Alphabet, Amazon, Meta, Oracle, Nvidia, Broadcom, AMD, Micron, Intel, Dell, HP Enterprise, Super Micro, IBM, Cisco, Arista, Equinix, Digital Realty, CoreWeave, Vertiv, Salesforce, Apple, Tesla. Extend to about 30 with any US-listed firm whose fiscal 2025 capital spending exceeded $1 billion and whose filings tie that spending to AI or data centers.
-2. **Capex surprises** from `ibes.statsum_xepsus` with `measure = 'CPX'`, `fiscalp = 'QTR'` (confirmed present: about 2,200 firms have a quarterly capex consensus each month). For each firm and fiscal quarter (`fpedats`), take the last consensus (`meanest`, at the latest `statpers` before `anndats_act`) and the reported value (`actual`). Surprise = `(actual - meanest) / abs(meanest)`. Event date = `anndats_act`. IBES capex coverage runs to August 2026.
-3. **CDS** from `markit.cds2023` … `markit.cds2026` (one table per year). Filter: `tenor = '5Y'`, `tier = 'SNRFOR'` (senior unsecured), `currency = 'USD'`, `docclause = 'XR14'`. Keep `date`, `ticker`, `parspread`. The table can hold two rows per firm per day; average them. Markit uses its own tickers, not stock tickers. These were confirmed to have quotes on 3 Nov 2026:
-
-   | Firm | Markit `ticker` | Firm | Markit `ticker` |
-   |---|---|---|---|
-   | Microsoft | `MSFT` | Oracle | `ORCLE` |
-   | Alphabet | `ALPHINC` | Meta | `METAPL` |
-   | Amazon | `AMZN` | Nvidia | `NVIDIA` |
-   | Broadcom | `BROINC` | CoreWeave | `COREWEI` |
-   | Dell | `DELLN` | IBM | `IBM` |
-   | Intel | `INTC` | Cisco | `CISCOSY` |
-   | Equinix | `EQIX` | | |
-
-   For the other builders, look up the name in `markit.redent` (`shortname`, `ticker`). A builder with no CDS quotes drops out of the CDS part; list which ones in the README.
-4. **Bonds** (first thing to cut):
-   - `fisd.fisd_mergedissue`: bonds per issuer. The 9-character bond id is `issuer_cusip || issue_cusip`. Keep US-dollar, fixed-coupon, non-convertible bonds with more than one year to `maturity`.
-   - `trace_standard.trace`: trades for those bond ids since 2023-01-01 (`cusip_id`, `trans_dt`, `rptd_pr`, `ascii_rptd_vol_tx`, `trc_st`, `asof_cd`). The table runs to mid-September 2026. Remove cancelled and corrected trades using the `trc_st` status codes as described in the WRDS TRACE documentation ("Dick-Nielsen filter"), then compute one volume-weighted average price per bond per day.
-
-**Done when:** `capex_surprises.parquet` (expect a few hundred events), `cds_daily.parquet` and, if kept, `bond_daily.parquet` are under `gs://$BUCKET/wrds/`.
+**What ran.** Capex surprises, CDS spreads and bond prices from 2023 on, pulled by 24 Nov 2026. Step 26 gives the event counts.
 
 ---
 
-## Phase 4. Label AI use with the LLM
+## Phase 4. Label AI use with language models
 
-This phase sits on the critical path. One owner; everyone shares the hand-labeling.
+This phase builds the project's new dataset, which says how far each company has got with AI in each quarter.
 
-### Step 13. Build firm-quarter documents
+### Step 13. Cut AI text into snippets
 
-The LLM labels one document per firm, per calendar quarter, per source (SEC filings or calls).
+The plan was to give the model one document per company, quarter and source, cut at 12,000 characters. The trial showed that the cut removed text from 474 of 879 call documents and 232 of 898 filing documents, and the text cut off was often the most concrete evidence. So the model now reads one snippet at a time, and Step 20 combines them.
 
-`src/llm/build_docs.py`:
+`src/llm/build_units.py` makes one snippet from each SEC passage, and one from each AI speaker turn of a call, split at sentence ends if it is longer than 4,000 characters. A piece left by a split that has no AI term of its own is dropped, since it has nothing for the model to judge and would make the accuracy check look easier than it is. Dropping it never changes a stage, because the piece with the AI sentence is kept. The script also writes one row per company, quarter and source. A row with a filing or call but no AI text gets the stage `none` without asking the model.
 
-1. SEC: join `passages` to the study firms on CIK. Quarter = calendar quarter of `filed_date`. Concatenate that firm-quarter's passages in order, separated by a blank line, and stop at 12,000 characters (about 3,000 tokens).
-2. Calls (if kept): same, using the speaker turns from Step 11 and the call date.
-3. Firm-quarters that had a filing (or a call) with zero AI passages get the label `none` directly. The LLM is not run on them.
-4. Output `gs://$BUCKET/derived/docs.parquet`: `doc_id`, `gvkey`, `quarter`, `source`, `text`, `n_passages`.
+**What ran.** On 24 Nov 2026, 109,419 snippets, 57,407 from SEC filings and 52,012 from calls, with a median of 1,904 characters and 226.6 million characters in all. 21,050 pieces with no AI term were dropped. Of the 97,367 rows per company, quarter and source, 26,036 need the model and the rest are `none`. The trial had 9,973 snippets, so the full run is about 11 times larger.
 
-**Done when:** the file exists; print the document count by year and source. That count is the LLM workload.
+### Step 14. Write the labelling guide
 
-### Step 14. Write the labeling guide (2 hours, all three together)
+[`labeling/labeling_guide.md`](../labeling/labeling_guide.md) is the one standard for people and for the model, and the prompt reads it from the file at run time so the two cannot drift apart.
 
-Create `labeling/labeling_guide.md`. The stages:
+| Stage | Meaning |
+|---|---|
+| `none` | The snippet has no text about AI, e.g. "generative" used in another sense |
+| `talks` | AI as a trend, a risk, a plan or an intention, with nothing concrete the company itself is doing. Risk-factor wording goes here |
+| `testing` | A pilot, trial, proof of concept, limited rollout, or an AI product in development and not yet on sale |
+| `using` | AI in production, in the company's own operations or in a product customers can buy |
 
-| Stage | Definition | Example wording |
-|---|---|---|
-| `talks` | Mentions AI as a trend, a risk, a plan or an intention. Nothing concrete the firm itself is doing. Risk-factor boilerplate goes here. | "AI may disrupt our industry." "We intend to explore AI." |
-| `testing` | Describes a pilot, trial, proof of concept, limited rollout, or an AI product in development and not yet generally available. | "We are piloting an AI assistant with select customers." |
-| `using` | AI is in production: used in the firm's own operations, or sold in a product available to customers. | "Our AI claims tool processed 40% of claims this quarter." |
+The rules are to pick the highest stage with explicit evidence in the text, and the lower one when unsure. Each label also records a use type (`internal`, `product`, `both`, or `na` for `none` and `talks`) and the one sentence it rests on. Two decisions from the trial shape the stages. Selling AI chips, servers or cloud capacity does not count as using AI, since such a company gains from AI demand whether or not it uses AI. And `using` needs a named task or tool, because since 2024 many filings add a one-line "we use AI" to their risk section.
 
-Rules: pick the highest stage that has explicit evidence in the text. When unsure between two stages, pick the lower one. Also record `use_type`: `internal` (used in the firm's own operations), `product` (sold to customers), `both`, or `na` (for `talks`).
+**What ran.** Written in the trial, with 8 rules, 9 worked examples and hard cases with the decision taken, and reused unchanged in the full run. The plan's check, in which all three team members label the same 10 snippets alone and at least 8 must match, was not done. In the trial one team member reviewed draft labels made by a language model instead.
 
-Write down every hard case you meet with the decision taken. The guide is the single standard for humans and for the prompt.
+### Step 15. Development set
 
-**Done when:** all three have read the guide and independently labeled the same 10 documents with at least 8 matching. If fewer match, sharpen the definitions and repeat with 10 new documents.
+The development set is for tuning the prompt and is never used to report accuracy.
 
-### Step 15. Development set: 50 documents
+**What ran.** [`labeling/dev_set.csv`](../labeling/dev_set.csv) holds 60 SEC snippets, 50 drawn at random from 2022 to 2026 and 10 chosen because they contain words like "pilot" or "prototype", since the 50 random ones held no `testing` example. Their labels are 46 `talks`, 11 `using`, 2 `testing` and 1 `none`. As in Step 14, one team member reviewed draft labels instead of two people labelling alone, so the plan's agreement between people (kappa) was not measured. On the 47 snippets that are not worked examples in the prompt, Qwen3-8B got 89.4% of stages right (kappa 0.622) and `gpt-6-luna` 83.6% (kappa 0.586).
 
-1. Draw 50 random SEC-source documents, 10 from each of 2022, 2023, 2024, 2025 and 2026.
-2. Two people label all 50 independently following the guide. Compute κ between them (`sklearn.metrics.cohen_kappa_score`). It should be at least 0.7; if not, fix the guide first. A model cannot agree with labelers who disagree with each other.
-3. Resolve disagreements by discussion. Save `labeling/dev_50.csv` (`doc_id`, `text`, `stage`, `use_type`). SEC text is public, so this file can go in the repo.
+### Step 16. Label every snippet with a language model
 
-This set is for tuning the prompt. It is never used to report accuracy.
+Each request sends the guide's stages, use types and rules, a few worked examples from the development set, and one snippet, about 5,300 tokens in all. The reply must follow a fixed JSON format (stage, use type, evidence sentence), which the server enforces, so every reply can be read by code and the model cannot invent a stage. A reply that fails is retried and then saved as an error, never replaced by a default label. A script records whether the evidence sentence appears word for word in the snippet, as a quality measure.
 
-**Done when:** `dev_50.csv` exists and human-to-human κ is recorded.
+The plan was to label everything with Qwen3-8B on vLLM in Colab. It changed in the trial, because SEC text is public and the licence rule applies only to WRDS text.
 
-### Step 16. Run the LLM on Colab (as in HW4)
+- **SEC snippets go to `gpt-6-luna` through the OpenAI API**, from a laptop (`src/llm/label_units.py`). The model rejects a temperature of 0, so it runs at its default, and its hidden reasoning is turned off so it cannot use up the reply length.
+- **Call snippets go to Qwen3-8B**, an open-weights model, served with vLLM on one Colab L4 GPU at temperature 0 and with its thinking mode off ([`notebooks/label_calls_colab.ipynb`](../notebooks/label_calls_colab.ipynb)). The notebook fetches the code from the bucket and signs in to the bucket with `gcloud auth login`, since Colab's own sign-in only offers the account that owns the Colab session. vLLM serves 32 requests at once.
 
-**Model:** `Qwen/Qwen3-8B` (Apache 2.0 license, thinking mode off; changed from Qwen2.5-7B on 22 Nov 2026 to match the laptop trial, which runs the same model at 8 bits per weight), served with vLLM. vLLM processes many prompts at once on the GPU, which is what bulk labeling needs.
+Three decisions changed how the SEC labelling ran.
 
-1. Open a new Colab notebook `notebooks/colab_label.ipynb`. **Runtime → Change runtime type → L4 GPU.**
-2. **Turn off Colab's AI assistant** before any WRDS-derived text is loaded: **Tools → Settings → AI Assistance** → untick every option (or tick "Hide generative AI features"). Do not paste document text into any assistant panel.
-3. Setup cells:
+1. The run started on OpenAI's Batch API, which charges half the live price. The account may have only 20 million tokens waiting at once, and a batch of about 7,600 snippets held about 40 million, so 7 of the first 8 batches failed. Batches small enough to fit ran one after another and took 4 to 10 hours each, so the rest would have taken more than a week and missed the 1 Dec draft.
+2. On 25 Nov the remaining snippets switched to live requests, 7 at a time, which used about 75% of the account's limit of 2 million tokens a minute (8 at a time had hit the limit).
+3. The last batch was cancelled after 2,808 of its 2,897 snippets were answered, and the other 89 were labelled live.
 
-```python
-!nvidia-smi                                   # confirm the GPU
-!pip install -q vllm openai gcsfs pandas pyarrow
-import vllm; print(vllm.__version__)          # record this version in the README
+Qwen3-8B runs in 16-bit, the version that scored 89.4% in Step 15. An 8-bit version would leave more GPU memory for requests, but its speed gain was not measured and it would have needed the Step 15 check again.
 
-# Colab's auth.authenticate_user() pop-up only signs in the account that owns the
-# Colab session, so use gcloud's link instead and pick the account with bucket access.
-!gcloud auth login --no-launch-browser --update-adc   # lets this notebook read our private bucket
-```
-
-4. Start the server in the background and wait until it is ready (the first start downloads about 15 GB of weights and takes several minutes):
-
-```python
-import subprocess, time, requests
-server = subprocess.Popen(
-    "python -m vllm.entrypoints.openai.api_server --model Qwen/Qwen3-8B "
-    "--max-model-len 8192 --gpu-memory-utilization 0.90 --port 8000 > vllm.log 2>&1", shell=True)
-while True:
-    try:
-        if requests.get("http://localhost:8000/health").status_code == 200: break
-    except requests.ConnectionError:
-        pass
-    time.sleep(10)
-```
-
-5. The prompt (`src/llm/prompt.py`). The system message contains the stage definitions copied from the labeling guide, then 3 to 5 worked examples taken from `dev_50.csv` (few-shot prompting, as in HW4), then: "Return JSON only." The user message is the document text.
-6. Force the answer into a fixed format so every reply can be parsed:
-
-```python
-from openai import AsyncOpenAI
-client = AsyncOpenAI(base_url="http://localhost:8000/v1", api_key="unused")
-
-SCHEMA = {"type": "object",
-          "properties": {
-              "stage": {"type": "string", "enum": ["talks", "testing", "using"]},
-              "use_type": {"type": "string", "enum": ["internal", "product", "both", "na"]},
-              "evidence": {"type": "string", "maxLength": 300}},   # the sentence the label rests on
-          "required": ["stage", "use_type", "evidence"]}
-
-async def label(text: str) -> str:
-    resp = await client.chat.completions.create(
-        model="Qwen/Qwen3-8B",
-        messages=[{"role": "system", "content": SYSTEM_PROMPT},
-                  {"role": "user", "content": text}],
-        temperature=0,                         # same input gives the same label every time
-        max_tokens=200,
-        response_format={"type": "json_schema",
-                         "json_schema": {"name": "ai_stage", "schema": SCHEMA}})
-    return resp.choices[0].message.content
-```
-
-   If this vLLM version rejects `response_format`, use `extra_body={"guided_json": SCHEMA}` instead; the option was renamed between versions.
-7. Send requests concurrently (an `asyncio.Semaphore(32)`), and write results to `gs://$BUCKET/derived/labels/part-NNNN.parquet` every 2,000 documents. On restart, skip `doc_id`s already written. A reply that fails to parse is logged and retried once; if it fails again it is recorded as an error, never replaced by a default label.
-8. **Tune on the development set first.** Run only the 50 dev documents, compare with `dev_50.csv`, read the mistakes, adjust the definitions or examples in the prompt, and repeat until dev agreement stops improving. Do not exceed about 5 rounds; past that you are memorizing 50 documents.
-9. **Cost check before the full run.** From the dev run, compute documents per second. Read the compute-unit burn rate for the L4 in Colab's **Resources** panel (do not rely on remembered rates). Estimated cost = documents ÷ (documents per second × 3,600) × units per hour × $0.10. The earlier estimate was $10 to $30 in total; if the calculation exceeds $40, stop and tell the team.
-10. Run all documents: SEC first, then calls.
-
-**Done when:** every `doc_id` in `docs.parquet` has a label or a logged error, and errors are under 0.5%.
+**What ran.** All 57,407 SEC snippets were labelled by 25 Nov 2026 (51,583 live and 5,824 by batch), and all 52,012 call snippets by Qwen3-8B at 2.43 snippets a second. 39 of the 109,419 (0.04%) are saved as errors, under the plan's limit of 0.5%. The evidence sentence was found word for word in 99.2% of SEC labels and 92.6% of call labels. The whole project's OpenAI bill was $12.82, trial and blind test included, and the call labelling used $1.38 of Colab compute.
 
 ### Step 17. Keyword baseline
 
-The LLM has to beat something simple, or it is not worth its cost. `src/llm/keyword_baseline.py` labels each document with rules:
+The language model has to beat something simple, or it is not worth its cost. `src/llm/keyword_baseline.py` labels a snippet `using` if it matches a deployment word ("deployed", "launched", "in production", "rolled out", "generally available", "now use", "have implemented"), else `testing` if it matches a trial word ("pilot", "trial", "testing", "proof of concept", "beta", "preview", "developing", "experiment"), else `talks`. The rules were written before the test set was drawn and were not changed afterwards.
 
-- `using` if the text matches `deployed|launched|in production|rolled out|generally available|now use|have implemented`
-- else `testing` if it matches `pilot|trial|testing|proof of concept|beta|preview|developing|experiment`
-- else `talks`.
+**What ran.** All 109,419 snippets got a keyword stage on 25 Nov 2026, in 21 seconds on a laptop.
 
-Write these rules before looking at the test set in Step 18, and do not change them afterwards.
+### Step 18. Blind accuracy check
 
-**Done when:** every document also has a `baseline_stage`.
+The check measures how often the model's stage matches a careful reading of the same text, on snippets the prompt was never tuned on. `src/llm/draw_test_set.py` drew 250 SEC snippets at random, 50 from each year from 2022 to 2026, excluding every snippet used before. The pass rule is a kappa of at least 0.7 and a kappa above the keyword rule's.
 
-### Step 18. Blind accuracy check: 250 documents
+The plan had the three team members label the 250 by hand, without seeing any other label. On 25 Nov 2026 the team decided instead to use reference labels from Claude Fable 5.2, which labelled the 250 blind, from the guide and the text only. The reason is that language models have been found to label text more consistently than trained annotators (Gilardi, Alizadeh and Kubli, PNAS 2023). That study still scored the model against human labels, so it does not show that a model can replace the human reference. The paper says the reference is itself a language model, which may share blind spots with the model it checks, and that no agreement figure between people exists. `src/llm/score_accuracy.py` scores against these labels.
 
-**Team decision, 25 Nov 2026: the reference labels come from Claude Fable 5.2, not from people.** Fable labels the 250 test documents blind, from the labelling guide and the text only, without seeing the LLM's or the keyword rule's labels, and its labels are treated as the truth. No human labelling is done. Why: published studies find that large language models label text at least as consistently as human annotators. Gilardi, Alizadeh and Kubli (PNAS 2023) found ChatGPT's agreement between repeated labellings (91 to 97%) above trained annotators' (79%) and crowd workers' (56%), and its accuracy above crowd workers' on most tasks; a review of 14 studies (arXiv 2609.22133) found LLM labels closer to human labels than crowd workers' labels in 11 of 14. Fable is a newer and stronger model than the ones in those studies. The paper states that the reference labels come from an AI model, and that the LLM and Fable may share blind spots, since both are language models. The steps below are the original human-labelling plan, kept for reference; `src.llm.score_accuracy --sources sec --answers labeling/test_250_answers_fable.csv` scores against Fable's labels.
+**What ran.** Scored on 25 Nov 2026 ([`results/llm_accuracy.json`](../results/llm_accuracy.json), [`labeling/test_250.csv`](../labeling/test_250.csv)).
 
-1. Draw 250 documents at random from the SEC-source documents the LLM labeled. Exclude the 50 development documents. Export only `doc_id` and `text`: the labelers must not see the LLM's answer, because seeing it pulls people toward agreeing.
-2. Split the 250 across the three team members, with 50 documents labeled by two people to measure human agreement again.
-3. If calls are kept: also draw 100 call-source documents, label them the same way on your own machines, and keep that file in the private bucket only.
-4. Compute, for the LLM and for the keyword baseline, against the human labels: accuracy, Cohen's κ, and a 3×3 confusion table.
-5. **Pass rule:** LLM κ ≥ 0.7 and LLM κ greater than baseline κ.
-6. If it fails: improve the prompt using the development set only, rerun the full labeling, then draw a **new** 250 and label them. Never tune on a test set and then report its score. If it still fails, merge `testing` and `using` into one stage "doing something", report the two-stage result, and say plainly in the paper that the model could not separate the two.
-7. Save `labeling/test_250.csv` (SEC text only) in the repo with human and LLM labels.
+| | Accuracy | Cohen's kappa |
+|---|---|---|
+| `gpt-6-luna` | 81.2% (95% interval 75.9 to 85.6) | 0.605 (0.506 to 0.697) |
+| Keyword rule | 58.4% (52.2 to 64.3) | 0.076 (-0.005 to 0.159) |
 
-**Done when:** `results/llm_accuracy.json` holds κ, accuracy and confusion tables for LLM and baseline, and the pass rule is met or the fallback is documented.
+The model clearly beats the keyword rule, but even the top of its kappa interval falls short of 0.7, so the pass rule is not met. The plan's fallback for a failure was to improve the prompt on the development set and label a new test set, or else to merge `testing` and `using`. Neither was done, and the result is reported as it is. The errors have a direction. The model says `using` for 49 snippets against 66 in the reference, and 43 of its 49 are right, so it rarely claims use that is not there but misses about a third of real users, which makes the Q2 gaps between users and non-users smaller than they are. The plan also had a test of 100 call snippets, labelled by people on their own machines. It was not done, so call labels have no blind test.
 
-### Step 19. LLM speed and cost test (system experiment)
+### Step 19. Language-model speed and cost
 
-**Changed on 26 Nov 2026 (team decision).** The planned test (vLLM and Ollama, each on an L4 and an A100 in Colab, on 500 fixed documents) was replaced by a table of the full run's own measurements, because no A100 was available on Colab Pro and the real runs measure the setups at full scale. `src/analysis/llm_runs.py` reads the label files' token counts, request timings and file write times (never the text) and writes `results/llm_runs.csv`, one row per setup: `gpt-6-luna` on OpenAI's live API, `gpt-6-luna` on the Batch API, and Qwen3-8B on vLLM on one Colab L4. Each row has units an hour, output tokens a second, hours, and dollars per 1,000 units at list prices (`data_public/llm_prices.csv`). What is lost is a controlled comparison: the rows use different models on different text, so the write-up calls them setups as used, not a ranking, and the case for vLLM rests on how it works (it serves 32 requests at once on one GPU) rather than on a vLLM against Ollama measurement.
+The plan was to time vLLM against Ollama (another model server), each on an L4 and an A100 GPU in Colab, on 500 fixed snippets. On 26 Nov 2026 the team replaced it with a table of the full run's own labelling, because no A100 was available on Colab Pro and the real runs measure the setups at full scale. `src/analysis/llm_runs.py` reads the label files' token counts, request times and file write times, never the text, and prices them at list prices from [`data_public/llm_prices.csv`](../data_public/llm_prices.csv).
 
-**Done when:** `results/llm_runs.csv` has the three rows.
+**What ran.** [`results/llm_runs.csv`](../results/llm_runs.csv).
 
-### Step 20. Build the AI-stage dataset
+| Setup | Snippets | Per hour | Hours | $ per 1,000 snippets |
+|---|---|---|---|---|
+| `gpt-6-luna`, live API, 7 at once | 51,583 | 17,496 | 2.9 | 0.56 |
+| `gpt-6-luna`, Batch API | 5,824 | 231 | 25.2 | 0.28 |
+| Qwen3-8B on vLLM, one Colab L4, 32 at once | 52,012 | 8,748 | 5.9 | 0.03 |
 
-`src/llm/build_stage_table.py`:
+The rows use different models on different text, so they describe the setups as used and are not a ranking. What is lost is the controlled comparison, so the case for vLLM rests on how it works. It stores the attention cache in pages and lets requests that start with the same text share it, so the L4 ran 32 requests at once although its memory had room for only about 3 full requests. At list prices the live tokens cost $28.84 and the batches $1.63, but the real bill was $12.82, because 93% of input tokens came from OpenAI's cheaper prompt cache.
 
-1. One row per `gvkey` × `quarter`: stage from SEC, stage from calls, and `stage` = the higher of the two (order: none < talks < testing < using).
-2. Add `first_using_quarter` per firm: the first quarter in which it is labeled `using`.
-3. Save `gs://$BUCKET/derived/ai_stage.parquet` (private, firm-level).
-4. Save the public version `results/stage_by_industry_quarter.csv`: for each 2-digit NAICS sector and quarter, the share of firms at each stage. Blank out any cell with fewer than 5 firms.
+### Step 20. Build the AI-stage table
 
-**Done when:** both files exist and a line chart of "share of firms at `using`" by quarter rises after 2022.
+`src/llm/build_stage_table.py` turns the snippet labels into one stage per company per quarter in three moves. First, each company, quarter and source takes the highest stage among its snippets, which is the guide's rule of the highest stage with explicit evidence. Second, the SEC and call stages combine by taking the higher one. A quarter with no call keeps its SEC stage, since a missing document means unknown, not `none`. Third, each company gets the first quarter it is `using`. A snippet the model failed on makes its quarter's stage unknown, since the failed snippet might have been the only `using` evidence. The table itself is private. The public version, [`results/stage_by_industry_quarter.csv`](../results/stage_by_industry_quarter.csv), gives the share at each stage by 2-digit sector and quarter, leaving out any cell under 5 companies.
+
+**What ran.** Built on 25 Nov 2026, 52,054 rows of 1,762 companies, of which 33,859 are `none`, 6,894 `talks`, 1,974 `testing`, 9,290 `using` and 37 unknown. The share at `using` rose every year, from 12.0% in 2022 to 17.3% in 2023, 22.9% in 2024 and 28.3% in 2025, so the plan's check that it rises after 2022 passes. The 2026 share, 35.1%, covers only part of the year. 1,141 companies reach `using` at least once.
 
 ---
 
 ## Phase 5. System experiments
 
-### Step 21. Spark scaling test (system experiment)
+### Step 21. Spark scaling test
 
-Rerun the Step 8 job on a fixed input (all filings from 2024) on four cluster sizes and time each.
+The test reruns the Step 8 job on a fixed input, the 2024 filings (0.91 GB), on four cluster sizes, twice each, to see how run time and cost change with the number of CPUs. `scripts/run_spark_speed_test.sh` creates each cluster, runs the job, records the time and deletes the cluster. The plan expected less than linear speed-up, since reading from storage and starting the job do not get faster with more machines (Amdahl's law).
 
-| Configuration | Command difference |
-|---|---|
-| One machine | `--single-node --master-machine-type=e2-highmem-4` (omit worker flags; 4 CPUs and 32 GB, because a 16 GB e2-standard-4 ran out of memory on 26 Nov 2026, see `scripts/run_spark_on_dataproc.sh`) |
-| 2 workers | `--num-workers=2` |
-| 4 workers | `--num-workers=4` |
-| 8 workers | `--num-workers=8` |
+The one-machine size changed from the plan's `e2-standard-4` (4 CPUs, 16 GB) to an `e2-highmem-4` (4 CPUs, 32 GB). On one machine the Spark driver, Hadoop's services and four 3,277 MB executors share the memory, and the first run on 16 GB was killed after 100 seconds. The larger machine keeps the same 4 CPUs and executor size, so the comparison is still between numbers of CPUs doing the work, and the chart counts CPUs, not machines.
 
-For each: create the cluster (Step 8 command with the change above), submit the job with the 2024 folder as input and a scratch output path, read the elapsed time from **Dataproc → Jobs**, delete the cluster. Run each configuration twice and keep both times.
+**What ran.** On 26 Nov 2026 ([`results/spark_scaling.csv`](../results/spark_scaling.csv)).
 
-Record: input size in GB, seconds, GB processed per minute, speedup against one machine, and cost per GB (cluster price per hour from the Dataproc pricing page × hours ÷ GB). Expect less than linear speedup: reading from storage and the fixed startup time do not parallelize (Amdahl's law). Say so in the paper rather than hiding it.
+| Cluster | CPUs running tasks | Seconds, mean of 2 runs | Speed-up | $ per GB |
+|---|---|---|---|---|
+| One `e2-highmem-4` | 4 | 606 | 1.00 | 0.042 |
+| 2 workers | 4 | 583 | 1.04 | 0.064 |
+| 4 workers | 8 | 381 | 1.59 | 0.063 |
+| 8 workers | 16 | 298 | 2.03 | 0.081 |
 
-**Done when:** `results/spark_scaling.csv` has 8 rows (4 sizes × 2 runs) and all clusters are deleted: `gcloud dataproc clusters list --region=$REGION` prints nothing.
+Four times the CPUs made the job 2.03 times as fast at almost twice the cost per GB, which puts about a third of the 4-CPU run time in the part that does not get faster. The two runs of each size were within 2.2% of each other. All 8 clusters were deleted.
 
 ---
 
 ## Phase 6. Analysis
 
-### Step 22. Q1: how much AI revenue do stock prices require?
+### Step 22. Q1, the AI revenue the share prices require
 
-`src/analysis/q1_reverse_dcf.py`. Main group: the five big spenders, Microsoft, Alphabet, Amazon, Meta and Oracle. Run a second version that adds Nvidia, and report both. Nvidia's AI revenue is largely the other five's spending, so adding it counts some money twice.
+`src/analysis/q1_reverse_dcf.py` works in three moves for the five builders, with a second version that adds Nvidia. Nvidia's AI revenue is largely the other five's spending, so adding it counts some money twice, and the paper reports the five.
 
-**A. Measure the value.** For each firm at two dates, 30 Dec 2022 and the latest trading day:
-enterprise value = market value (`prccd × cshoc` from `comp.secd`) + debt (`dlttq + dlcq`) − cash (`cheq`), using the latest quarter at or before each date. Sum across firms.
+**A. The value.** Enterprise value is market value plus debt minus cash, on 30 Dec 2022 and on the latest trading day, 23 Nov 2026. Market value uses each company's total common shares, not the sum of its listed share classes, because some classes (e.g. Alphabet's and Meta's class B) are not listed and would be left out.
 
-**B. Remove the value that is not about AI.** The value at end-2022 already contained expectations for cloud, ads and retail. We find what those expectations would be worth today.
+**B. Remove the value that is not about AI.** The end-2022 value already priced in cloud, advertising and retail. A simple model values the group as ten years of free cash flow growing at a rate g, then 3% a year for ever, with the group's free cash flow margin over fiscal 2020 to 2022. The script solves for the g that explains the end-2022 value, keeps that sales path, and values its cash flows from 2027 on as of today. That baseline value is what the group would be worth now if expectations had not changed since 2022, and the AI value is today's value minus the baseline. Today's discount rate is set at 8%, 9% and 10% (assumed), and the 2022 rate adds the change in the 10-year Treasury yield, so a rise in value caused by cheaper money is not counted as AI.
 
-1. Model: for year t = 1…10, revenue grows at rate g; free cash flow = revenue × f, where f is the group's average free-cash-flow margin over the last three fiscal years ((operating cash flow − capex) ÷ sales). After year 10, growth is 3% forever. Discount rate w.
-2. At end-2022, solve for the growth rate g₀ that makes the model's value equal the end-2022 enterprise value, using w₂₀₂₂.
-3. Re-value that same path as of today. Keep the revenue path fixed (end-2022 revenue growing at g₀). Take the cash flows it implies for 2027 onward, including the value after year 10, and discount them back to today at w₍today₎. Call the result the baseline value. It answers: "if expectations had not changed since 2022, what would these firms be worth now?"
-4. **AI value = today's enterprise value − baseline value.**
-5. Discount rates: w₍today₎ takes the values 8%, 9% and 10%. w₂₀₂₂ = w₍today₎ + (10-year Treasury yield on 30 Dec 2022 − 10-year Treasury yield today). Yields: series `DGS10` at https://fred.stlouisfed.org . This is the interest-rate adjustment: if rates fell, part of the rise in value is due to cheaper money, not AI.
+**C. The required AI revenue.** AI revenue grows at a constant rate from its 2026 level to 2035, then 3% a year, with an AI free cash flow margin of 15%, 25% or 35% (assumed). SciPy's `brentq` solves for the growth whose cash flows from 2027 on equal the AI value. The plan started the path in 2023 from reported AI revenue, but no company reported a dollar figure for 2023, and only Microsoft and Amazon give one at all. So on 23 Nov 2026 the path moved to start in 2026 from two starting points that bracket the true figure, both built only from figures in [`data_public/ai_revenue_reported.csv`](../data_public/ai_revenue_reported.csv), where each figure has its date, basis, quote and source link.
 
-**C. Solve for the required AI revenue.** (Revised 23 Nov 2026: no firm reported a dollar AI revenue figure for 2023, and only Microsoft and Amazon give one at all, so the path starts in 2026 from two sourced starting points that bracket the true figure. An independent review found that the required 2035 revenue barely depends on the starting point, while the growth rate does.)
+- The low starting point is Microsoft's and AWS's reported AI run-rates, $62bn. It is too low, since Alphabet, Oracle and Meta give no AI figure.
+- The high starting point is the whole cloud business of Microsoft, Amazon, Alphabet and Oracle, latest quarter times four, $469bn. It is too high, since most cloud revenue is not AI.
 
-1. Hand-build `data_public/ai_revenue_reported.csv` from SEC filings and the companies' own investor-relations pages only: each figure with its date, its basis (run-rate or quarter), the exact quote and the URL. A number with no source does not go in the file. Each row is tagged with the starting point it belongs to, or "not comparable" (older figures, sub-products, Meta's ad revenue through AI tools, Nvidia's earlier Data Center figures).
-2. Two 2026 starting points:
-   - low: Microsoft's AI business run-rate + AWS's AI run-rate ($62bn). Too low, since Alphabet, Oracle and Meta give no AI figure;
-   - high: the whole cloud business of Microsoft (Azure), Amazon (AWS), Alphabet (Google Cloud) and Oracle (cloud infrastructure), latest quarter x 4 ($469bn). Too high, since most cloud revenue is not AI. The Nvidia group adds Nvidia's Data Center revenue, latest quarter x 4.
-3. Required path: Aₜ = A₂₀₂₆ × (1 + g)^(t − 2026) for 2027 to 2035, then 3% growth forever. AI free-cash-flow margin f_AI takes the values 15%, 25% and 35%.
-4. Only future cash flows are in today's price. Solve, with `scipy.optimize.brentq`, for the g that makes the present value of the cash flows from 2027 onward equal the AI value.
-5. Output `results/q1_required_path.csv`: for each group, starting point and (w, f_AI) combination, the required growth rate g and the required revenue for each year 2026–2035. Headline: required revenue in 2035. Secondary: 2030 as a range. The growth rate is reported as a range across the two starting points.
+The required 2035 revenue barely depends on the starting point, while the growth rate does, so the headline is the 2035 revenue and the growth rate is given as a range. Because the path now starts from a reported figure, the plan's comparison of required against reported revenue for 2024 to 2026 no longer applies. `tests/test_q1.py` checks that plugging the solved growth back in reproduces the AI value within 0.1%, that a higher margin needs lower growth, and that a higher discount rate needs higher growth.
 
-**D. Compare.** The 2024–2026 comparison of required against reported revenue is no longer possible, since the path starts from the reported figure, and AI-only analyst forecasts for 2027–2028 are not published. Instead: chart the required path for both starting points with a band across the nine combinations, and list in the paper what each firm disclosed and when.
+**From the builders' revenue to their customers' profits.** Added on 26 Nov 2026 by a team decision, so that Q1 and Q2 meet in numbers an investor can judge. The required revenue is somebody's cost, so `src/analysis/q1_customer_payoff.py` asks what US businesses must earn to pay it. It multiplies the 2035 revenue by the US customers' share of the builders' revenue (51%, 56%, 61%, the middle from their 10-K filings), the share that must be earned back with new value (60%, 75%, 90%, assumed) and the cash flow wanted back per $1 paid ($1, $1.50, $2, assumed). It then turns that into the real growth of US corporate profits needed to 2035 and compares it with every nine-year stretch since 1947. Output per hour worked is kept as a cross-check.
 
-Market value is price × total common shares (`cshoq`), not `prccd × cshoc` summed over listed classes: Alphabet's and Meta's class B shares are not listed, so the sum would leave them out.
+**What ran.** On 25 and 26 Nov 2026 ([`results/q1_required_path.csv`](../results/q1_required_path.csv), [`results/q1_customer_payoff.csv`](../results/q1_customer_payoff.csv)). The AI value is $7.6tn to $8.1tn across the three discount rates. The 18 required paths (3 rates, 3 margins, 2 starting points) need $1.7tn to $6.8tn of AI revenue in 2035, $3.2tn in the middle case. In the central customer case US businesses pay about $1.34tn for AI in 2035, so profits must grow 6.2% a year after inflation against the usual 3.3%, a pace reached in 2 of the 70 nine-year stretches since 1947. The mildest case needs 4.1% and the harshest 11.9%.
 
-Unit tests (`tests/test_q1.py`): (1) plugging the solved g back in reproduces the AI value to within 0.1%; (2) a higher margin gives a lower required g; (3) a higher discount rate gives a higher required g.
+### Step 23. Q1, whether any company has grown that fast
 
-The paper discloses: no firm reports AI revenue for 2023; only two of five give dollar figures; a run-rate is not a year's revenue and annualised quarters overstate calendar-2026 revenue; "more than" figures are floors; Meta's AI payoff sits inside its ad revenue, outside both starting points; Microsoft's AI figure includes Copilot, outside Azure; the AI value counts every change in expectations since 2022 as AI; the constant-growth shape is an assumption; the Nvidia group has no AI-only figure.
+`src/analysis/q1_base_rate.py` takes yearly sales of every US listed company from 1980 to 2025 in 2025 dollars (deflated with the consumer price index). For each company and start year with real sales of at least half a starting point (companies of comparable size), it measures real sales growth over the next nine years, matching the 2026 to 2035 path, and counts how often it reached the required rate. A company that disappears within the nine years counts as not reaching it.
 
-**Done when:** the CSV and chart exist and the three tests pass.
+**What ran.** On 25 Nov 2026 ([`results/q1_base_rate.csv`](../results/q1_base_rate.csv)). Of the 506 companies with at least $31bn of real sales in some year, 12 kept up 20% real growth a year for nine years, i.e. 0.5% of the 6,256 company and start-year cases. Of the 27 companies above $234bn, none kept up even 10%. In 2025 dollars the median required 2035 revenue, $2.4tn to $2.7tn, is close to the most the five largest US companies ever sold together in one year, $3.05tn in 2012.
 
-### Step 23. Q1: has any company ever grown that fast?
+### Step 24. Q2, whether high-AI companies pulled ahead after ChatGPT
 
-`src/analysis/q1_base_rate.py`:
+`src/analysis/q2_event_study.py` compares high-AI with low-AI companies quarter by quarter around ChatGPT's release, with a company effect (each company's own normal level) and a quarter effect (anything that hit every company at once, e.g. COVID or interest rates). ChatGPT reached every company on the same date, so the ordinary two-way fixed-effects event study applies, and the newer estimators for staggered dates are not needed. Revenue per employee is fitted on fiscal years.
 
-1. Pull `gvkey, fyear, sale` from `comp.funda` for 1980 to 2025 with the four standard filters from Step 10. Convert sales to 2025 dollars using the US consumer price index (FRED series `CPIAUCSL`).
-2. For every firm and start year with real sales of at least A₂₀₂₆ ÷ 2 for each starting point (companies of comparable size), compute real sales growth per year over the next 9 years, matching the 2026–2035 path. Firms that disappear before 10 years count as not having achieved it; state this choice in the paper.
-3. Report the share of those firm-start-year cases whose 10-year growth was at least the required g, for each of the nine (w, f_AI) combinations. Also print the full distribution (10th, 50th, 90th, 99th percentile of 10-year growth) so the reader sees where the required g sits.
+Several choices were made by a methods review on 23 Nov 2026, after the plan was written.
 
-**Done when:** `results/q1_base_rate.csv` exists with the number of cases and the share for each combination.
+- **Sample.** A company counts for the quarters it reports, as long as it has at least 4 quarters before 2022 Q4 and 1 after. Keeping only companies present in every quarter would keep only survivors. The sample ends in 2026 Q2, since later quarters hold only early reporters.
+- **Operating margin bounded to between -100% and +100%.** About a fifth of companies go below -100% at some point, so a 1st percentile clip does not tame them. A fixed bound for every quarter cannot create a before and after difference.
+- **Re-centred estimates.** The model needs one quarter as its zero point (2022 Q3). For forecast revisions that quarter was the lowest before ChatGPT, which shifted every estimate up, so the published estimates are moved so that the pre-ChatGPT ones average zero.
+- **p-values.** Errors are clustered by 4-digit industry, since exposure is set by industry. With 162 industries, p-values come from the wild cluster bootstrap (9,999 draws), which keeps its stated error rate with a moderate number of clusters.
+- **Pre-trend check.** The plan's joint test that all 14 pre-ChatGPT estimates are zero rejects too often with this few clusters, so the check is a single linear trend before ChatGPT, over the whole pre-period and over its last two years.
 
-### Step 24. Q2: do high-AI firms pull ahead after ChatGPT?
+Two numbers say how to read a result that is not significant. The smallest detectable effect is about 2.8 times the standard error of the summary estimate, the effect the data would find 80% of the time at the 5% level. The equivalence test (two one-sided tests) supports "too small to matter" only if the 90% interval lies inside a margin fixed in advance. The margins were fixed on 24 Nov 2026, before the full run but after the trial was seen, at 1 point of operating margin, 2% of revenue per employee and 0.2 pre-ChatGPT standard deviations of forecast revisions. The 1-point margin is assumed, so a 0.2 standard deviation version is reported for every outcome. A margin is never widened after the results are seen.
 
-`src/analysis/q2_event_study.py`, on `panel.parquet`, high-AI and low-AI groups only (middle third dropped in the main run).
+The robustness runs each change one choice. They use a continuous score, the GPT-4 ratings, the Felten score, S&P 500 companies only, no technology sector, a start in 2021 Q3 to drop COVID, companies present in every quarter, a 1st and 99th percentile clip on margin, no deep losses before ChatGPT, and a separate linear trend per group.
 
-**Model.** For each outcome y (operating margin, forecast revisions; revenue per employee on annual data):
+**What ran.** On 25 Nov 2026 ([`results/q2_main.csv`](../results/q2_main.csv), [`results/q2_robustness.csv`](../results/q2_robustness.csv)), 563 high-AI against 588 low-AI companies. No outcome moves significantly. Operating margin rose 2.1 points more for high-AI companies (p 0.16), revenue per employee 0.0% (p 0.99) and forecast revisions 2.7 points per 100 analysts (p 0.29). None passes the equivalence test, so the result is inconclusive and does not show that AI had no effect. The data could detect 3.5 points of margin or 6.6% of revenue per employee. Revenue per employee was already drifting before ChatGPT (p 0.003), so that measure is weak. Of the 28 robustness estimates, four have p below 0.10 and all four point up.
 
-y(firm i, quarter t) = firm effect + quarter effect + Σₖ βₖ × [i is high-AI] × [t is k quarters from 2022 Q4] + error
+### Step 25. Q2, whether the gains come from companies that use AI
 
-- The firm effect removes each firm's own normal level. The quarter effect removes whatever hit all firms that quarter (COVID, interest rates).
-- k runs from −15 (2019 Q1) to the latest quarter. k = −1 (2022 Q3) is left out as the reference.
-- βₖ for k ≥ 0 is the extra improvement of high-AI firms, k quarters after ChatGPT.
-- ChatGPT's release date is the same for every firm, so a standard two-way fixed-effects event study is the correct estimator here; the newer staggered-treatment estimators are for cases where firms are treated at different dates.
-- Standard errors are clustered by 4-digit NAICS industry, because the exposure score is assigned by industry.
+Exposure says which companies could use AI, and the labels say which did. `src/analysis/q2_usage.py` joins the AI-stage table to the panel and does three things.
 
-```python
-import pyfixest as pf
-fit = pf.feols("margin ~ i(rel_q, high_ai, ref=-1) | gvkey + quarter",
-               data=panel, vcov={"CRV1": "naics4"})
-```
+1. The adoption curve, i.e. the share of high-AI and low-AI companies at each stage by quarter. If high-AI companies did not adopt faster, the exposure score would not be measuring what we think.
+2. For each company, the change in each outcome (average after ChatGPT minus average before) is regressed on a use measure, with the exposure group as a control and errors clustered by industry. The plan compared companies `using` AI by 2024 Q4 with those that never passed `talks`. The analysis that ran uses two measures, being `using` by 2024 Q4, and the share of quarters from 2022 Q4 to 2024 Q4 at `using`, so heavier users count more.
+3. The gap between talking and using, by sector and quarter.
 
-(Check the `i()` syntax against the current pyfixest documentation; the same model can be built in statsmodels with explicit dummy columns.)
+This is descriptive, not causal, since companies that do well have more money to adopt AI and more good news to report. An outlier check added on 26 Nov 2026 ([`results/q2_usage_checks.csv`](../results/q2_usage_checks.csv)) asks whether a few companies drive the heavier-users result.
 
-**Required outputs:**
+**What ran.** On 25 and 26 Nov 2026. The exposure score tracks real adoption. 23.7% of high-AI rows were at `using` in 2022 against 4.2% of low-AI rows, and 51.9% against 13.0% in 2025. Companies `using` AI by 2024 Q4 did not clearly do better (margin +0.5 points, p 0.59). Heavier users did. Revenue per employee grew 7.8% more (p 0.024) and forecast revisions were 6.7 points better (p 0.015). The link gets stronger without the 157 makers of computers, chips and electronics (+10.3%, p 0.004) and holds without each outcome's top and bottom 1% (+9.1%, p 0.012).
 
-1. An event-study plot per outcome: βₖ with 95% intervals against k, a vertical line at k = 0.
-2. **Pre-trend check:** a joint test that all βₖ for k < −1 are zero. The comparison is only believable if the two groups moved together before ChatGPT. If the test rejects (p < 0.05), report it honestly and treat the after-ChatGPT estimates as suggestive only.
-3. One summary number: the average of βₖ over k ≥ 0, from a model with a single "after" term.
-4. **Smallest detectable effect:** about 2.8 × the standard error of the summary number (2.8 is the large-sample value; the code uses t critical values with industries − 1 degrees of freedom, which give a slightly larger number). This is the effect size the data would detect 80% of the time at the 5% level. If we find nothing, this number tells the reader how big an effect we could have missed.
-5. **Equivalence test ("too small to matter"):** two one-sided tests on the summary number. The claim "no meaningful gain" holds only if its 90% interval lies inside [−δ, +δ]. δ was fixed on 24 Nov 2026, before the full run (the 106-firm trial had been seen; the report says so): 1 percentage point of operating margin, 0.02 in log revenue per employee (about 2%), and 0.2 pre-ChatGPT standard deviations of forecast revisions, the spread taken after removing firm and quarter averages. Every outcome also reports the 0.2 standard deviation version. The reasons for each δ are in `src/analysis/q2_event_study.py`. If the interval crosses δ, the result is "inconclusive", and δ is never widened afterwards.
+### Step 26. Q3, whether shareholders and lenders react
 
-**Robustness** (each is one extra run; put them in one table):
+`src/analysis/q3_lenders.py` measures three reactions to each capex surprise, from the day before the announcement to the day after, since results often come out after the market closes.
 
-- Continuous score instead of top-versus-bottom third.
-- `score_dv` and `score_felten` instead of the main score.
-- S&P 500 firms only (list from Step 6).
-- Excluding the technology sector (`gsector = '45'`), to check the result is not just "tech had a good few years".
-- Starting the sample in 2021 Q3, to drop the COVID period.
+- The share reaction is the builder's return minus the S&P 500's.
+- The CDS reaction is the change in the builder's 5-year spread minus the other builders' average change.
+- The bond reaction is the change in the builder's volume-weighted bond price minus the other builders' bond return, so that interest-rate moves cancel out. The plan measured raw price changes, which would have mixed in rate moves.
 
-**Done when:** plots, `results/q2_main.csv` and `results/q2_robustness.csv` exist, and the pre-trend p-values are in the main table.
+The CDS and bond controls need at least 5 other builders. Each reaction is regressed on the surprise with errors clustered by builder, for all events and separately for heavy and light borrowers, split at the median of debt over assets in the quarter before the announcement.
 
-### Step 25. Q2: do the gains come from firms that actually use AI?
-
-`src/analysis/q2_usage.py`, joining `ai_stage.parquet` to the panel.
-
-1. **Adoption curve:** share of high-AI and of low-AI firms at each stage, by quarter. If high-AI firms do not adopt faster than low-AI firms, the exposure score is not measuring what we think.
-2. **Gains by adoption:** within high-AI firms, compare the change in each outcome (average after ChatGPT minus average before) for firms that reached `using` by 2024 Q4 against firms that never passed `talks`.
-3. **Hype gap:** by sector and quarter, share of firms at `talks` or above minus share at `using`.
-4. State in the paper that item 2 is descriptive, not causal: firms that are doing well have more money to adopt AI and more good news to report, so adopters may have been stronger firms to begin with.
-
-**Done when:** `results/q2_usage.csv` and the adoption chart exist, with every cell covering at least 5 firms.
-
-### Step 26. Q3 (stretch): do lenders see more risk?
-
-`src/analysis/q3_lenders.py`, using Step 12's files. For each capex-surprise event (firm, announcement date d):
-
-1. **Stock reaction:** the firm's return from the close of day d−1 to the close of day d+1, minus the S&P 500's return over the same days. Results are often announced after the market closes, which is why the window includes d+1.
-2. **CDS reaction:** change in the 5-year spread from d−1 to d+1, minus the average change across the other builders with no announcement in that window.
-3. **Bond reaction** (if kept): change in the volume-weighted price from the last trade day before d to the first trade day after d+1, averaged across the firm's bonds.
-4. Regress each reaction on the capex surprise, with standard errors clustered by firm. Then split events into heavy and light borrowers at the median of debt ÷ assets (`(dlttq + dlcq) / atq`) and estimate separately.
-5. The pattern of interest: after a positive surprise, the stock does not fall but the CDS spread rises, and more so for heavy borrowers.
-6. With a few hundred events at most, the estimates will be imprecise. Report the event count and the confidence intervals, and do not oversell.
-
-**Done when:** `results/q3_reactions.csv` and one chart (stock vs CDS reaction, heavy vs light borrowers) exist.
+**What ran.** On 25 Nov 2026 ([`results/q3_reactions.csv`](../results/q3_reactions.csv)), 310 share events of 22 builders, 246 bond events of 18 and 195 CDS events of 16. None of the 40 estimates has a clustered p-value below 0.05, and the smallest is 0.25. So neither shareholders nor lenders react measurably, though with a few hundred events the intervals are wide, e.g. -3.6 to +3.3 percentage points of share return for a surprise of 100% of the forecast.
 
 ---
 
 ## Phase 7. Pipeline, charts, demo, paper
 
-### Step 27. Wrap the pipeline in Airflow (as in HW2)
+### Step 27. Wrap the pipeline in Airflow
 
-Do this after the scripts work on their own. Airflow's job is to run them in the right order and show the dependency graph in the paper and demo.
+Airflow runs the scripts in the right order from one trigger and shows the dependency graph for the paper and the demo. [`dags/capex_pipeline.py`](../dags/capex_pipeline.py) has one Bash task per script, in Airflow 2.10.5 installed in its own environment so its pinned packages never clash with the project's. It is triggered by hand only, since the WRDS tasks need a Duo approval. In the cloud run the Spark task runs `scripts/run_spark_on_dataproc.sh`. Airflow cannot start a Colab GPU session, so a task waits, checking every 30 minutes for up to 24 hours, until all call labels are in the bucket. A run setting, `refresh_ingest`, skips the 7 download tasks to rerun everything after them on the data already pulled.
 
-1. Install locally, as in HW2:
+The plan was a test run on one quarter of filings. The team ran the whole cloud pipeline instead, since that shows the real system working.
 
-```bash
-export AIRFLOW_HOME=$PWD/airflow_home
-pip install "apache-airflow==2.10.5" \
-  --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-2.10.5/constraints-3.11.txt"
-airflow standalone            # prints an admin password; UI at http://localhost:8080
-```
+**What ran.** On 26 Nov 2026, with `refresh_ingest` off, 16 of the 23 tasks passed on the first try in 1 hour 22 minutes. The 7 download tasks were skipped on purpose, since downloading again could change the data under the frozen results, e.g. when WRDS revises past quarters. Two tasks took most of the time, the Spark job on Dataproc (19.3 minutes) and the Q2 event study (52.4 minutes, mostly the wild bootstrap). Every result table and PNG chart came out byte for byte the same as the committed version. The screenshot is [`screenshots/airflow_cloud_run.png`](screenshots/airflow_cloud_run.png), and the trial run's is [`screenshots/airflow_trial_run.jpg`](screenshots/airflow_trial_run.jpg).
 
-   Set `dags_folder` in `airflow_home/airflow.cfg` to the repo's `dags/` folder.
-2. `dags/capex_pipeline.py`: one `BashOperator` per script, manual trigger only (`schedule=None`). Remember the trailing space when a `bash_command` ends in a script name (the Jinja rule from the HW2 tutorial).
+### Step 28. Load results into BigQuery and make the charts
 
-```python
-from airflow import DAG
-from airflow.operators.bash import BashOperator
-import pendulum
+`src/charts/load_bigquery.py` loads the public result tables into a BigQuery dataset, `capex`, so they can be queried with SQL in the demo. It reads only a fixed list of result files and refuses any row under 5 companies. It uses Google's Python client instead of the plan's `bq` command, because the client uses the same sign-in as the bucket. `src/charts/make_charts.py` draws every figure from `results/` into `results/figures/`, as PNG and PDF, with one message per chart stated in its title, plain axis labels with units and no second axis.
 
-with DAG("capex_pipeline", start_date=pendulum.datetime(2026, 11, 14, tz="UTC"),
-         schedule=None, catchup=False) as dag:
-    sec_index   = BashOperator(task_id="sec_index",   bash_command="python src/ingest/sec_index.py ... ")
-    sec_dl      = BashOperator(task_id="sec_download", bash_command="python src/ingest/sec_download.py ... ")
-    spark       = BashOperator(task_id="spark_extract",
-                               bash_command="gcloud dataproc jobs submit pyspark ... ")
-    wrds        = BashOperator(task_id="wrds_pull",   bash_command="python src/ingest/wrds_pull.py ... ")
-    exposure    = BashOperator(task_id="exposure",    bash_command="python src/analysis/exposure.py ... ")
-    panel       = BashOperator(task_id="panel",       bash_command="python src/analysis/panel.py ... ")
-    docs        = BashOperator(task_id="build_docs",  bash_command="python src/llm/build_docs.py ... ")
-    # The LLM runs by hand on Colab, which Airflow cannot start. This task waits for its output.
-    wait_labels = BashOperator(task_id="wait_for_labels",
-                               bash_command="gsutil -q stat gs://$BUCKET/derived/labels/_DONE ",
-                               retries=48, retry_delay=pendulum.duration(minutes=30))
-    stage       = BashOperator(task_id="stage_table", bash_command="python src/llm/build_stage_table.py ... ")
-    q1          = BashOperator(task_id="q1",          bash_command="python src/analysis/q1_reverse_dcf.py ... ")
-    q2          = BashOperator(task_id="q2",          bash_command="python src/analysis/q2_event_study.py ... ")
-    q2_usage    = BashOperator(task_id="q2_usage",    bash_command="python src/analysis/q2_usage.py ... ")
-    charts      = BashOperator(task_id="charts",      bash_command="python src/charts/make_charts.py ... ")
+**What ran.** 20 tables loaded by 26 Nov 2026, and 12 figures drawn, namely `q1_required_path`, `q1_base_rate`, `q1_level_check`, `q1_customer_payoff`, `q2_event_study`, `q2_robustness`, `q2_adoption`, `q2_talk_vs_use`, `q2_usage_effect`, `q3_reactions`, `sys_spark_scaling` and `sys_llm_runs`.
 
-    sec_index >> sec_dl >> spark >> docs >> wait_labels >> stage >> q2_usage
-    wrds >> [exposure, q1]
-    exposure >> panel >> q2 >> q2_usage
-    [q1, q2_usage] >> charts
-```
+### Step 29. Interactive results explorer
 
-   The Colab notebook writes an empty file `derived/labels/_DONE` when labeling finishes.
-3. Trigger the DAG once on a small slice (one quarter of filings) and screenshot the graph view with all tasks green. That screenshot goes in the paper's system section.
+The demo needs a page where a viewer can change the assumptions and see the results move. The plan was a page on GitHub Pages reading the CSVs. The repository is private, GitHub Pages on a private repository needs a paid plan, and the demo should not depend on the classroom's internet. So the explorer, [`explorer/index.html`](explorer/index.html), is a page that opens from a file with no server and no internet. `src/charts/build_explorer.py` bundles the public result tables into `docs/explorer/data.js` and stops if any row covers fewer than 5 companies or the trial settings are used. Charts are drawn with D3, the visualisation library taught in the course, from a local copy.
 
-**Done when:** the small-slice run completes end to end from the Airflow UI.
+**What ran.** Built on 26 Nov 2026, with 10 sections covering the required AI revenue, the customers' profit bar, the base rate, productivity history, AI stage by sector, talking against using, the Q2 event study with its robustness runs, AI users against non-users, the Q3 reactions, and the Spark and labelling costs. The sector chart stops at 2026 Q2, the last quarter Q2 uses, because later quarters are still filling with late filings.
 
-### Step 28. Load results into BigQuery and make the charts (as in HW0)
+### Step 30. Paper
 
-1. Load the public result tables so they can be queried in the demo:
+The paper is at most 10 pages in IEEE format, and its page budget follows the grading weights. It must define every term on first use, back every claim with a number and the table or figure it comes from, mark each number as measured or assumed, and never describe a result more strongly than its interval allows. The limits to state are that the study covers US listed companies only, that companies define AI revenue in different ways, that exposure is set by industry and not by company, that the usage comparison is not causal, that Q3 has few events, and that the label reference is itself a language model.
 
-```bash
-bq --location=$REGION mk -d capex
-bq load --autodetect --source_format=CSV capex.stage_by_industry_quarter \
-    gs://$BUCKET/results/stage_by_industry_quarter.csv
-```
-
-   Only files under `results/` go into BigQuery tables used for the demo.
-2. `src/charts/make_charts.py` produces these figures from `results/`:
-
-| # | Chart | Source |
-|---|---|---|
-| 1 | Required AI revenue path vs reported, with band | Step 22 |
-| 2 | Where the required growth sits in the historical distribution | Step 23 |
-| 3 | Event-study plot, one per outcome | Step 24 |
-| 4 | Share of firms at each AI stage by quarter, by sector | Step 20 |
-| 5 | Adoption and gains: users vs talkers | Step 25 |
-| 6 | Stock vs CDS reaction to capex surprises (if Q3 done) | Step 26 |
-| 7 | Spark speedup vs workers; LLM speed and cost | Steps 19, 21 |
-
-   Chart rules: one message per chart, stated in its title; axis labels in plain words with units; no dual axes; label lines directly.
-3. **Privacy check on every public table and chart:** no cell or point is based on fewer than 5 firms, and no WRDS firm-level value appears. The six named Big Tech firms in Q1 use market values and reported figures that are public; cite the public source (the firm's own filings) for those.
-
-**Done when:** all figures are saved as PNG and PDF under `results/figures/`.
-
-### Step 29. Interactive explorer for the demo (third thing to cut)
-
-A single static web page that reads `results/stage_by_industry_quarter.csv` and lets the viewer pick a sector and see the stage shares over time, plus the Q1 chart with a margin and discount-rate selector. Build it with plain HTML and a charting library, host it with GitHub Pages from the repo's `docs/` folder. It contains only the public result tables.
-
-If cut: show the static charts and a live BigQuery query in the demo instead.
-
-**Done when:** the page loads from the GitHub Pages URL on a phone and a laptop.
-
-### Step 30. Paper (draft by 1 Dec, final 18 Dec)
-
-10 pages maximum including title, authors and abstract. Suggested page budget follows the grading weights:
-
-| Section | Pages | Must contain |
-|---|---|---|
-| Abstract and introduction | 1 | The question, the three sub-questions, the headline finding for each |
-| Related work | 0.5 | Mauboussin and Rappaport (reverse DCF), Mauboussin and Callahan 2026 (base rates), Sequoia and Goldman Sachs 2024 (top-down spending gap), Eisfeldt, Schubert and Zhang 2023 (stock reaction of exposed firms), Eloundou et al. 2023 and Felten et al. (exposure scores). For each: what it showed, what it left open |
-| Data and preparation | 1 | Table of sources with measured sizes; the 3 Vs; sample rules; the new AI-stage dataset |
-| Methods | 2.5 | Q1 model with the equations; Q2 model, pre-trend logic, smallest detectable effect; labeling guide, prompt design, blind test design |
-| Experiments | 2 | Results for Q1, Q2, usage check, Q3 if done; LLM accuracy against humans and baseline; robustness table |
-| System | 2.5 | Architecture diagram; Airflow graph screenshot; Spark scaling table and chart; LLM speed and cost table; design choices and trade-offs (why raw HTML is cleaned in Spark, why vLLM, why the LLM step is manual) |
-| Conclusion | 0.5 | What we can and cannot say; limits |
-
-Limits to state plainly: the gains measure covers US listed firms only, so it misses consumers, private firms and foreign buyers; AI revenue definitions differ across firms; exposure is assigned by industry, not by firm; the usage comparison is not causal; Q3 has few events.
-
-Writing rules: define every term on first use; every claim has a number and the table or figure it comes from; mark each number as measured or assumed; no result is described more strongly than its confidence interval allows.
-
-**Done when:** the PDF is 10 pages or fewer and a teammate who did not write a section can explain its main result after one read.
+**What ran.** Drafted on 26 Nov 2026 in [`paper/main.tex`](../paper/main.tex), 10 pages. It still needs the authors' UNIs, the public repository link and the video link.
 
 ### Step 31. Code release (18 Dec)
 
-1. Search the repo's full history for secrets and data: no `.pgpass`, no passwords, no Parquet or CSV with WRDS content, no transcript text. `git log --all --stat | grep -iE "parquet|pgpass|\.env"` should print nothing unexpected.
-2. `README.md` has: what the project does; setup (Phase 1); how to run each stage; which stages run on public SEC data alone and which need a WRDS account; software versions; measured run times and costs.
-3. Make the repository public. Add an open-source license file (MIT).
-4. Confirm a fresh clone can run Steps 7–8 on one quarter of filings using only the README.
+1. Check the repository's full history for secrets and data, i.e. no password files, no keys, no Parquet or CSV files with WRDS content, no transcript text.
+2. Make sure the README says what the project does, how to set it up, how to run each stage, which stages need a WRDS account, the software versions, and the measured run times and costs.
+3. Publish the code with an MIT licence.
+4. A teammate on a clean machine runs Steps 7 and 8 on one quarter of filings using only the documentation.
 
-**Done when:** a teammate on a clean machine reproduces the one-quarter run.
+**Status.** Not started. Two decisions are open. The first is a proposal to publish a new public repository holding one fresh commit with only the files meant for the public, and keep this repository private, because past commits hold internal notes that deleting files now would not remove. Rewriting this repository's history instead would break the teammates' copies. The second is to move the SEC contact email out of the two config files into an environment variable, since a personal email should not sit in public code.
 
 ### Step 32. Demo (11 Dec), video and cleanup (18 Dec)
 
-1. **Demo, about 5 minutes:** the Airflow graph; a Dataproc job running on a small slice; one document going through the LLM with its JSON answer (an SEC document, never a call transcript); the explorer or the charts. Rehearse once with the Wi-Fi off, using recorded screen captures as backup for anything that needs the network.
-2. **Video:** record the presentation, upload to YouTube, put the link in the README and the paper.
-3. **Cleanup after grades are final:**
+1. **Demo, about 5 minutes.** The Airflow graph, a Dataproc job on a small slice, one SEC snippet going through the model with its JSON answer (never a call snippet), and the results explorer. A rehearsal with the Wi-Fi off, with recorded screen captures as backup for anything that needs the network.
+2. **Video.** Record the presentation, upload it to YouTube, and put the link in the README and the paper.
+3. **Cleanup after grades are final.** Check that no Dataproc cluster or virtual machine is left running, delete the `wrds/` and `derived/` folders of the bucket, and delete WRDS extracts from laptops and Colab storage. Keep the SEC filings, `results/` and the repository.
 
-```bash
-gcloud dataproc clusters list --region=$REGION          # must be empty
-gcloud compute instances list                            # must be empty
-gsutil -m rm -r gs://$BUCKET/wrds gs://$BUCKET/derived   # delete all WRDS-derived data
-```
-
-   Also delete WRDS extracts from laptops and from Colab storage. Keep `raw/sec`, `results/` and the repo.
-
-**Done when:** the three commands confirm nothing is running and the WRDS folders are gone.
+**Status.** Not started.
 
 ---
 
-## Appendix A. Facts already measured on our WRDS subscription
+## Appendix A. WRDS tables measured before the run
 
-| Item | Value | Measured |
+These describe the size and coverage of the WRDS tables on Columbia's subscription, measured before the pulls.
+
+| Table | Size and coverage | Measured |
 |---|---|---|
-| `ciq_transcripts.ciqtranscriptcomponent` | 94 million rows, 65 GB, through 31 Oct 2026 | 9 Nov 2026 |
+| Capital IQ transcript speaker turns | 94 million rows, 65 GB, to 31 Oct 2026 | 9 Nov 2026 |
 | One month of AI speaker turns | about 10,900 turns, 35 MB, 172 seconds to pull | 9 Nov 2026 |
-| `trace_standard.trace` | 328 million trades, 73 GB, through 17 Sep 2026 | 9 Nov 2026 |
-| `markit.cdsYYYY` | about 55 million rows a year, through Nov 2026 | 9 Nov 2026 |
-| `fisd.fisd_mergedissue` | 773,000 bond issues | 9 Nov 2026 |
-| `ibes.statsum_xepsus` capex (`CPX`) | through 20 Aug 2026 | 20 Nov 2026 |
-| `comp.secd` daily prices | through 19 Nov 2026 | 20 Nov 2026 |
-| EDGAR 2025 | 6,690 10-Ks, 17,289 10-Qs | 9 Nov 2026 |
-| Not available to us | CRSP after 2024, IBES KPI, Capital IQ transactions, SDC, PitchBook, short interest; Revelio job postings are too large to aggregate (query timed out) | 9 Nov 2026 |
+| TRACE bond trades | 328 million trades, 73 GB, to 17 Sep 2026 | 9 Nov 2026 |
+| Markit CDS, one table per year | about 55 million rows a year, to Nov 2026 | 9 Nov 2026 |
+| Mergent FISD bond issues | 773,000 issues | 9 Nov 2026 |
+| IBES quarterly capital spending forecasts | to 20 Aug 2026 | 20 Nov 2026 |
+| Compustat daily prices | to 19 Nov 2026 | 20 Nov 2026 |
+| Not available on the subscription | CRSP after 2024, IBES KPI, Capital IQ transactions, SDC, PitchBook, short interest. Revelio job postings are too large to aggregate (the query timed out) | 9 Nov 2026 |
 
-## Appendix B. Things in this plan that are estimates or unverified
+## Appendix B. Estimates in the original plan and what was found
 
-Check each when you reach its step, and replace it with the measured value in the README.
-
-| Item | Step | Status |
+| Item in the 20 Nov plan | Step | What was found |
 |---|---|---|
-| Number of study firms (about 1,750) | 6 | Measured with a near-identical query; record the exact count |
-| S&P 500 list has 434 firms, not 500 | 6 | Unexplained; investigate before use |
-| SEC download time (10–15 hours) and size (30–60 GB) | 7 | Estimate; measure on the first 1,000 filings |
-| Free-trial CPU cap and the quota needed | 2 | Check the Quotas page |
-| Dataproc image version `2.2-debian12` | 8 | Current when written; use the latest 2.x if rejected |
-| Markit tickers for builders outside the confirmed table | 12 | Look up in `markit.redent` |
-| TRACE cancel/correction cleaning rules | 12 | Follow the WRDS TRACE documentation |
-| vLLM `response_format` vs `guided_json` option name | 16 | Depends on the installed version |
-| Colab compute-unit rates and total LLM cost ($10–30) | 16 | Read from the Resources panel; compute before the full run |
-| pyfixest `i()` syntax | 24 | Check current documentation |
+| About 1,750 study companies | 6 | 1,764 |
+| S&P 500 list of 434 companies, not 500 | 6 | Not explained. The robustness check ran on the list as it is |
+| SEC download of about 187,000 filings, 10 to 15 hours, 30 to 60 GB | 7 | Only the study companies' filings were needed, 51,829 filings, 1.7 hours for the 48,754 new ones, 7.63 GB stored |
+| Free-trial CPU cap and quota | 2 | One 20-CPU cluster at a time |
+| Dataproc image `2.2-debian12` | 8 | Ran, with NumPy upgraded on the cluster |
+| Markit tickers of the builders | 12 | Looked up in Markit's entity list and confirmed by a person |
+| vLLM's name for the JSON-format option | 16 | Settled in the trial and kept in `src/llm/` |
+| Colab cost of $10 to $30 for the language model | 16 | $1.38 of Colab compute for the call labelling, plus a $12.82 OpenAI bill for the SEC labelling |
+| pyfixest syntax | 24 | Settled in the code, with a wild cluster bootstrap added |

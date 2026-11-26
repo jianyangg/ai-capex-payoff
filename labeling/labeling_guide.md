@@ -1,6 +1,8 @@
 # Labelling guide: how far has this firm got with AI?
 
-This guide is the one standard for everyone who labels: the three of us by hand, and the LLM (Qwen3-8B), whose prompt copies the "Stages" and "Rules" sections word for word. If a human label and the LLM label disagree, this guide decides who is right. That is why Step 18's accuracy check only means something if we all label by it.
+This guide is the one standard for everyone who labels a unit. That covers the people who label the development set by hand, the two LLMs that label every unit (`gpt-6-luna` for SEC filings, Qwen3-8B for earnings calls) and Claude Fable 5.2, which labelled the 250-unit test set blind to give the reference labels for Step 18. The LLMs' prompt (`src/llm/prompt.py`) copies the "Stages", "Use type", "Rules" and "Hard cases and the decision taken" sections word for word. If two labels of the same unit disagree, this guide decides which is right. That is why Step 18's accuracy check only means something if every labeller follows it.
+
+Editing any of those four sections changes the prompt, and so the prompt version saved with every label. Labels made under the old wording would then no longer match the guide.
 
 ## What you are labelling
 
@@ -86,4 +88,6 @@ All three of us label the same 10 units, drawn by `python -m src.llm.draw_sheet 
 2. Save your own copy as `labeling/guide_check_10_<your initials>.csv`, e.g. `guide_check_10_jl.csv`.
 3. Fill in `stage`, `use_type` and `evidence` for each row, following this guide.
 
-The easier way is the form: `python -m src.llm.label_form labeling/guide_check_10.csv` writes `labeling/guide_check_10_form.html`, with one card per unit, the AI terms highlighted and a button that copies your answers. In the laptop trial run, one person labels alone, starting from draft labels (`--drafts labeling/guide_check_10_drafts.csv`). That trial only checks the form and the guide's wording. For the real run each person labels without drafts, since a draft pulls the labeller towards it.
+The easier way is a form. `python -m src.llm.label_form labeling/guide_check_10.csv` writes `labeling/guide_check_10_form.html`, with one card per unit, the AI terms highlighted and a button that copies your answers. Each person should label without draft labels, since a draft pulls the labeller towards it.
+
+What was actually done: in the laptop trial one person labelled the 10 units alone, starting from draft labels (`--drafts labeling/guide_check_10_drafts.csv`), and kept all 10. That only checked the form and the guide's wording. The full run reused the trial's guide unchanged and did not repeat the check with three people, so the project has no figure for how often two people agree.

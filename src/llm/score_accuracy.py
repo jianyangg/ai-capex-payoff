@@ -1,7 +1,7 @@
-"""Score the LLM and the keyword baseline against the blind hand labels (Step 18).
+"""Score the LLM and the keyword baseline against blind reference labels (Step 18).
 
 Run with:  python -m src.llm.score_accuracy --sources sec call
-(after all three labellers have saved their answers; see the README)
+(after all three labellers have saved their answers)
 
 Or, to score the SEC units against one answers file that labels every SEC
 test unit once, instead of the three labellers' files:

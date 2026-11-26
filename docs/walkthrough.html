@@ -32,48 +32,50 @@
   figure svg, figure img { width: 100%; height: auto; display: block; }
   figcaption { color: var(--ink-2); font-size: 14px; margin-top: 8px; }
   nav { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 18px; margin: 20px 0; }
-  nav ol { margin: 4px 0; padding-left: 20px; }
+  nav ul { margin: 4px 0; padding-left: 20px; }
   a { color: var(--blue); }
+  /* On narrow screens a wide table scrolls inside itself, so the page never scrolls sideways. */
+  @media (max-width: 640px) { table { display: block; overflow-x: auto; } }
   svg text { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; }
 </style>
 </head>
 <body>
 <main>
 
-<h1>AI Capex Payoff: how the whole project works</h1>
-<p class="lead">A walkthrough of the laptop trial run, from raw data to results. For each part it says what is done, how it works and why it is needed. Numbers are from the trial run of 23 Nov 2026 unless stated otherwise.</p>
+<h1>How the AI Capex Payoff project works</h1>
+<p class="lead">A walkthrough of the project from raw data to results. For each part it says what is done, how it works and why it is needed. Numbers are from the full cloud run of 24 to 26 Nov 2026, which covers 1,764 US firms, unless the text says they come from the earlier laptop trial of 106 firms.</p>
 
-<div class="tldr"><strong>The short version.</strong> The five biggest AI builders' share prices assume AI revenue of about $3tn a year by 2035, which needs growth no large firm has ever managed. Firms in industries AI should help have not pulled ahead since ChatGPT, and firms that say they use AI do no better than firms that do not. Lenders do not treat the builders' extra AI spending as riskier. All of this is from a trial on about 100 firms; the full run covers 1,764.</div>
+<div class="tldr"><strong>The short version.</strong> The share prices of Microsoft, Alphabet, Amazon, Meta and Oracle on 23 Nov 2026 need $1.7tn to $6.8tn of AI revenue a year by 2035, $3.2tn in the middle case. For their customers to pay that and still gain, US corporate profits would have to grow 6.2% a year after inflation for nine years, a pace reached in only 2 of the 70 nine-year stretches since 1947. Firms in AI-exposed industries have adopted AI fast but show no clear gain since ChatGPT, and firms that used AI in more quarters are ahead on revenue per employee, which is a link and not proof of cause. Shareholders and lenders of 22 AI builders do not react when the builders spend more than analysts expected.</div>
 
 <nav>
 <strong>Contents</strong>
-<ol>
+<ul>
   <li><a href="#question">The question and the three sub-questions</a></li>
   <li><a href="#pipeline">The pipeline, end to end</a></li>
   <li><a href="#data">Getting the data</a></li>
   <li><a href="#labels">Turning text into AI stages</a></li>
-  <li><a href="#q1">Q1: what do share prices require?</a></li>
-  <li><a href="#q2">Q2: did AI-exposed firms pull ahead?</a></li>
-  <li><a href="#q3">Q3: do lenders see more risk?</a></li>
-  <li><a href="#system">Running it: Airflow, charts and the licence</a></li>
-  <li><a href="#trial">What the trial leaves for the main run</a></li>
-</ol>
+  <li><a href="#q1">Q1. What do share prices require?</a></li>
+  <li><a href="#q2">Q2. Did AI-exposed firms pull ahead?</a></li>
+  <li><a href="#q3">Q3. Do shareholders and lenders react?</a></li>
+  <li><a href="#system">Running it on Google Cloud and Airflow</a></li>
+  <li><a href="#trial">The laptop trial and the full run</a></li>
+</ul>
 </nav>
 
 <!-- ============================================================ -->
-<h2 id="question">1. The question</h2>
-<p>Big Tech is spending hundreds of billions of dollars a year on AI data centres ("capex", i.e. capital spending on buildings and equipment). The project asks whether that spending is likely to pay off, from three angles:</p>
+<h2 id="question">The question</h2>
+<p>Big Tech is spending hundreds of billions of dollars a year on AI data centres ("capex", i.e. capital spending on buildings and equipment). The project asks whether that spending is likely to pay off, from three angles.</p>
 <table>
   <tr><th>Question</th><th>Who it looks at</th><th>What it measures</th></tr>
-  <tr><td><strong>Q1</strong> What AI revenue do share prices require, and has any firm ever grown that fast?</td><td>The builders: Microsoft, Alphabet, Amazon, Meta, Oracle</td><td>The AI revenue path that justifies today's market value</td></tr>
-  <tr><td><strong>Q2</strong> Did the firms AI should help pull ahead after ChatGPT?</td><td>The customers: 1,764 US listed firms</td><td>Margin, revenue per employee, analyst forecast revisions</td></tr>
-  <tr><td><strong>Q3</strong> Do shareholders and lenders react when builders spend more than expected?</td><td>About 30 AI builders and their lenders</td><td>Share price, CDS and bond moves around spending announcements</td></tr>
+  <tr><td><strong>Q1</strong> How much AI revenue do the builders' share prices require, and has any large company ever grown that fast?</td><td>The five builders, i.e. Microsoft, Alphabet, Amazon, Meta and Oracle</td><td>The AI revenue path that justifies today's market value, and the profit US businesses would need to earn to pay for it</td></tr>
+  <tr><td><strong>Q2</strong> Did firms in AI-exposed industries pull ahead after ChatGPT, and do the firms that actually use AI do better?</td><td>The customers, i.e. 1,764 US listed firms</td><td>Operating margin, revenue per employee and analyst forecast revisions</td></tr>
+  <tr><td><strong>Q3</strong> Do shareholders and lenders react when these companies spend more than analysts expected?</td><td>23 AI builders (the five plus chip, server, network and data-centre firms such as Nvidia, Broadcom and Equinix)</td><td>Share price, CDS and bond moves around spending announcements</td></tr>
 </table>
-<p>Q1 sizes the bill. Q2 checks whether the people who would pay it are getting value. Q3 checks whether the people funding the buildout are worried. The project does not yet join Q1 and Q2 in dollars (whether customers' gains could ever add up to the revenue Q1 requires); that would be one extra back-of-envelope calculation.</p>
+<p>Q1 sizes the bill and asks what customers must earn to pay it. Q2 checks whether those customers are getting value yet. Q3 checks whether the people funding the buildout are worried.</p>
 
 <!-- ============================================================ -->
-<h2 id="pipeline">2. The pipeline, end to end</h2>
-<p>Everything runs as one chain of scripts. Each script reads files written by the one before it and writes its own, so any step can be rerun on its own. Airflow (section 8) runs the chain in order.</p>
+<h2 id="pipeline">The pipeline, end to end</h2>
+<p>Everything runs as one chain of scripts. Each script reads files written by the one before it and writes its own, so any step can be rerun on its own. Airflow runs the chain in order (see <a href="#system">Running it</a>).</p>
 
 <figure>
 <svg viewBox="0 0 820 560" role="img" aria-label="Pipeline diagram from data sources to charts">
@@ -93,17 +95,15 @@
     .lane { font-size: 12px; fill: #898781; font-weight: 600; letter-spacing: .04em; }
     .ln { stroke: #898781; stroke-width: 1.4; fill: none; marker-end: url(#arr); }
   </style>
-  <!-- lane labels -->
   <text class="lane" x="10" y="22">SOURCES</text>
   <text class="lane" x="10" y="152">PROCESSING</text>
   <text class="lane" x="10" y="292">LABELLING</text>
   <text class="lane" x="10" y="412">ANALYSIS</text>
   <text class="lane" x="10" y="522">OUTPUT</text>
 
-  <!-- sources -->
   <rect class="box src" x="10" y="32" width="185" height="62"/>
   <text class="t" x="22" y="56">SEC EDGAR (public)</text>
-  <text class="s" x="22" y="76">10-K and 10-Q reports since 2019</text>
+  <text class="s" x="22" y="76">10-K and 10-Q, 2019 to 2026</text>
   <rect class="box lic" x="210" y="32" width="190" height="62"/>
   <text class="t" x="222" y="56">WRDS (licensed)</text>
   <text class="s" x="222" y="76">accounts, analysts, calls, CDS</text>
@@ -112,56 +112,51 @@
   <text class="s" x="427" y="76">jobs by industry, AI exposure</text>
   <rect class="box src" x="620" y="32" width="190" height="62"/>
   <text class="t" x="632" y="56">Company IR pages, FRED</text>
-  <text class="s" x="632" y="76">AI revenue, inflation, rates</text>
+  <text class="s" x="632" y="76">AI revenue, profits, inflation</text>
 
-  <!-- processing -->
   <rect class="box" x="10" y="162" width="185" height="78"/>
-  <text class="t" x="22" y="186">Spark extraction</text>
-  <text class="s" x="22" y="206">AI passages from 3,075 reports</text>
-  <text class="s" x="22" y="224">4,494 passages, 93 seconds</text>
+  <text class="t" x="22" y="186">Spark on Dataproc</text>
+  <text class="s" x="22" y="206">61,888 AI passages from</text>
+  <text class="s" x="22" y="224">51,829 reports, 14.7 min</text>
   <rect class="box lic" x="210" y="162" width="190" height="78"/>
   <text class="t" x="222" y="186">Call passages + panel</text>
-  <text class="s" x="222" y="206">4,221 AI passages from calls</text>
-  <text class="s" x="222" y="224">firm x quarter outcome table</text>
+  <text class="s" x="222" y="206">AI turns from earnings calls</text>
+  <text class="s" x="222" y="224">firm by quarter outcomes</text>
   <rect class="box" x="415" y="162" width="190" height="78"/>
   <text class="t" x="427" y="186">Exposure score</text>
   <text class="s" x="427" y="206">one score per industry</text>
   <text class="s" x="427" y="224">high / middle / low thirds</text>
 
-  <!-- labelling -->
   <rect class="box" x="10" y="300" width="185" height="78"/>
   <text class="t" x="22" y="324">Snippets</text>
-  <text class="s" x="22" y="344">9,973 pieces of up to</text>
+  <text class="s" x="22" y="344">109,419 pieces of up to</text>
   <text class="s" x="22" y="362">4,000 characters each</text>
   <rect class="box pub" x="230" y="292" width="300" height="40"/>
-  <text class="t" x="242" y="317">SEC snippets: hosted model (4,882)</text>
+  <text class="t" x="242" y="317">SEC snippets: hosted model (57,407)</text>
   <rect class="box lic" x="230" y="344" width="300" height="40"/>
-  <text class="t" x="242" y="369">Call snippets: own Qwen on Colab (5,091)</text>
+  <text class="t" x="242" y="369">Call snippets: own Qwen on Colab (52,012)</text>
   <rect class="box" x="620" y="300" width="190" height="78"/>
   <text class="t" x="632" y="324">Stage table</text>
   <text class="s" x="632" y="344">one AI stage per firm</text>
   <text class="s" x="632" y="362">per quarter</text>
 
-  <!-- analysis -->
   <rect class="box" x="10" y="420" width="185" height="62"/>
-  <text class="t" x="22" y="444">Q1 reverse DCF + base rate</text>
+  <text class="t" x="22" y="444">Q1 reverse DCF + payoff</text>
   <text class="s" x="22" y="464">uses: WRDS accounts, IR, FRED</text>
   <rect class="box" x="210" y="420" width="190" height="62"/>
   <text class="t" x="222" y="444">Q2 event study</text>
   <text class="s" x="222" y="464">uses: panel, exposure score</text>
   <rect class="box" x="415" y="420" width="190" height="62"/>
-  <text class="t" x="427" y="444">Q3 lender reactions</text>
+  <text class="t" x="427" y="444">Q3 market reactions</text>
   <text class="s" x="427" y="464">uses: WRDS surprises, CDS, bonds</text>
   <rect class="box" x="620" y="420" width="190" height="62"/>
   <text class="t" x="632" y="444">Q2 AI users vs non-users</text>
   <text class="s" x="632" y="464">uses: stage table, panel</text>
 
-  <!-- output -->
   <rect class="box out" x="210" y="500" width="395" height="50"/>
-  <text class="t" x="222" y="522">Result tables (groups of 5+ firms only) and 9 charts</text>
-  <text class="s" x="222" y="540">results/*.csv and results/figures/</text>
+  <text class="t" x="222" y="522">Result tables (groups of 5+ firms only), 12 charts</text>
+  <text class="s" x="222" y="540">results/, BigQuery and the results explorer</text>
 
-  <!-- arrows: only where nothing is crossed -->
   <path class="ln" d="M102,94 V160"/>
   <path class="ln" d="M305,94 V160"/>
   <path class="ln" d="M510,94 V160"/>
@@ -177,43 +172,43 @@
   <path class="ln" d="M510,482 V498"/>
   <path class="ln" d="M715,482 C715,505 640,522 607,525"/>
 </svg>
-<figcaption>Orange boxes hold licensed WRDS data or text, which never leaves our own machines. Blue is the hosted model, which only ever sees public SEC text. Green is what can be published.</figcaption>
+<figcaption>Orange boxes hold licensed WRDS data or text, which stays on our laptops and in our private Cloud Storage bucket. Blue is the hosted model, which only ever sees public SEC text. Green is what can be published. Counts are from the full run.</figcaption>
 </figure>
 
 <!-- ============================================================ -->
-<h2 id="data">3. Getting the data</h2>
+<h2 id="data">Getting the data</h2>
 <p>This part collects everything the three questions need and fixes which firms are in the study.</p>
 
 <h3>Which firms</h3>
-<p>The study covers <strong>1,764 firms</strong>: US-based, not banks or utilities (their profits work differently), worth at least $300M at end-2022 (smaller firms have patchy data) and followed by stock analysts (Q2 uses analysts' forecast changes). The laptop trial uses <strong>106</strong> of them: the 6 Big Tech firms, which Q1 and Q3 are about, plus 100 picked at random in proportion to each sector's size.</p>
-<div class="why">Why fix the list first: every later step works on the same firms, so the results from different steps can be joined.</div>
+<p>The study covers <strong>1,764 firms</strong>. A firm is in if it is US-based, was worth at least $300M on 30 Dec 2022 (smaller firms have patchy data) and was followed by at least one stock analyst (Q2 uses analysts' forecast changes). Banks and other financial firms, and utilities, are left out, because their margins cannot be compared with other firms'. The earlier laptop trial used 106 of them, i.e. the 6 Big Tech firms plus 100 picked at random in proportion to each sector's size.</p>
+<div class="why">The list is fixed first so that every later step works on the same firms, and the results from different steps can be joined.</div>
 
 <h3>What comes from where</h3>
 <table>
   <tr><th>Data</th><th>Source</th><th>Used for</th></tr>
   <tr><td>Annual and quarterly reports (10-K, 10-Q)</td><td>SEC EDGAR, free and public</td><td>Finding what firms say about AI</td></tr>
   <tr><td>Earnings call transcripts</td><td>WRDS (licensed)</td><td>A second, often earlier, view of AI use</td></tr>
-  <tr><td>Company accounts, share prices</td><td>WRDS: Compustat, CRSP</td><td>Q1 values, Q2 outcomes, Q1 base rate history since 1980</td></tr>
-  <tr><td>Analyst forecasts</td><td>WRDS: IBES</td><td>Q2 forecast revisions, Q3 capex surprises</td></tr>
-  <tr><td>CDS prices, bond trades</td><td>WRDS</td><td>Q3 lender reactions</td></tr>
-  <tr><td>Jobs by industry; AI exposure of each job</td><td>US Bureau of Labor Statistics (May 2022); Eloundou et al. (2023)</td><td>Q2 exposure score</td></tr>
-  <tr><td>Reported AI revenue, cloud revenue</td><td>Company earnings releases and IR pages</td><td>Q1 starting points</td></tr>
-  <tr><td>Inflation expectations, Treasury yields</td><td>FRED (St Louis Fed)</td><td>Q1 real growth, discounting</td></tr>
+  <tr><td>Company accounts, share prices</td><td>WRDS (Compustat)</td><td>Q1 values and sales history since 1980, Q2 outcomes</td></tr>
+  <tr><td>Analyst forecasts</td><td>WRDS (IBES)</td><td>Q2 forecast revisions, Q3 capex surprises</td></tr>
+  <tr><td>CDS prices, bond trades</td><td>WRDS (Markit, TRACE)</td><td>Q3 lender reactions</td></tr>
+  <tr><td>Jobs by industry, and AI exposure of each job</td><td>US Bureau of Labor Statistics (May 2022), Eloundou et al. (2023), Felten, Raj and Seamans (2023)</td><td>Q2 exposure score</td></tr>
+  <tr><td>Reported AI revenue, cloud revenue, US share of revenue</td><td>The builders' filings and investor pages, read by hand</td><td>Q1 starting points and customer payoff</td></tr>
+  <tr><td>US corporate profits, inflation, Treasury yields, output per hour</td><td>FRED (St Louis Fed), 1947 to 2025</td><td>Q1 discounting and customer payoff</td></tr>
 </table>
-<p>The trial downloaded 3,075 reports (766 annual, 2,309 quarterly), 2,855 earnings calls and 336 capex surprises for 22 builders.</p>
+<p>The full run downloaded 51,829 reports (12,921 annual, 38,908 quarterly), 118.3 GB of web pages stored compressed as 7.63 GB. The earnings-call table on WRDS is 65 GB, so the AI word search runs inside the WRDS database and only the matching speaker turns from January 2019 to October 2026 come down, in 94 monthly files.</p>
 
 <!-- ============================================================ -->
-<h2 id="labels">4. Turning text into AI stages</h2>
-<p>Q2 needs to know which firms actually use AI, not just which ones talk about it. Reading thousands of reports by hand is impossible, so a language model (LLM) reads the AI passages and labels each one. This section explains how.</p>
+<h2 id="labels">Turning text into AI stages</h2>
+<p>Q2 needs to know which firms actually use AI, not only which ones talk about it, and no public dataset says so firm by firm and quarter by quarter. Reading thousands of reports by hand is not possible, so language models (LLMs) read the AI passages and label each one. This section explains the four steps.</p>
 
-<h3>Step 1: find the AI passages (Spark)</h3>
-<p>Spark scans every report for AI keywords and keeps each matching paragraph with one paragraph of context either side. It found 4,494 passages in the 3,075 reports in 93 seconds on 4 laptop cores. The share of reports mentioning AI rose from 12% in 2019 to 60% in 2026. Earnings calls are searched on the WRDS server itself, so only the matching turns are downloaded.</p>
-<div class="why">Why not give the LLM whole reports: most of a 10-K has nothing to do with AI, so the model would cost far more and take far longer for the same answer. A firm-quarter with no AI passage at all gets the stage "none" without going to the model.</div>
+<h3>Step 1. Find the AI passages (Spark)</h3>
+<p>A Spark job on Dataproc (Google's managed Spark service, 8 worker machines) strips the HTML of every report and keeps each paragraph that mentions AI, with one paragraph of context either side. It found 61,888 passages in the 51,829 reports in 14.7 minutes. Earnings calls are searched on the WRDS server itself, as described above.</p>
+<div class="why">The LLM never gets whole reports, because most of a 10-K has nothing to do with AI, so the model would cost far more and take far longer for the same answer. A firm whose quarter has a report but no AI passage gets the stage "none" without going to the model.</div>
 
-<h3>Step 2: cut into snippets</h3>
-<p>Passages are cut into snippets of at most 4,000 characters (about a page), each tagged with its firm, quarter and source. The trial has 9,973 snippets: 4,882 from reports and 5,091 from calls.</p>
+<h3>Step 2. Cut into snippets</h3>
+<p>A snippet is one piece of text the model reads at once, at most 4,000 characters (about a page). Each SEC snippet is one Spark passage, and each call snippet is one speaker turn that mentions AI. Pieces with no AI term of their own (21,050) are dropped, which leaves 109,419 snippets, 57,407 from reports and 52,012 from calls.</p>
 
-<h3>Step 3: the model labels each snippet</h3>
+<h3>Step 3. The model labels each snippet</h3>
 <figure>
 <svg viewBox="0 0 820 200" role="img" aria-label="The four AI stages with examples">
   <style>
@@ -223,54 +218,61 @@
   </style>
   <rect class="st" x="8" y="20" width="190" height="150" fill="#efeee9" stroke="#c9c7bf"/>
   <text class="h" x="22" y="48">none</text>
-  <text class="e" x="22" y="74">Keyword hit, but not about</text>
-  <text class="e" x="22" y="92">the firm using AI</text>
-  <text class="e" x="22" y="124">"AI" as another abbreviation;</text>
-  <text class="e" x="22" y="142">no AI passage at all</text>
+  <text class="e" x="22" y="74">No text about AI. The AI</text>
+  <text class="e" x="22" y="92">term means something else</text>
+  <text class="e" x="22" y="124">"highly cash flow generative"</text>
+  <text class="e" x="22" y="142">(Franchise Group 10-K)</text>
 
   <rect class="st" x="212" y="20" width="190" height="150" fill="#fff" stroke="#c9c7bf"/>
   <text class="h" x="226" y="48">talks</text>
   <text class="e" x="226" y="74">AI as a trend, risk or plan</text>
-  <text class="e" x="226" y="124">"AI is a major opportunity";</text>
-  <text class="e" x="226" y="142">"we are monitoring AI"</text>
+  <text class="e" x="226" y="106">"We plan to use a combination</text>
+  <text class="e" x="226" y="124">of artificial intelligence..."</text>
+  <text class="e" x="226" y="142">(Eventbrite 10-K)</text>
 
   <rect class="st" x="416" y="20" width="190" height="150" fill="#fbe3d9" stroke="#eb6834"/>
   <text class="h" x="430" y="48">testing</text>
   <text class="e" x="430" y="74">A pilot, or a product not</text>
-  <text class="e" x="430" y="92">yet released</text>
-  <text class="e" x="430" y="124">"we are piloting an AI tool</text>
-  <text class="e" x="430" y="142">in customer service"</text>
+  <text class="e" x="430" y="92">yet on sale</text>
+  <text class="e" x="430" y="124">"currently experimenting with</text>
+  <text class="e" x="430" y="142">MUM's capabilities" (Alphabet)</text>
 
   <rect class="st" x="620" y="20" width="192" height="150" fill="#dbe8f8" stroke="#2a78d6"/>
   <text class="h" x="634" y="48">using</text>
-  <text class="e" x="634" y="74">AI in day-to-day work, or</text>
-  <text class="e" x="634" y="92">sold to customers</text>
-  <text class="e" x="634" y="124">"our AI routing system now</text>
-  <text class="e" x="634" y="142">handles most support tickets"</text>
+  <text class="e" x="634" y="74">AI in its own operations, or</text>
+  <text class="e" x="634" y="92">in a product on sale now</text>
+  <text class="e" x="634" y="124">"we launched ... new agentic</text>
+  <text class="e" x="634" y="142">AI offerings" (Zoom 10-Q)</text>
   <path d="M200,95 H210 M404,95 H414 M608,95 H618" stroke="#898781" stroke-width="2"/>
-  <text class="e" x="8" y="192">Only "using" counts as adoption. A mention alone is "talks".</text>
+  <text class="e" x="8" y="192">Only "using" counts as adoption, and it needs a named purpose or tool. A bare "we use AI in our business" is "talks".</text>
 </svg>
-<figcaption>The four stages, as defined in the labelling guide (<code>labeling/labeling_guide.md</code>). People and the model follow the same guide, word for word.</figcaption>
+<figcaption>The four stages, as defined in the labelling guide (<a href="../labeling/labeling_guide.md"><code>labeling/labeling_guide.md</code></a>). The quotes are from SEC filings and appear in the guide as worked examples.</figcaption>
 </figure>
-<p>Two models are used, for a licence reason:</p>
+<p>Two models are used, because the WRDS licence allows call text only on a model we run ourselves.</p>
 <ul>
-  <li><strong>Report snippets</strong> are public, so they go to a hosted model (gpt-6-luna), at about 4.5 snippets a second.</li>
-  <li><strong>Call snippets</strong> are licensed WRDS text, which may not be sent to any outside AI service. They go to our own copy of Qwen3-8B, run with vLLM on a rented Colab GPU, at about 2.4 snippets a second.</li>
+  <li><strong>Report snippets</strong> are public, so they go to a hosted model, <code>gpt-6-luna</code> through the OpenAI API, at about 4.9 snippets a second (17,496 an hour with 7 requests at a time).</li>
+  <li><strong>Call snippets</strong> are licensed WRDS text, which may not be sent to any outside AI service. They go to our own copy of Qwen3-8B, run with vLLM on a rented Colab L4 GPU, at 2.43 snippets a second.</li>
 </ul>
-<p>Each answer also gives the sentence it was based on, so a label can be traced back to the text. 3 of 9,973 snippets failed (0.03%); a failure is logged, never given a default label.</p>
+<p>Each answer also gives the sentence it was based on, so a label can be traced back to the text. That sentence was found word for word in the snippet for 99.2% of SEC labels and 92.6% of call labels. 39 of the 109,419 snippets came back as errors (0.04%), and an error is logged, never given a default label.</p>
 
-<h3>Step 4: one stage per firm per quarter</h3>
-<p>Each firm-quarter takes the highest stage among its snippets from reports and calls. The trial table has 3,071 firm-quarters; the share at "using" rose from 13% in 2022 to 39% in 2026 across all 106 firms.</p>
+<h3>Step 4. One stage per firm per quarter</h3>
+<p>Each firm in each quarter takes the higher of its report stage and its call stage. The stage table covers 52,054 such firm-and-quarter rows for 1,762 firms, and 1,141 firms reach "using" at least once. The share of rows at "using" rose every year, from 12.0% in 2022 to 17.3% in 2023, 22.9% in 2024 and 28.3% in 2025. The 2026 figure, 35.1%, is not comparable, because only part of the year is reported and the first quarter, when annual reports describe AI more fully, weighs more.</p>
 
 <h3>How good are the labels?</h3>
-<p>A simple keyword rule ("deployed" means using, "pilot" means testing) is the comparison. On 47 hand-labelled practice snippets it agreed with a person 70% of the time but had a kappa of 0.03 (kappa is agreement after removing what chance alone would give; 0 means no better than chance). The model reached kappa 0.62 to 0.71 on the same snippets.</p>
-<div class="note"><strong>Not yet checked properly.</strong> Those practice snippets were also used to tune the model's instructions, so they cannot measure its accuracy fairly. The real test is Step 18: 250 fresh snippets labelled blind by people, passing if the model's kappa is at least 0.7. It needs about 8 hours of hand labelling and has not been done. Until then the AI stages, and every chart built on them, are unvalidated.</div>
+<p>The labels were checked on 250 SEC snippets drawn at random (50 from each year from 2022 to 2026) and kept out of prompt design. The reference labels come from Claude Fable 5.2, which labelled them blind from the guide and the text only. A keyword rule ("deployed" means using, "pilot" means testing, everything else talks) is the comparison. Agreement is reported as accuracy and Cohen's kappa, i.e. agreement after removing what chance alone would give, where 0 means no better than chance.</p>
+<table>
+  <tr><th></th><th class="num">Accuracy</th><th class="num">Kappa</th></tr>
+  <tr><td><code>gpt-6-luna</code></td><td class="num">81.2%</td><td class="num">0.605 (95% interval 0.506 to 0.697)</td></tr>
+  <tr><td>Keyword rule</td><td class="num">58.4%</td><td class="num">0.076</td></tr>
+</table>
+<p>The model is far better than the keyword rule, but the plan's bar was a kappa of 0.7, and even the top of the model's interval falls just short of it. The model is cautious. It calls 49 test snippets "using" where the reference has 66, and 43 of its 49 are right, so it rarely claims use that is not there but misses about a third of real users. Those missed users sit among the non-users in Q2, which makes the gaps between users and non-users below a lower bound.</p>
+<div class="note"><strong>Limits of the check.</strong> The reference is itself a language model, so it may share blind spots with the model it checks, and no person-to-person agreement was measured. Call labels have no blind test at all, so false "using" labels from calls are not measured.</div>
 
 <!-- ============================================================ -->
-<h2 id="q1">5. Q1: what do share prices require?</h2>
-<p>Q1 works backwards from the builders' share prices to the AI revenue those prices assume. It does not look at customers. It asks whether that revenue is plausible, by checking history.</p>
+<h2 id="q1">Q1. What do share prices require?</h2>
+<p>Q1 works backwards from the five builders' share prices to the AI revenue those prices assume, then checks whether that revenue is plausible against history and against what customers would have to earn.</p>
 
-<h3>The idea: a reverse DCF</h3>
+<h3>The idea, a reverse DCF</h3>
 <p>A DCF (discounted cash flow) values a firm as the sum of its future cash flows, each shrunk ("discounted") the further away it is. A <em>reverse</em> DCF takes today's value as given and solves for the growth that would justify it.</p>
 
 <figure>
@@ -281,83 +283,105 @@
     .ax { stroke: #c9c7bf; stroke-width: 1; }
   </style>
   <line class="ax" x1="60" y1="280" x2="800" y2="280"/>
-  <!-- 2022 bar: 4.4 -->
-  <rect x="100" y="185" width="130" height="95" fill="#efeee9" stroke="#898781"/>
-  <text class="lb" x="118" y="175">$4.4tn</text>
-  <text class="sm" x="100" y="300">Value, Dec 2022</text>
-  <text class="sm" x="100" y="316">(before ChatGPT mattered)</text>
-  <!-- today bar: 11.6 split baseline ~4 + AI 7.5 -->
-  <rect x="440" y="200" width="130" height="80" fill="#efeee9" stroke="#898781"/>
-  <rect x="440" y="30" width="130" height="170" fill="#dbe8f8" stroke="#2a78d6"/>
-  <text class="lb" x="455" y="22">$11.6tn today</text>
-  <text class="sm" x="582" y="240">Baseline: the 2022 plan's</text>
-  <text class="sm" x="582" y="256">remaining cash flows, valued today</text>
-  <text class="lb" x="582" y="110">AI value: $7.2 to 7.8tn</text>
+  <rect x="80" y="150" width="170" height="80" rx="6" fill="#efeee9" stroke="#898781"/>
+  <text class="lb" x="94" y="176">Value, 30 Dec 2022</text>
+  <text class="sm" x="94" y="196">solve for the growth</text>
+  <text class="sm" x="94" y="212">this price assumed</text>
+  <!-- today's bar, to scale: 12.1tn = 250px; baseline 3.9-4.5tn ~ 87px; AI 7.6-8.1tn ~ 163px -->
+  <rect x="440" y="193" width="130" height="87" fill="#efeee9" stroke="#898781"/>
+  <rect x="440" y="30" width="130" height="163" fill="#dbe8f8" stroke="#2a78d6"/>
+  <text class="lb" x="440" y="22">$12.1tn, 23 Nov 2026</text>
+  <text class="lb" x="582" y="228">Baseline: $3.9 to 4.5tn</text>
+  <text class="sm" x="582" y="246">the 2022 plan's remaining</text>
+  <text class="sm" x="582" y="262">cash flows, valued today</text>
+  <text class="lb" x="582" y="110">AI value: $7.6 to 8.1tn</text>
   <text class="sm" x="582" y="128">everything above the 2022 plan</text>
-  <text class="sm" x="440" y="300">Value, Nov 2026</text>
-  <!-- arrow -->
-  <path d="M240,230 C320,230 360,240 430,240" stroke="#898781" stroke-width="1.6" fill="none" marker-end="url(#arr)"/>
-  <text class="sm" x="262" y="218">carry the 2022 plan forward</text>
+  <text class="sm" x="440" y="300">Value today</text>
+  <path d="M255,195 C330,200 370,230 430,236" stroke="#898781" stroke-width="1.6" fill="none" marker-end="url(#arr)"/>
+  <text class="sm" x="270" y="250">carry the 2022 plan forward</text>
 </svg>
-<figcaption>The five builders combined (Microsoft, Alphabet, Amazon, Meta, Oracle). Bars are to scale; the baseline's exact size depends on the discount rate.</figcaption>
+<figcaption>The five builders combined. Today's bar is to scale, and the ranges come from the three discount rates tried (8%, 9% and 10%). Baseline plus AI value equals today's enterprise value for each rate.</figcaption>
 </figure>
 
 <h3>The three moves</h3>
 <ol>
-  <li><strong>Value.</strong> Enterprise value (EV) = market value + debt − cash, i.e. the price of the whole business. Measured on 30 Dec 2022 and on the latest trading day, added up across the five firms.</li>
-  <li><strong>Remove what is not about AI.</strong> At end-2022 the market priced cloud, ads, retail and software, with almost no ChatGPT-era AI. Solve for the revenue growth that explains the 2022 value, keep that revenue path, and value its <em>remaining</em> cash flows today at today's discount rate. That is the baseline. AI value = today's EV − baseline.</li>
+  <li><strong>Value.</strong> Enterprise value (EV) is market value plus debt minus cash, i.e. the price of the whole business. It is measured on 30 Dec 2022 and on 23 Nov 2026, added up across the five firms.</li>
+  <li><strong>Remove what is not about AI.</strong> At the end of 2022 the market priced cloud, ads, retail and software, with almost no ChatGPT-era AI. The script solves for the revenue growth that explains the 2022 value, keeps that revenue path, and values its <em>remaining</em> cash flows today at today's discount rate. That is the baseline, and AI value is today's EV minus the baseline. The 2022 discount rate is today's rate adjusted for the change in the 10-year Treasury yield since then, so a rise in value caused by cheaper money is not counted as AI.</li>
   <li><strong>Turn the AI value into a revenue path.</strong> Pick a starting AI revenue (the "anchor"), and solve for the growth whose future AI cash flows are worth exactly the AI value.</li>
 </ol>
 
 <h3>A worked example (made-up round numbers, same method)</h3>
-<p>At end-2022: EV $5,000B, revenue $1,000B, free cash flow margin 20% (free cash flow is the cash left after running the business and paying for new investment), discount rate 9%. Revenue grows at g₀ for 10 years (2023 to 2032), then 3% a year for ever.</p>
-<p><strong>A. What growth was the 2022 price paying for?</strong> Find the g₀ whose discounted cash flows add up to $5,000B. Answer: g₀ ≈ 7.9% a year. The cash flows that implies:</p>
+<p>At the end of 2022, take EV $5,000B, revenue $1,000B, free cash flow margin 20% (free cash flow is the cash left after running the business and paying for new investment) and a discount rate of 9%. Revenue grows at g₀ for 10 years (2023 to 2032), then 3% a year for ever.</p>
+<p><strong>A. What growth was the 2022 price paying for?</strong> Find the g₀ whose discounted cash flows add up to $5,000B. The answer is g₀ ≈ 7.9% a year, which implies these cash flows.</p>
 <table>
   <tr><th>Year</th><th class="num">2023</th><th class="num">2024</th><th class="num">2025</th><th class="num">2026</th><th class="num">2027</th><th class="num">2028</th><th class="num">2029</th><th class="num">2030</th><th class="num">2031</th><th class="num">2032</th></tr>
   <tr><td>Cash flow ($B)</td><td class="num">216</td><td class="num">233</td><td class="num">251</td><td class="num">271</td><td class="num">293</td><td class="num">316</td><td class="num">341</td><td class="num">368</td><td class="num">397</td><td class="num">428</td></tr>
 </table>
-<p><strong>B. What is the rest of that plan worth today (end-2026)?</strong> 2023 to 2026 are over; that cash has been paid out. Add up only 2027 onwards, discounted back to end-2026 at today's rate:</p>
+<p><strong>B. What is the rest of that plan worth today (end of 2026)?</strong> The cash of 2023 to 2026 has already been paid out, so only 2027 onwards is added up, discounted back to the end of 2026 at today's rate.</p>
 <table>
   <tr><th>Today's discount rate</th><th class="num">Baseline</th><th class="num">AI value if EV today is $9,000B</th></tr>
   <tr><td>9% (unchanged since 2022)</td><td class="num">$5,956B</td><td class="num">$3,044B</td></tr>
   <tr><td>10% (rates have risen)</td><td class="num">$5,081B</td><td class="num">$3,919B</td></tr>
 </table>
-<p>The baseline is not "the 2022 value grown at 7.9% a year" ($6,781B): part of the plan has already been paid out, and a higher rate today shrinks what the rest is worth. Because the answer moves with the rate, the real model runs 8%, 9% and 10%.</p>
+<p>The baseline is not "the 2022 value grown at 7.9% a year" ($6,781B), because part of the plan has already been paid out, and a higher rate today shrinks what the rest is worth. Because the answer moves with the rate, the real model runs 8%, 9% and 10%.</p>
 
 <h3>Why two starting points</h3>
-<p>The AI value is one lump sum. To turn it into "AI revenue must grow X% a year", the model needs to know where AI revenue starts. Only Microsoft and Amazon publish an AI figure, so the start is bracketed using the firms' own published numbers:</p>
+<p>The AI value is one lump sum. To turn it into "AI revenue must grow X% a year", the model needs to know where AI revenue starts. Only Microsoft and Amazon publish a dollar AI figure, so the start is bracketed using the firms' own published numbers.</p>
 <ul>
-  <li><strong>Low, $62bn:</strong> Microsoft's and AWS's stated AI run-rates. Too low, since Alphabet, Oracle and Meta give no figure.</li>
-  <li><strong>High, $469bn:</strong> the four firms' whole cloud revenue. Too high, since most cloud revenue is not AI.</li>
+  <li><strong>Low, $62bn.</strong> Microsoft's and AWS's stated AI run-rates. Too low, since Alphabet, Oracle and Meta give no figure.</li>
+  <li><strong>High, $469bn.</strong> The cloud revenue of Microsoft Azure, AWS, Google Cloud and Oracle's cloud infrastructure, latest quarter times four. Too high, since most cloud revenue is not AI.</li>
 </ul>
+<p>Three discount rates, three AI profit margins (15%, 25%, 35%) and two starting points give 18 required paths. They need $1.7tn to $6.8tn of AI revenue in 2035, with a middle value of $3.2tn.</p>
 <figure>
 <img src="../results/figures/q1_required_path.png" alt="Required AI revenue path from both starting points">
-<figcaption>Both paths end near the same 2035 level ($2.8 to 3.2tn a year in each year's own dollars), because the end is set by the lump sum. The growth rate depends a lot on the start.</figcaption>
+<figcaption>The middle-case paths end at $3tn and $3.4tn a year in 2035 (in each year's own dollars), close together because the end is set by the lump sum. The growth rate depends a lot on the start.</figcaption>
 </figure>
 
 <h3>Has any firm ever grown that fast? (the base rate)</h3>
-<p>Required growth is first turned into real growth (after inflation), using the market's 10-year inflation expectation (2.15% on the valuation date), because history is measured in inflation-adjusted dollars: real = (1 + g) / (1 + inflation) − 1. Then every firm in Compustat since 1980, from every possible start year, is checked: did a firm of comparable size grow its real sales that fast for 9 years in a row? A firm that disappears counts as not making it.</p>
+<p>Required growth is first turned into real growth (after inflation), using the market's 10-year inflation expectation on the valuation date (about 2.1%), because sales history is compared in inflation-adjusted dollars. Then every US listed firm since 1980, from every possible start year, is checked. Did a firm with at least half the starting sales grow its real sales that fast for 9 years in a row? A firm that disappears counts as not making it.</p>
 <table>
-  <tr><th>Firms with sales of at least</th><th class="num">Firms</th><th class="num">Ever grew 10%/yr for 9 yrs</th><th class="num">Ever grew 20%/yr</th></tr>
+  <tr><th>Firms with sales of at least</th><th class="num">Firms</th><th class="num">Ever grew 10% a year for 9 years</th><th class="num">Ever grew 20% a year</th></tr>
   <tr><td>$31bn</td><td class="num">506</td><td class="num">86</td><td class="num">12</td></tr>
   <tr><td>$234bn</td><td class="num">27</td><td class="num">0</td><td class="num">0</td></tr>
 </table>
-<p>For the five builders, the required real growth is 43 to 64% a year from $62bn, or 12 to 30% from $469bn (up to 70% in the second run that adds Nvidia). No comparable firm reached it, in any of the 36 settings tried. With 0 of 27 very large firms, the true chance could still be up to about 10% (a 95% upper bound).</p>
+<p>For the five builders, the required real growth is 43% to 65% a year from $62bn, or 13% to 30% from $469bn (up to 72% in a second version that adds Nvidia). No comparable firm reached it, in any of the 36 settings tried. With 0 of 27 very large firms, the true rate is below 10.5% with 95% confidence.</p>
 <figure>
 <img src="../results/figures/q1_base_rate.png" alt="Base rate chart">
-<figcaption>The lead chart: required growth sits far to the right of anything large firms have achieved.</figcaption>
+<figcaption>The required growth (orange) sits far to the right of anything large firms have achieved.</figcaption>
 </figure>
 
 <h3>The level check</h3>
-<p>In 2025 dollars, the required 2035 AI revenue is about $2.3 to 2.6tn a year in the middle cases. The most the five largest firms in the data ever sold <em>together</em> in one year is $3.05tn (2012). So the builders' AI business alone, on top of everything they already sell, has to become about as big as the five largest firms' entire sales at their record.</p>
+<p>In 2025 dollars, the middle required 2035 AI revenue is $2.4tn to $2.7tn a year. The most the five largest US companies ever sold <em>together</em> in one year is $3.05tn (2012). So the builders' AI business alone, on top of everything they already sell, has to come close to the five largest firms' entire sales at their record.</p>
+<figure>
+<img src="../results/figures/q1_level_check.png" alt="Required AI revenue against the largest firms' combined sales">
+</figure>
 
-<div class="note"><strong>Limits.</strong> (1) Everything the builders' value gained since 2022 is counted as AI, including non-AI good news such as ads or cloud beating expectations, so the AI value, and the revenue it requires, may be overstated. (2) It is one valuation model with swept assumptions (discount rate 8 to 10%, AI profit margin 15 to 35%), not a forecast.</div>
+<h3>What customers must earn to pay for it</h3>
+<p>The required revenue is a cost to the builders' customers, who keep paying only if AI earns them more than it costs. A script turns the 2035 revenue into the AI bill paid by US businesses, using three inputs with a low, central and high value each. These are the share of the builders' revenue paid by US customers (from their 10-K filings), the share that businesses must earn back with new value (consumer subscriptions and advertising money moved from one seller to another need none), and the extra cash flow customers need per $1 paid (assumed). The bill is then compared with US corporate profits projected to 2035.</p>
+<table>
+  <tr><th></th><th class="num">Mildest</th><th class="num">Central</th><th class="num">Harshest</th></tr>
+  <tr><td>US share of revenue</td><td class="num">51%</td><td class="num">56%</td><td class="num">61%</td></tr>
+  <tr><td>Share needing new value</td><td class="num">60%</td><td class="num">75%</td><td class="num">90%</td></tr>
+  <tr><td>Cash back per $1 paid</td><td class="num">$1</td><td class="num">$1.50</td><td class="num">$2</td></tr>
+  <tr><td>AI revenue required in 2035</td><td class="num">$1.68tn</td><td class="num">$3.16tn</td><td class="num">$6.83tn</td></tr>
+  <tr><td>AI bill of US businesses</td><td class="num">$0.52tn</td><td class="num">$1.34tn</td><td class="num">$3.77tn</td></tr>
+  <tr><td>Rise in profits needed by 2035</td><td class="num">7%</td><td class="num">28%</td><td class="num">105%</td></tr>
+  <tr><td>Real profit growth needed a year</td><td class="num">4.1%</td><td class="num">6.2%</td><td class="num">11.9%</td></tr>
+  <tr><td>Past 9-year stretches that fast</td><td class="num">22 of 70</td><td class="num">2 of 70</td><td class="num">0 of 70</td></tr>
+</table>
+<p>US corporate profits usually grow 3.3% a year after inflation (1995 to 2025). In the central case they would need 6.2% for nine years, which only 2 of the 70 nine-year stretches since 1947 reached, the best being 7.1% (1958 to 1967). In productivity terms the central case needs output per hour to grow 0.48 points a year faster, about a third of the extra growth of the 1995 to 2004 computer and internet boom.</p>
+<figure>
+<img src="../results/figures/q1_customer_payoff.png" alt="Real profit growth needed under low, central and high customer assumptions">
+<figcaption>Each row keeps the three customer inputs at their low, central or high values, and its line runs over the 18 required revenue paths, with the dot at the middle one.</figcaption>
+</figure>
+
+<div class="note"><strong>Limits.</strong> Everything the builders' value gained since 2022 beyond the cheaper-money adjustment is counted as AI, including non-AI good news such as ads or cloud beating expectations, so the AI value, and the revenue it requires, may be overstated. The firms define AI revenue in different ways. It is one valuation model with swept assumptions (discount rate 8% to 10%, AI profit margin 15% to 35%), not a forecast, and the customer payoff rests on three assumed inputs. The 70 profit stretches overlap, so they hold about 8 independent ones.</div>
 
 <!-- ============================================================ -->
-<h2 id="q2">6. Q2: did AI-exposed firms pull ahead?</h2>
-<p>Q2 is the customer side. If AI pays off for the firms that buy it, firms whose work AI can do should improve more than other firms after ChatGPT.</p>
+<h2 id="q2">Q2. Did AI-exposed firms pull ahead?</h2>
+<p>Q2 is the customer side. If AI pays off for the firms that buy it, firms whose work AI can do should improve more than other firms after ChatGPT came out on 30 Nov 2022.</p>
 
-<h3>Step 1: who counts as AI-exposed</h3>
+<h3>Step 1. Who counts as AI-exposed</h3>
 <figure>
 <svg viewBox="0 0 820 190" role="img" aria-label="Exposure score from jobs to industries to firms">
   <style>
@@ -380,22 +404,22 @@
   <rect class="b2" x="572" y="20" width="240" height="130" rx="8" style="fill:#dbe8f8;stroke:#2a78d6"/>
   <text class="tt" x="586" y="46">Each firm</text>
   <text class="ss" x="586" y="70">takes its industry's score</text>
-  <text class="ss" x="586" y="100">top third: high-AI group</text>
-  <text class="ss" x="586" y="118">bottom third: low-AI group</text>
+  <text class="ss" x="586" y="100">top third: high-AI (563 firms)</text>
+  <text class="ss" x="586" y="118">bottom third: low-AI (588)</text>
   <text class="ss" x="586" y="136">middle third left out</text>
   <path d="M250,85 H286" stroke="#898781" stroke-width="1.6" marker-end="url(#arr)"/>
   <path d="M532,85 H568" stroke="#898781" stroke-width="1.6" marker-end="url(#arr)"/>
   <text class="ss" x="8" y="178">Firms do not publish their own job mix, so every firm in an industry shares one score.</text>
 </svg>
-<figcaption>The score uses only data from before ChatGPT, so it cannot be affected by what happened afterwards.</figcaption>
+<figcaption>Industries are 4-digit NAICS codes (162 in the main test). The score uses only data from before ChatGPT, so it cannot be affected by what happened afterwards.</figcaption>
 </figure>
 
-<h3>Step 2: the before-and-after comparison (an event study)</h3>
-<p>For every quarter from 2019 Q1 to 2026 Q2, three outcomes are measured for each firm:</p>
+<h3>Step 2. The before-and-after comparison (an event study)</h3>
+<p>For every quarter from 2019 Q1 to 2026 Q2, three outcomes are measured for each firm.</p>
 <ul>
-  <li><strong>Operating margin:</strong> operating profit as a share of sales.</li>
-  <li><strong>Revenue per employee:</strong> the productivity measure. If AI lets the same staff sell more, it rises. Staff counts are yearly, so this one is by fiscal year.</li>
-  <li><strong>Analyst forecast revisions:</strong> the share of analysts' earnings-forecast changes that went up minus the share that went down. This is the forward-looking measure: analysts would raise forecasts for firms they expect AI to help before the gains show in the accounts.</li>
+  <li><strong>Operating margin.</strong> Operating profit as a share of sales. It is measured after any AI bill is paid, so it shows whether AI is paying for itself.</li>
+  <li><strong>Revenue per employee.</strong> The productivity measure. If AI lets the same staff sell more, it rises. Staff counts are yearly, so this one is by fiscal year.</li>
+  <li><strong>Analyst forecast revisions.</strong> Analysts raising their earnings forecast minus those cutting it, per 100 analysts following the firm. This is the forward-looking measure, since analysts would raise forecasts for firms they expect AI to help before the gains show in the accounts.</li>
 </ul>
 <figure>
 <svg viewBox="0 0 820 300" role="img" aria-label="Difference in differences idea">
@@ -409,72 +433,77 @@
   <text class="tk" x="432" y="44">ChatGPT (30 Nov 2022)</text>
   <text class="tk" x="140" y="270">2019 Q1 to 2022 Q3: 15 quarters before</text>
   <text class="tk" x="470" y="270">2022 Q4 to 2026 Q2: 15 quarters after</text>
-  <!-- low group -->
   <polyline points="70,190 150,186 230,192 310,188 420,190 500,186 580,189 660,185 780,187" fill="none" stroke="#eb6834" stroke-width="3"/>
-  <!-- high group: if AI paid off (dashed) and observed (solid) -->
   <polyline points="70,130 150,127 230,132 310,128 420,130 500,128 580,131 660,127 780,129" fill="none" stroke="#2a78d6" stroke-width="3"/>
   <polyline points="420,130 500,118 580,105 660,92 780,80" fill="none" stroke="#2a78d6" stroke-width="2" stroke-dasharray="6 5"/>
   <text class="lg" x="640" y="74" fill="#2a78d6">if AI paid off</text>
-  <text class="lg" x="640" y="148" fill="#2a78d6">high-AI firms (what we see)</text>
+  <text class="lg" x="640" y="148" fill="#2a78d6">high-AI firms</text>
   <text class="lg" x="640" y="208" fill="#eb6834">low-AI firms</text>
   <path d="M110,134 V184" stroke="#55534d" stroke-width="1.2" marker-end="url(#arr)" marker-start="url(#arr)"/>
   <text class="tk" x="118" y="160">usual gap before</text>
 </svg>
-<figcaption>The test is a "difference in differences": how much the gap between the groups changed after ChatGPT, compared with its usual size before. Each firm's normal level, and anything that hit every firm in the same quarter (COVID, interest rates), are removed first.</figcaption>
+<figcaption>Sketch, not data. The test is a "difference in differences", i.e. how much the gap between the groups changed after ChatGPT, compared with its usual size before. Each firm's normal level, and anything that hit every firm in the same quarter (COVID, interest rates), are removed first.</figcaption>
 </figure>
 
 <h3>How to read the result</h3>
 <ul>
-  <li><strong>p-value:</strong> how often a gap this size would turn up by chance if AI had no effect. p = 0.71 means very often, so it is not evidence of a gain. The p-values come from a "wild cluster bootstrap", which resamples whole industries thousands of times; it is safer than the textbook formula with only 45 industries.</li>
-  <li><strong>Smallest detectable effect:</strong> given how noisy the data is, a true gain of this size would be caught 80% of the time. Smaller real gains can hide in the noise.</li>
+  <li><strong>p-value.</strong> How often a gap this size would turn up by chance if AI had no effect. A high p-value is not evidence of a gain. The p-values come from a "wild cluster bootstrap", which resamples whole industries thousands of times and stays reliable with 162 industries.</li>
+  <li><strong>Smallest detectable effect.</strong> Given how noisy the data is, a true gain of this size would be caught 80% of the time. Smaller real gains can hide in the noise.</li>
+  <li><strong>Equivalence test.</strong> A non-significant result does not show there is no effect. The claim "too small to matter" holds only if the 90% interval lies inside a margin fixed before the full run (1 point of margin, 2% of revenue per employee).</li>
 </ul>
 <table>
-  <tr><th>Outcome</th><th class="num">Gap after ChatGPT</th><th class="num">p-value</th></tr>
-  <tr><td>Operating margin</td><td class="num">−1.1 points</td><td class="num">0.71</td></tr>
-  <tr><td>Revenue per employee</td><td class="num">−1.2%</td><td class="num">0.92</td></tr>
-  <tr><td>Analyst forecast revisions</td><td class="num">−2 points</td><td class="num">0.73</td></tr>
+  <tr><th>Outcome</th><th class="num">Gap after ChatGPT</th><th class="num">95% interval</th><th class="num">p-value</th><th class="num">Smallest detectable</th></tr>
+  <tr><td>Operating margin</td><td class="num">+2.1 points</td><td class="num">−0.3 to 4.6</td><td class="num">0.16</td><td class="num">3.5 points</td></tr>
+  <tr><td>Revenue per employee</td><td class="num">0.0%</td><td class="num">−4.6 to 4.7</td><td class="num">0.99</td><td class="num">6.6%</td></tr>
+  <tr><td>Analyst forecast revisions</td><td class="num">+2.7 points</td><td class="num">−1.8 to 7.3</td><td class="num">0.29</td><td class="num">6.5 points</td></tr>
 </table>
-<p>No measurable gain on any outcome, for 70 firms (31 high-AI, 39 low-AI) in 45 industries. The smallest gain the trial could have caught is about 8 margin points, so a smaller gain cannot be ruled out; the full run should lower that floor a lot.</p>
+<p>None of the three outcomes moves significantly, and none passes the equivalence test either, so the result is inconclusive. It does not show that AI had no effect. The full run can detect a margin effect of 3.5 points, against 7.8 points in the laptop trial of 70 firms, so it is more than twice as sharp but still too coarse for small effects. The +2.1 margin points give no sign of AI costs eating into margins yet.</p>
 <figure>
 <img src="../results/figures/q2_event_study.png" alt="Event study chart">
-<figcaption>Each dot is the gap between the groups in that quarter, minus its average before ChatGPT. The chart originally measured against 2022 Q3 alone, which happened to be the lowest of the 15 earlier quarters for forecast revisions and pushed every dot about 20 points up; it now uses the average.</figcaption>
+<figcaption>Each dot is the gap between the groups in that quarter, minus its average before ChatGPT. The grey band covers effects too small for the data to detect.</figcaption>
 </figure>
 
 <h3>Does the answer depend on the choices made? (robustness)</h3>
-<p>The test is rerun 10 times, each time changing one choice: two other exposure scores, the score itself instead of thirds, S&amp;P 500 firms only, without technology firms, starting after COVID, only firms reporting every quarter, a different treatment of extreme margins, dropping firms with deep losses before ChatGPT, and removing a straight-line drift. All 10 give the same answer.</p>
-<div class="note"><strong>A caveat for the paper.</strong> In the two years before ChatGPT, the high-AI group was already drifting down against the low-AI group on forecast revisions (p 0.03) and revenue per employee (p 0.05). Removing that drift still shows no gain (p 0.98 and 0.84), but the paper should report it rather than say the groups moved together beforehand.</div>
+<p>The test is rerun nine or ten times per outcome (28 versions in all), each time changing one choice. Examples are the exposure score as a number instead of thirds, two other exposure ratings, S&amp;P 500 firms only, no technology sector, a start in 2021 Q3 to drop the COVID period, and a separate straight-line trend for each group. Four of the 28 have p below 0.10 and all four point up, but only one is below 0.05 (forecast revisions under the Felten et al. score, +4.8 points, p 0.044). No version shows a clear gain on margin or revenue per employee.</p>
+<figure>
+<img src="../results/figures/q2_robustness.png" alt="Robustness chart">
+</figure>
+<div class="note"><strong>A caveat on revenue per employee.</strong> In the two years before ChatGPT, the high-AI group was already drifting against the low-AI group on revenue per employee (p 0.003), so that measure is weak. Operating margin and forecast revisions show no such drift (p 0.30 and 0.71).</div>
 
-<h3>Step 3: do the firms actually use AI?</h3>
-<p>Using the AI stages from section 4, the share of firms at "using" (four-quarter averages, so the yearly annual report does not make every first quarter jump) rose from 24% to 63% among high-AI firms after ChatGPT, against 7% to 25% among low-AI firms. So the industry exposure score does track real adoption.</p>
+<h3>Step 3. Do the firms actually use AI?</h3>
+<p>The AI stages show that the exposure score tracks real adoption. In 2022, 23.7% of high-AI firms' quarters were at "using" against 4.2% of low-AI firms' quarters, and in 2025 51.9% against 13.0% (yearly averages of quarters).</p>
 <figure>
 <img src="../results/figures/q2_adoption.png" alt="Adoption chart">
 </figure>
 
-<h3>Step 4: do AI users do better than non-users?</h3>
-<p>For each firm still reporting in 2024 Q4: average after ChatGPT minus average before, on each outcome. Then the 48 firms using AI by 2024 Q4 are compared with the 38 that were not, with the exposure group held fixed. The comparison pools all three exposure groups because 23 of the 29 high-AI firms adopted, leaving too few non-users to compare within that group alone. Two other definitions of "using" are tried too.</p>
+<h3>Step 4. Do AI users do better than non-users?</h3>
+<p>For each firm still reporting in 2024 Q4, the script takes the average after ChatGPT minus the average before, on each outcome, and compares firms by how much they use AI, with the exposure group held fixed. Firms at "using" by 2024 Q4 (758 firms, against 739 not) did not clearly do better (margin +0.5 points, p 0.59). Heavier users did. A firm at "using" in every quarter from 2022 Q4 to 2024 Q4, against one never at "using", grew revenue per employee 7.8% more (95% interval 2.3% to 13.2%, p 0.024) and had better forecast revisions (+6.7 points, p 0.015). The link gets stronger without the 157 makers of computers, chips and electronics (+10.3%, p 0.004), and holds when each outcome's top and bottom 1% of firms are dropped (+9.1%, p 0.012), so a few firms do not drive it.</p>
 <figure>
 <img src="../results/figures/q2_usage_effect.png" alt="AI users against non-users">
-<figcaption>No definition shows AI users doing better. This shows a link, not a cause: stronger firms can afford AI sooner, and firms that disclose more get labelled "using" more often.</figcaption>
+<figcaption>This shows a link, not a cause. Stronger firms can afford AI sooner, and firms that disclose more get labelled "using" more often. The cautious labels may understate the gap.</figcaption>
 </figure>
-<p>A related measure, the "talk vs use" gap, is the share of a sector's firms that mention AI minus the share using it. In the year to 2026 Q2 it was 18 to 37 firms in every 100, depending on the sector.</p>
+<p>A related measure, the "talk against use" gap, is the share of a sector's firms that mention AI minus the share using it. In the year to 2026 Q2 it was 18 to 45 firms in every 100, depending on the sector.</p>
+<figure>
+<img src="../results/figures/q2_talk_vs_use.png" alt="Share of firms mentioning AI against share using it, by sector">
+</figure>
 
 <!-- ============================================================ -->
-<h2 id="q3">7. Q3: do lenders see more risk?</h2>
-<p>If the AI buildout is a bad bet, lenders should get nervous when builders spend more than expected. Q3 checks whether they do.</p>
+<h2 id="q3">Q3. Do shareholders and lenders react?</h2>
+<p>If the AI buildout is a bad bet, shareholders and lenders should get nervous when builders spend more than analysts expected. Q3 checks whether they do.</p>
 
 <h3>How it works</h3>
 <ol>
-  <li><strong>The surprise.</strong> Each quarter, analysts forecast a builder's capex. Surprise = actual capex minus the last forecast before the announcement, as a percentage. A "10-point surprise" means spending 10% more than analysts expected.</li>
-  <li><strong>The reaction,</strong> from the day before the announcement to the day after:
+  <li><strong>The surprise.</strong> Each quarter, analysts forecast a builder's capex. The surprise is actual capex minus the analysts' last average forecast before the announcement, as a percentage of that forecast. A "10-point surprise" means spending 10% more than analysts expected. The forecast needs at least 3 analysts, and surprises are clipped at their 5th and 95th percentiles, because a tiny forecast can turn a normal quarter into a surprise above 1,000%.</li>
+  <li><strong>The reaction,</strong> from the day before the announcement to the day after, on three prices.
     <ul>
-      <li>share price, relative to the S&amp;P 500;</li>
-      <li>CDS spread: the yearly price of insurance against the firm not repaying its debt, in basis points (1 basis point = 0.01%). It rises when lenders worry;</li>
-      <li>bond price, which falls when lenders worry.</li>
+      <li>Share price, relative to the S&amp;P 500.</li>
+      <li>CDS spread, i.e. the yearly price of insurance against the firm not repaying its debt, in basis points (1 basis point is 0.01%), relative to the other builders. It rises when lenders worry.</li>
+      <li>Bond price, relative to the other builders' bonds, so that interest-rate moves cancel out. It falls when lenders worry.</li>
     </ul></li>
-  <li><strong>The slope.</strong> Draw the best-fit line of reaction against surprise. Worried lenders would show as a CDS line sloping up and a bond line sloping down. Heavy borrowers (debt over assets above the median) are compared with light ones.</li>
+  <li><strong>The slope.</strong> The script fits the best straight line of reaction against surprise. Worried lenders would show as a CDS line sloping up and a bond line sloping down. Heavy borrowers (debt over assets above the median in the quarter before) are compared with light ones.</li>
 </ol>
 <figure>
-<svg viewBox="0 0 820 260" role="img" aria-label="What a lender reaction would look like versus what we see">
+<svg viewBox="0 0 820 260" role="img" aria-label="What a lender reaction would look like versus what the data shows">
   <style>.k { font-size: 12px; fill: #55534d; } .kb { font-size: 13px; font-weight: 600; fill: #1f1e1b; }</style>
   <text class="kb" x="40" y="22">If lenders were worried</text>
   <line x1="40" y1="210" x2="370" y2="210" stroke="#c9c7bf"/>
@@ -482,7 +511,7 @@
   <line x1="50" y1="190" x2="360" y2="60" stroke="#eb6834" stroke-width="3"/>
   <text class="k" x="120" y="232">spending surprise (points)</text>
   <text class="k" x="48" y="54">CDS change</text>
-  <text class="kb" x="450" y="22">What the trial shows</text>
+  <text class="kb" x="450" y="22">What the full run shows</text>
   <line x1="450" y1="210" x2="780" y2="210" stroke="#c9c7bf"/>
   <line x1="450" y1="40" x2="450" y2="210" stroke="#c9c7bf"/>
   <polygon points="460,140 770,128 770,122 460,134" fill="#dbe8f8"/>
@@ -495,59 +524,106 @@
 </figure>
 
 <h3>What it found</h3>
-<p>310 surprises from 22 builders (195 with a CDS reaction, 246 with a bond reaction). No reaction from shareholders or lenders, and heavy borrowers are treated no differently. The intervals are wide relative to the estimates, which sit near zero, but narrow in real terms: even at the edge of the 95% interval, a 10-point surprise moves CDS by at most 0.26 basis points and bond prices by at most 0.03%. So a meaningful lender reaction can be ruled out, not just missed.</p>
+<p>The test covers 310 share-price events of 22 builders, 246 bond events of 18 and 195 CDS events of 16. None of the 40 estimates has a p-value below 0.05, and the smallest is 0.25. They include all events, heavy against light borrowers, two other ways of measuring the surprise and the change in the logarithm of the CDS spread. So neither shareholders nor lenders react measurably when the builders spend more than expected, and heavy borrowers are treated no differently. For lenders the intervals are narrow in real terms. Even at their edges, a 10-point surprise moves CDS by at most 0.26 basis points and bond prices by at most 0.029%. For shareholders the interval is wider (at most 0.69% of share price for a 10-point surprise), so a moderate share-price reaction cannot be ruled out.</p>
 <figure>
 <img src="../results/figures/q3_reactions.png" alt="Q3 reactions chart">
 </figure>
-<div class="note"><strong>What it does and does not say.</strong> Lenders do not price the big builders' extra AI spending as riskier, at least right after it is announced. It measures the price of existing debt, not how much new lending happens. The builders fund most capex from their own cash and rarely default, so calm lenders are expected; the riskier, debt-funded part of the buildout (smaller GPU-rental "neoclouds", data-centre developers, private credit) is not in the sample. A two-day window also misses slow repricing.</div>
+<div class="note"><strong>What it does and does not say.</strong> Investors and lenders do not price the builders' extra AI spending as riskier, at least in the two days around the announcement. The test measures the price of existing debt, not how much new lending happens, and a two-day window misses slow repricing. With a few hundred events, Q3 is the smallest sample in the project.</div>
 
 <!-- ============================================================ -->
-<h2 id="system">8. Running it: Airflow, charts and the licence</h2>
+<h2 id="system">Running it on Google Cloud and Airflow</h2>
+<p>This part covers where each step ran, how fast and at what cost, and how the whole chain reruns from one trigger.</p>
 
-<h3>Airflow</h3>
-<p>Airflow runs the 21 scripts as one DAG (a diagram of tasks with arrows showing which must finish before the next starts). Each task runs one script, exactly as a person would from the terminal.</p>
-<ul>
-  <li><strong>Why:</strong> reruns do not depend on anyone remembering the order, and the DAG picture goes in the paper and demo.</li>
-  <li><strong>Triggered by hand only,</strong> since the WRDS downloads need a Duo approval on a phone.</li>
-  <li><strong>A "refresh" switch</strong> skips the 7 download tasks to rerun everything on data already pulled.</li>
-  <li><strong>It cannot start Colab,</strong> so one task waits until every call snippet has a label.</li>
-</ul>
-<p>Trial run: 14 tasks passed and the 7 downloads were skipped, with the same outputs as the hand runs. The rehearsal caught 2 problems the hand runs missed: Spark's workers used Airflow's own Python, which lacked pandas, and a brief macOS network-buffer error (now retried once).</p>
+<h3>Where each part runs</h3>
+<table>
+  <tr><th>Part</th><th>Tool</th><th>Where</th><th>Size in the full run</th></tr>
+  <tr><td>Download filings</td><td>Python, 8 threads at the SEC's limit of 10 requests a second</td><td>Laptop into a private Cloud Storage bucket</td><td>51,829 filings (48,754 new, in 1.7 hours)</td></tr>
+  <tr><td>Find AI passages</td><td>PySpark</td><td>Dataproc, 8 workers</td><td>61,888 passages in 14.7 minutes</td></tr>
+  <tr><td>Pull WRDS data</td><td>SQL</td><td>WRDS server</td><td>1,764 firms</td></tr>
+  <tr><td>Label SEC text</td><td><code>gpt-6-luna</code></td><td>OpenAI API</td><td>57,407 snippets</td></tr>
+  <tr><td>Label call text</td><td>Qwen3-8B on vLLM</td><td>Colab, one L4 GPU</td><td>52,012 snippets</td></tr>
+  <tr><td>Analysis</td><td>pandas, pyfixest, SciPy</td><td>Laptop</td><td>52,054 firm-and-quarter rows</td></tr>
+  <tr><td>Run every step in order</td><td>Airflow 2.10.5</td><td>Laptop</td><td>23 tasks, 1 hour 22 minutes</td></tr>
+  <tr><td>Query the results</td><td>BigQuery</td><td>Google Cloud</td><td>20 public tables, dataset <code>capex</code></td></tr>
+</table>
+
+<h3>Spark scaling</h3>
+<p>The same Spark job ran on the 2024 filings (0.91 GB) on four cluster sizes, twice each. Four times the CPUs made the job 2.03 times as fast, at almost twice the cost per GB. Part of each run does not get faster with more machines, namely reading the same files from the bucket and starting the job, and on a job this small that part is about a third of the run time.</p>
+<table>
+  <tr><th>Cluster</th><th class="num">CPUs running tasks</th><th class="num">Seconds</th><th class="num">Speed-up</th><th class="num">$ per GB</th></tr>
+  <tr><td>One <code>e2-highmem-4</code> machine</td><td class="num">4</td><td class="num">606</td><td class="num">1.00</td><td class="num">0.042</td></tr>
+  <tr><td>2 workers</td><td class="num">4</td><td class="num">583</td><td class="num">1.04</td><td class="num">0.064</td></tr>
+  <tr><td>4 workers</td><td class="num">8</td><td class="num">381</td><td class="num">1.59</td><td class="num">0.063</td></tr>
+  <tr><td>8 workers</td><td class="num">16</td><td class="num">298</td><td class="num">2.03</td><td class="num">0.081</td></tr>
+</table>
 <figure>
-<img src="screenshots/airflow_trial_run.jpg" alt="Airflow trial run">
+<img src="../results/figures/sys_spark_scaling.png" alt="Spark speed-up against the ideal">
 </figure>
 
-<h3>Charts</h3>
-<p>All charts come from one module (<code>src/charts/</code>, matplotlib). Two safety checks run before a chart is saved:</p>
+<h3>Labelling speed and cost</h3>
+<p>The labelling runs themselves give the speed and cost of each way of running a language model. The rows use different models on different text, so they describe the setups as used and are not a ranking.</p>
+<table>
+  <tr><th>Setup</th><th class="num">Snippets</th><th class="num">Per hour</th><th class="num">Hours</th><th class="num">$ per 1,000 at list price</th></tr>
+  <tr><td><code>gpt-6-luna</code>, live API, 7 at once</td><td class="num">51,583</td><td class="num">17,496</td><td class="num">2.9</td><td class="num">0.56</td></tr>
+  <tr><td><code>gpt-6-luna</code>, Batch API</td><td class="num">5,824</td><td class="num">231</td><td class="num">25.2</td><td class="num">0.28</td></tr>
+  <tr><td>Qwen3-8B, vLLM, one L4, 32 at once</td><td class="num">52,012</td><td class="num">8,748</td><td class="num">5.9</td><td class="num">0.03</td></tr>
+</table>
+<p>OpenAI's Batch API charges half the live price, so the run started there. But the account may have only 20 million tokens waiting at once, so the batches ran one after another at 4 to 10 hours each, and the rest would have taken more than a week. The run switched to live requests and finished in 2.9 hours. At list prices the tokens cost $28.84 for the live run and $1.63 for the batches, but the real OpenAI bill for every request in the project was $12.82 (usage page, 26 Nov 2026). The bill is lower because each request starts with the same labelling guide, and 93% of input tokens came from OpenAI's cheaper prompt cache. Our own GPU cost $1.38 of Colab compute for the labelling hours, and it is also the only option the licence allows for call text. A planned comparison of vLLM with Ollama on two GPU types was dropped, because no A100 GPU was available on Colab Pro.</p>
+<figure>
+<img src="../results/figures/sys_llm_runs.png" alt="Speed and cost of the three labelling setups">
+</figure>
+
+<h3>Airflow</h3>
+<p>Airflow runs the 23 scripts as one DAG (a diagram of tasks with arrows showing which must finish before the next starts). Each task runs one script, exactly as a person would from the terminal, so reruns do not depend on anyone remembering the order.</p>
 <ul>
-  <li><strong>The title is checked against the data.</strong> If the full run changes a finding, the chart stops with an error instead of printing an out-of-date headline.</li>
+  <li><strong>Triggered by hand only,</strong> since the WRDS downloads need a Duo approval on a phone.</li>
+  <li><strong>A "refresh" switch</strong> skips the 7 download tasks, to rerun everything on data already pulled.</li>
+  <li><strong>It cannot start Colab,</strong> so one task waits until every call snippet has a label in the bucket.</li>
+  <li><strong>Three steps run by hand,</strong> namely the BigQuery load, the label accuracy check and the Spark scaling test.</li>
+</ul>
+<p>In the cloud run of 26 Nov 2026, the 7 download tasks were skipped on purpose, since downloading again could change the data under the frozen results, e.g. when WRDS revises past quarters. The other 16 tasks passed on the first try in 1 hour 22 minutes. The Spark job on Dataproc (19.3 minutes) and the Q2 event study (52.4 minutes, mostly the wild bootstrap) took most of the time. Every result table and chart came out byte for byte the same as the committed version, so the pipeline reproduces the paper's numbers.</p>
+<figure>
+<img src="screenshots/airflow_cloud_run.png" alt="Airflow task graph of the cloud run on 26 Nov 2026">
+<figcaption>The task graph of the cloud run. Green tasks ran and succeeded, and pink ones were skipped on purpose.</figcaption>
+</figure>
+
+<h3>Charts, BigQuery and the results explorer</h3>
+<p>All 12 charts come from one script (<code>src/charts/make_charts.py</code>, matplotlib), and two checks run before a chart is saved.</p>
+<ul>
+  <li><strong>The title is checked against the data.</strong> If a rerun changes a finding, the chart stops with an error instead of printing an out-of-date headline.</li>
   <li><strong>The licence check</strong> refuses any mark resting on fewer than 5 firms.</li>
 </ul>
+<p>A loader script puts the 20 public result tables into BigQuery and refuses any row covering fewer than 5 firms. The <a href="explorer/index.html">results explorer</a> shows every main result as interactive charts in 10 sections, from Q1 to the pipeline's cost, and opens in any browser with no server or internet.</p>
 
 <h3>The WRDS licence rules</h3>
 <ul>
-  <li>Licensed data lives only on our own machines or private storage; result files are kept apart.</li>
-  <li>Anything published shows groups of at least 5 firms, never one firm's WRDS figures.</li>
-  <li>Call transcript text never goes to a hosted or outside AI model, and is never quoted. Quotes come from SEC filings only.</li>
-  <li>All WRDS-based data is deleted after grades are final.</li>
+  <li>Licensed data lives only on our own machines or in the private bucket, and never goes into the code repository.</li>
+  <li>Anything published shows totals over at least 5 firms, never one firm's WRDS figures.</li>
+  <li>Call transcript text never goes to a hosted or outside AI model, and is never quoted. Quotes come from SEC filings and company investor pages only.</li>
+  <li>All WRDS-derived data in the bucket is to be deleted after grades are final (planned).</li>
 </ul>
 
 <!-- ============================================================ -->
-<h2 id="trial">9. What the trial leaves for the main run</h2>
-<p>The main run uses the same code; only the settings file changes.</p>
+<h2 id="trial">The laptop trial and the full run</h2>
+<p>The same code ran twice, and only a settings file (<code>config/trial.yaml</code> or <code>config/cloud.yaml</code>) differs between the two. The trial (finished 23 Nov 2026) checked every step on a small sample before money was spent on the cloud. Its results are kept in <a href="../results/trial/"><code>results/trial/</code></a> for comparison.</p>
 <table>
-  <tr><th></th><th>Laptop trial (done)</th><th>Main run</th></tr>
+  <tr><th></th><th>Laptop trial</th><th>Full run</th></tr>
   <tr><td>Firms</td><td>106</td><td>1,764</td></tr>
   <tr><td>Storage</td><td>Laptop folder</td><td>Private Google Cloud bucket</td></tr>
-  <tr><td>Spark</td><td>Laptop, 4 cores</td><td>Dataproc cluster (Google's cloud Spark)</td></tr>
-  <tr><td>Hand labels</td><td>One person confirmed drafts</td><td>Two people label blind, and agreement is measured</td></tr>
-  <tr><td>Accuracy check (Step 18)</td><td>Not done</td><td>250 blind-labelled snippets</td></tr>
-  <tr><td>Spark scaling (Step 21)</td><td>Not possible</td><td>Same job on 2, 4 and 8 machines</td></tr>
-  <tr><td>LLM speed and cost (Step 19)</td><td>Reused trial speeds</td><td>vLLM against Ollama on two GPU types</td></tr>
-  <tr><td>BigQuery, explorer, paper, demo</td><td>Not part of the trial</td><td>Steps 28 to 32</td></tr>
+  <tr><td>Spark</td><td>Laptop, 4 cores</td><td>Dataproc, 8 workers</td></tr>
+  <tr><td>Label accuracy check</td><td>Not done</td><td>250 blind SEC snippets, kappa 0.605</td></tr>
+  <tr><td>Spark scaling test</td><td>Not possible</td><td>Four cluster sizes, 2.03 times as fast on 8 workers</td></tr>
+  <tr><td>Q2 operating margin result</td><td>−1.1 points, p 0.71 (70 firms)</td><td>+2.1 points, p 0.16 (1,151 firms)</td></tr>
+  <tr><td>Smallest detectable margin effect</td><td>7.8 points</td><td>3.5 points</td></tr>
 </table>
-<p>Q1 will barely move (it uses the five builders' public figures and all firms since 1980 already). Q2 and Q3 get much sharper with about 15 times more firms, and a small effect the trial could not see could appear.</p>
-<p><strong>Dates:</strong> draft 1 Dec, results frozen 7 Dec, presentation and demo 11 Dec, paper, code and video 18 Dec.</p>
+<p>Q1 barely moved, from $1.6tn to $6.5tn (prices of 20 Nov) to $1.7tn to $6.8tn (prices of 23 Nov), since it uses the five builders' public figures and all firms since 1980 in both runs. Q2 became more than twice as sharp, and its margin estimate turned from slightly negative to slightly positive, though neither is significant. Q3 found no reaction in either run.</p>
+<table>
+  <tr><th>Date</th><th>Milestone</th><th>Status</th></tr>
+  <tr><td>1 Dec 2026</td><td>Paper draft</td><td>Drafted 26 Nov</td></tr>
+  <tr><td>7 Dec 2026</td><td>Results frozen</td><td>Done 26 Nov</td></tr>
+  <tr><td>11 Dec 2026</td><td>Presentation and demo</td><td>Not started</td></tr>
+  <tr><td>18 Dec 2026</td><td>Paper, code and video</td><td>Not started</td></tr>
+</table>
 
 </main>
 </body>

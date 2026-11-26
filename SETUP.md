@@ -1,6 +1,6 @@
 # Setting up and running the project
 
-This guide takes you from a fresh clone to every result in `results/`. It covers the laptop trial first, since it needs the least setup, and then the full run on Google Cloud. For what the project is and what it found, see the [README](README.md). For the reasoning behind each step, see the [execution plan](docs/execution-plan.md), whose step numbers this guide uses.
+This guide takes you from a fresh clone to every result in `results/` and the paper in `paper/`. It covers the laptop trial first, since it needs the least setup, and then the full run on Google Cloud. For what the project is and what it found, see the [README](README.md). For the reasoning behind each step, see the [execution plan](docs/execution-plan.md), whose step numbers this guide uses.
 
 ## Contents
 
@@ -12,7 +12,8 @@ This guide takes you from a fresh clone to every result in `results/`. It covers
 6. [Set up Google Cloud for the full run](#set-up-google-cloud-for-the-full-run)
 7. [The full run on Google Cloud](#the-full-run-on-google-cloud)
 8. [System experiments](#system-experiments)
-9. [Follow progress on the dashboard](#follow-progress-on-the-dashboard)
+9. [Build the paper](#build-the-paper)
+10. [Follow progress on the dashboard](#follow-progress-on-the-dashboard)
 
 ## What you need
 
@@ -24,6 +25,7 @@ This guide takes you from a fresh clone to every result in `results/`. It covers
 | An OpenAI API key | In the environment variable `OPENAI_API_KEY_2` | Labelling SEC passages with `gpt-6-luna` |
 | A Google Colab account with an L4 GPU | Colab Pro is enough | Labelling earnings-call passages with Qwen3-8B |
 | The Google Cloud CLI (`gcloud`) | Any recent version | The full run only |
+| A LaTeX installation with `latexmk` | e.g. MacTeX or TeX Live | Building the paper (or upload `paper/` to Overleaf) |
 
 The repository holds none of these credentials and never should. WRDS sign-in also asks for a Duo approval on your phone, so the `wrds_*` scripts cannot run unattended.
 
@@ -71,7 +73,7 @@ python -m src.ingest.wrds_sample
 
 ### 2. Download the SEC filings (Step 7)
 
-`sec_index.py` lists every annual and quarterly report (10-K and 10-Q) of the sample firms from 2019 to 2026. `sec_download.py` then downloads the main document of each one, at most 10 requests a second as the SEC asks. A download can be stopped and restarted, since files already saved are skipped. The full run's 51,829 filings took about 70 minutes.
+`sec_index.py` lists every annual and quarterly report (10-K and 10-Q) of the sample firms from 2019 to 2026. `sec_download.py` then downloads the main document of each one, at most 10 requests a second as the SEC asks. A download can be stopped and restarted, since files already saved are skipped. The full run listed 51,829 filings. 3,075 of them were already saved by the trial, and the other 48,754 took 1.7 hours (8.2 a second).
 
 ```bash
 python -m src.ingest.sec_index
@@ -114,7 +116,7 @@ python -m src.analysis.panel
 Each passage gets one of four stages, defined with examples in the [labelling guide](labeling/labeling_guide.md). `none` means no real AI content. `talks` means AI as a trend, risk or plan. `testing` means a named pilot or trial. `using` means AI in regular use for a named purpose.
 
 1. `build_units.py` turns SEC passages and call speaker turns into labelling units of at most 4,000 characters.
-2. `label_units.py --source sec` sends the SEC units to `gpt-6-luna`, 7 requests at a time. That number keeps the run under the account's limit of 2,000,000 tokens a minute (see `config/cloud.yaml`). The full run labelled 51,583 SEC units this way at about 5.3 units a second. A crash loses little, since labels are saved in small files and a restart skips every unit that has one.
+2. `label_units.py --source sec` sends the SEC units to `gpt-6-luna`, 7 requests at a time. That number keeps the run under the account's limit of 2,000,000 tokens a minute (see `config/cloud.yaml`). The full run labelled 51,583 SEC units this way in 2.9 hours, about 4.9 units a second. A crash loses little, since labels are saved in small files and a restart skips every unit that has one.
 3. The call units are labelled by Qwen3-8B on a Colab GPU with [`notebooks/label_calls_colab.ipynb`](notebooks/label_calls_colab.ipynb). Call text is WRDS data, so it only ever goes to a model we run ourselves.
 4. `keyword_baseline.py` labels every unit with fixed keyword rules, the baseline the model has to beat.
 5. `score_accuracy.py` scores the model and the keyword rules on 250 SEC test units (see below).
@@ -157,18 +159,24 @@ python -m src.analysis.q3_lenders
 python -m src.analysis.q1_customer_payoff
 ```
 
-Every table goes to the run's results folder (`results/trial/` or `results/`). Each script drops any group of fewer than 5 companies before writing, as the WRDS licence asks. On the full data `q2_event_study.py` takes about an hour, almost all of it in the wild cluster bootstrap (9,999 repeats that give honest p-values with only 162 industry groups).
+Every table goes to the run's results folder (`results/trial/` or `results/`). Each script drops any group of fewer than 5 companies before writing, as the WRDS licence asks. On the full data `q2_event_study.py` takes about 52 minutes, almost all of it in the wild cluster bootstrap (9,999 repeats, which keep p-values reliable with only 162 industry groups).
 
 ### 8. Draw the charts and load BigQuery (Step 28)
 
-`make_charts.py` draws every figure from the result tables into the run's `figures/` folder, as PNG and PDF. Each chart checks its own title against the data, so a chart whose finding no longer holds stops with an error instead of printing an out-of-date title. `load_bigquery.py` loads the full run's public tables into the BigQuery dataset `capex`, so the demo can query them with SQL. It only accepts the full run's results.
+`make_charts.py` draws all 12 figures from the result tables into the run's `figures/` folder, as PNG and PDF. Each chart checks its own title against the data, so a chart whose finding no longer holds stops with an error instead of printing an out-of-date title. `load_bigquery.py` loads the full run's public tables into the BigQuery dataset `capex`, so the demo can query them with SQL. It only accepts the full run's results.
 
 ```bash
 python -m src.charts.make_charts
 python -m src.charts.load_bigquery --project eecs6893-final-project-515623
 ```
 
-`build_explorer.py` writes the data file of the results explorer, the demo page [`docs/explorer/index.html`](docs/explorer/index.html) (Step 29). It copies the numbers the page shows from five public result tables into `docs/explorer/data.js`, and stops if any row covers fewer than 5 companies. Like `load_bigquery.py`, it only accepts the full run's results. Rerun it whenever those tables change, then open the page by double-clicking it.
+The paper uses 4 of the charts, drawn again at the width they are printed at, without titles (the captions carry those) and in the STIX font, which matches the paper's Times text. `--paper` writes them into `paper/figures/` and only works with the full run's settings:
+
+```bash
+CAPEX_CONFIG=config/cloud.yaml python -m src.charts.make_charts --paper
+```
+
+`build_explorer.py` writes the data file of the results explorer, the demo page [`docs/explorer/index.html`](docs/explorer/index.html) (Step 29). It copies the numbers the page's 10 sections show from 17 public result tables and `results/llm_accuracy.json` into `docs/explorer/data.js`, and stops if any row covers fewer than 5 companies. Like `load_bigquery.py`, it only accepts the full run's results. Rerun it whenever those tables change, then open the page by double-clicking it.
 
 ```bash
 CAPEX_CONFIG=config/cloud.yaml python -m src.charts.build_explorer
@@ -189,7 +197,7 @@ airflow standalone
 
 The web page at http://localhost:8080 shows the pipeline `capex_pipeline`. It runs only when started by hand, because the WRDS steps need a Duo approval. The run setting `refresh_ingest` decides whether the download steps run, so setting it to false reruns everything after the downloads on data already pulled. Airflow cannot start the Colab notebook, so the task `wait_for_call_labels` checks every 30 minutes until the call labels are in. For the full run, start Airflow from a terminal where `CAPEX_CONFIG=config/cloud.yaml`, `REGION` and `BUCKET` are set and `gcloud` works, since every task inherits that terminal's settings. Its `spark_extract` task then calls `run_spark_on_dataproc.sh`, with the cluster size set by the run setting `dataproc_workers` (default 8).
 
-The trial run on 23 Nov 2026 passed all 14 processing and analysis tasks and skipped the 7 download tasks on purpose ([screenshot](docs/screenshots/airflow_trial_run.jpg)). The cloud run on 26 Nov 2026 passed all 16 processing and analysis tasks in 1 h 22 min with 8 Dataproc workers and reproduced every result table and chart exactly ([screenshot](docs/screenshots/airflow_cloud_run.png)). Most of that time is the Spark job (19 minutes) and the Q2 event study's bootstrap (52 minutes).
+The trial run on 23 Nov 2026 passed all 14 processing and analysis tasks and skipped the 7 download tasks on purpose ([screenshot](docs/screenshots/airflow_trial_run.jpg)). The cloud run on 26 Nov 2026 passed all 16 processing and analysis tasks in 1 h 22 min with 8 Dataproc workers and reproduced every result table and chart exactly ([screenshot](docs/screenshots/airflow_cloud_run.png)). Most of that time is the Spark job (19 minutes) and the Q2 event study (52 minutes, mostly its bootstrap).
 
 ## Set up Google Cloud for the full run
 
@@ -309,6 +317,17 @@ The first command lists each finished run in `gs://$BUCKET/logs/speed-test/manif
 ```bash
 CAPEX_CONFIG=config/cloud.yaml python -m src.analysis.llm_runs
 ```
+
+## Build the paper
+
+The paper is IEEE two-column LaTeX in `paper/`. `paper_stats.py` works out the confidence intervals and tests the paper quotes, from the public result tables and `labeling/test_250.csv`, into `results/paper_stats.csv`. Then `latexmk` builds `paper/main.pdf`:
+
+```bash
+CAPEX_CONFIG=config/cloud.yaml python -m src.analysis.paper_stats
+cd paper && latexmk -pdf main.tex
+```
+
+The draft build marks every item still to fill in (e.g. the authors' UNIs) as a yellow `[TO FILL]` and counts them in a red box on page 1. The folder also builds on Overleaf as it is.
 
 ## Follow progress on the dashboard
 

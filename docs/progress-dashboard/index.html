@@ -930,18 +930,18 @@ const STAGES = [
   { id: "cut", name: "Cut into snippets", steps: [13], key: [13],
     desc: "Cut the AI passages from filings and calls into snippets of at most 4,000 characters, the piece of text the LLM reads at once.",
     tools: "Python (pandas), Cloud Storage" },
-  { id: "label", name: "Label (LLM and hand check)", steps: [14, 15, 16, 17, 18, 19], key: [16, 18],
-    desc: "Each snippet gets an AI stage (none, talks, testing or using) and internal or product use. SEC snippets go to OpenAI. Call snippets go to Qwen3-8B on a rented GPU, because WRDS text cannot leave our machines. The team hand-labels a blind test set to measure how often the LLM is right.",
-    tools: "gpt-6-luna (OpenAI Batch API), Qwen3-8B on vLLM (Colab GPU), keyword rule" },
+  { id: "label", name: "Label (LLM and blind check)", steps: [14, 15, 16, 17, 18, 19], key: [16, 18],
+    desc: "Each snippet gets an AI stage (none, talks, testing or using) and internal or product use. SEC snippets go to OpenAI. Call snippets go to Qwen3-8B on a rented GPU, because WRDS text cannot leave our machines. A blind test set of 250 SEC snippets measures how often the LLM is right. In the full run its reference labels come from a separate model, Claude Fable 5.2, by a team decision on 25 Nov.",
+    tools: "gpt-6-luna (OpenAI live and Batch API), Qwen3-8B on vLLM (Colab GPU), keyword rule" },
   { id: "stage", name: "Company-quarter AI stage", steps: [20], key: [20],
     desc: "Each company gets one AI stage per quarter: the highest stage among its snippets from that quarter.",
     tools: "Python (pandas)" },
   { id: "answer", name: "Answer Q1 to Q3", steps: [22, 23, 24, 25, 26], key: [22, 24, 26],
-    desc: "Q1: do Big Tech stock prices expect more AI revenue than is realistic? Q2: did companies AI could help pull ahead, and did real users do best? Q3: are lenders getting nervous about AI spending?",
+    desc: "Q1: do Big Tech stock prices expect more AI revenue than is realistic? Q2: did companies AI could help pull ahead, and did real users do best? Q3: do shareholders and lenders react when the builders spend more on AI than analysts expected?",
     tools: "Python (SciPy, pyfixest)" },
   { id: "paper", name: "Paper and demo", steps: [27, 28, 29, 30, 31, 32], key: [27, 30],
     desc: "Run the whole pipeline in Airflow, load the results into BigQuery and draw the charts, build an explorer web page, then write the paper, release the code and give the demo.",
-    tools: "Airflow, BigQuery, matplotlib, GitHub Pages" },
+    tools: "Airflow, BigQuery, matplotlib, D3, LaTeX" },
 ];
 
 let view = "overview";                   // "overview" or "steps"

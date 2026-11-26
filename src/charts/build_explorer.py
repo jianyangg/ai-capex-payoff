@@ -1,10 +1,10 @@
 """Bundle the public result tables into one data file for the interactive explorer (Step 29).
 
 Run with:  CAPEX_CONFIG=config/cloud.yaml python -m src.charts.build_explorer
-(after the analysis steps, so the five result files below exist)
+(after the analysis steps, so the 17 result tables and the accuracy file below exist)
 
-The explorer is the web page docs/explorer/index.html, shown live in the
-class demo and later hosted on GitHub Pages. It must open by double-clicking
+The explorer is the web page docs/explorer/index.html, 10 sections shown live
+in the class demo, and to be hosted on GitHub Pages once the code is public. It must open by double-clicking
 the file, with no web server and no internet. A page opened that way (its
 address starts with file://) is not allowed by the browser to download a CSV
 with fetch(), but it may load a script file that sits next to it. So this
