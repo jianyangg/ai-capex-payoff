@@ -1,0 +1,224 @@
+section,item,statistic,value
+q2,q2_main | main | operating_margin_bounded,estimate,0.0211728626129582
+q2,q2_main | main | operating_margin_bounded,se_clustered,0.0124385727647992
+q2,q2_main | main | operating_margin_bounded,ci95_low,-0.00339093153281066
+q2,q2_main | main | operating_margin_bounded,ci95_high,0.045736656758727054
+q2,q2_main | main | operating_margin_bounded,p_wild,0.1603160316031603
+q2,q2_main | main | operating_margin_bounded,p_cluster,0.0906490629827776
+q2,q2_main | main | operating_margin_bounded,n_clusters,162
+q2,q2_main | main | operating_margin_bounded,stars_wild,
+q2,q2_main | main | log_revenue_per_employee,estimate,0.0002786430829271
+q2,q2_main | main | log_revenue_per_employee,se_clustered,0.0235839151617468
+q2,q2_main | main | log_revenue_per_employee,ci95_low,-0.046297267760933146
+q2,q2_main | main | log_revenue_per_employee,ci95_high,0.04685455392678734
+q2,q2_main | main | log_revenue_per_employee,p_wild,0.990999099909991
+q2,q2_main | main | log_revenue_per_employee,p_cluster,0.9905879619058846
+q2,q2_main | main | log_revenue_per_employee,n_clusters,161
+q2,q2_main | main | log_revenue_per_employee,stars_wild,
+q2,q2_main | main | forecast_revision,estimate,0.0274949579058996
+q2,q2_main | main | forecast_revision,se_clustered,0.0229364706147957
+q2,q2_main | main | forecast_revision,ci95_low,-0.01780016986042604
+q2,q2_main | main | forecast_revision,ci95_high,0.07279008567222524
+q2,q2_main | main | forecast_revision,p_wild,0.2852285228522852
+q2,q2_main | main | forecast_revision,p_cluster,0.2323889257114166
+q2,q2_main | main | forecast_revision,n_clusters,162
+q2,q2_main | main | forecast_revision,stars_wild,
+q2,q2_robustness | continuous score (standardised) | operating_margin_bounded,estimate,0.0119327458659506
+q2,q2_robustness | continuous score (standardised) | operating_margin_bounded,se_clustered,0.0053853399504648
+q2,q2_robustness | continuous score (standardised) | operating_margin_bounded,ci95_low,0.0013134143546442364
+q2,q2_robustness | continuous score (standardised) | operating_margin_bounded,ci95_high,0.022552077377256962
+q2,q2_robustness | continuous score (standardised) | operating_margin_bounded,p_wild,0.0831083108310831
+q2,q2_robustness | continuous score (standardised) | operating_margin_bounded,p_cluster,0.0278340853797849
+q2,q2_robustness | continuous score (standardised) | operating_margin_bounded,n_clusters,201
+q2,q2_robustness | continuous score (standardised) | operating_margin_bounded,stars_wild,*
+q2,q2_robustness | continuous score (standardised) | log_revenue_per_employee,estimate,0.0056094921755735
+q2,q2_robustness | continuous score (standardised) | log_revenue_per_employee,se_clustered,0.0115719851820979
+q2,q2_robustness | continuous score (standardised) | log_revenue_per_employee,ci95_low,-0.01720995973424877
+q2,q2_robustness | continuous score (standardised) | log_revenue_per_employee,ci95_high,0.02842894408539577
+q2,q2_robustness | continuous score (standardised) | log_revenue_per_employee,p_wild,0.7304730473047305
+q2,q2_robustness | continuous score (standardised) | log_revenue_per_employee,p_cluster,0.6283885307156298
+q2,q2_robustness | continuous score (standardised) | log_revenue_per_employee,n_clusters,200
+q2,q2_robustness | continuous score (standardised) | log_revenue_per_employee,stars_wild,
+q2,q2_robustness | continuous score (standardised) | forecast_revision,estimate,0.019686319911256
+q2,q2_robustness | continuous score (standardised) | forecast_revision,se_clustered,0.0091965611246385
+q2,q2_robustness | continuous score (standardised) | forecast_revision,ci95_low,0.0015516557591629225
+q2,q2_robustness | continuous score (standardised) | forecast_revision,ci95_high,0.03782098406334908
+q2,q2_robustness | continuous score (standardised) | forecast_revision,p_wild,0.0954095409540954
+q2,q2_robustness | continuous score (standardised) | forecast_revision,p_cluster,0.0335155504229449
+q2,q2_robustness | continuous score (standardised) | forecast_revision,n_clusters,201
+q2,q2_robustness | continuous score (standardised) | forecast_revision,stars_wild,*
+q2,q2_robustness | groups by score_felten | operating_margin_bounded,estimate,0.0191155548345654
+q2,q2_robustness | groups by score_felten | operating_margin_bounded,se_clustered,0.0152546631375445
+q2,q2_robustness | groups by score_felten | operating_margin_bounded,ci95_low,-0.011026215379940939
+q2,q2_robustness | groups by score_felten | operating_margin_bounded,ci95_high,0.04925732504907174
+q2,q2_robustness | groups by score_felten | operating_margin_bounded,p_wild,0.3204320432043204
+q2,q2_robustness | groups by score_felten | operating_margin_bounded,p_cluster,0.2121206651097178
+q2,q2_robustness | groups by score_felten | operating_margin_bounded,n_clusters,151
+q2,q2_robustness | groups by score_felten | operating_margin_bounded,stars_wild,
+q2,q2_robustness | groups by score_felten | log_revenue_per_employee,estimate,-0.0003506468677973
+q2,q2_robustness | groups by score_felten | log_revenue_per_employee,se_clustered,0.0270320763423672
+q2,q2_robustness | groups by score_felten | log_revenue_per_employee,ci95_low,-0.05376638594061514
+q2,q2_robustness | groups by score_felten | log_revenue_per_employee,ci95_high,0.053065092205020536
+q2,q2_robustness | groups by score_felten | log_revenue_per_employee,p_wild,0.9901990199019902
+q2,q2_robustness | groups by score_felten | log_revenue_per_employee,p_cluster,0.9896678742591742
+q2,q2_robustness | groups by score_felten | log_revenue_per_employee,n_clusters,150
+q2,q2_robustness | groups by score_felten | log_revenue_per_employee,stars_wild,
+q2,q2_robustness | groups by score_felten | forecast_revision,estimate,0.048010573299156
+q2,q2_robustness | groups by score_felten | forecast_revision,se_clustered,0.0213322899048929
+q2,q2_robustness | groups by score_felten | forecast_revision,ci95_low,0.005859987955845962
+q2,q2_robustness | groups by score_felten | forecast_revision,ci95_high,0.09016115864246604
+q2,q2_robustness | groups by score_felten | forecast_revision,p_wild,0.0444044404440444
+q2,q2_robustness | groups by score_felten | forecast_revision,p_cluster,0.0258645590251269
+q2,q2_robustness | groups by score_felten | forecast_revision,n_clusters,151
+q2,q2_robustness | groups by score_felten | forecast_revision,stars_wild,**
+q2,q2_usage_association | using by 2024 Q4 | operating_margin_bounded,estimate,0.0053090467792613
+q2,q2_usage_association | using by 2024 Q4 | operating_margin_bounded,se_clustered,0.0086307423683078
+q2,q2_usage_association | using by 2024 Q4 | operating_margin_bounded,ci95_low,-0.011711996018823587
+q2,q2_usage_association | using by 2024 Q4 | operating_margin_bounded,ci95_high,0.022330089577346186
+q2,q2_usage_association | using by 2024 Q4 | operating_margin_bounded,p_wild,0.5936593659365936
+q2,q2_usage_association | using by 2024 Q4 | operating_margin_bounded,p_cluster,0.539181007429999
+q2,q2_usage_association | using by 2024 Q4 | operating_margin_bounded,n_clusters,197
+q2,q2_usage_association | using by 2024 Q4 | operating_margin_bounded,stars_wild,
+q2,q2_usage_association | using by 2024 Q4 | log_revenue_per_employee,estimate,0.0137333551994075
+q2,q2_usage_association | using by 2024 Q4 | log_revenue_per_employee,se_clustered,0.017239629681792
+q2,q2_usage_association | using by 2024 Q4 | log_revenue_per_employee,ci95_low,-0.020266712301390384
+q2,q2_usage_association | using by 2024 Q4 | log_revenue_per_employee,ci95_high,0.047733422700205384
+q2,q2_usage_association | using by 2024 Q4 | log_revenue_per_employee,p_wild,0.452045204520452
+q2,q2_usage_association | using by 2024 Q4 | log_revenue_per_employee,p_cluster,0.4266432105318245
+q2,q2_usage_association | using by 2024 Q4 | log_revenue_per_employee,n_clusters,196
+q2,q2_usage_association | using by 2024 Q4 | log_revenue_per_employee,stars_wild,
+q2,q2_usage_association | using by 2024 Q4 | forecast_revision,estimate,0.0139467589623416
+q2,q2_usage_association | using by 2024 Q4 | forecast_revision,se_clustered,0.011541025189723
+q2,q2_usage_association | using by 2024 Q4 | forecast_revision,ci95_low,-0.008813772554551113
+q2,q2_usage_association | using by 2024 Q4 | forecast_revision,ci95_high,0.036707290479234315
+q2,q2_usage_association | using by 2024 Q4 | forecast_revision,p_wild,0.236023602360236
+q2,q2_usage_association | using by 2024 Q4 | forecast_revision,p_cluster,0.2283299161440544
+q2,q2_usage_association | using by 2024 Q4 | forecast_revision,n_clusters,197
+q2,q2_usage_association | using by 2024 Q4 | forecast_revision,stars_wild,
+q2,"q2_usage_association | share of quarters using, 2022 Q4 to 2024 Q4 | operating_margin_bounded",estimate,0.0315750506691705
+q2,"q2_usage_association | share of quarters using, 2022 Q4 to 2024 Q4 | operating_margin_bounded",se_clustered,0.0173525903182501
+q2,"q2_usage_association | share of quarters using, 2022 Q4 to 2024 Q4 | operating_margin_bounded",ci95_low,-0.0026467080000641754
+q2,"q2_usage_association | share of quarters using, 2022 Q4 to 2024 Q4 | operating_margin_bounded",ci95_high,0.06579680933840518
+q2,"q2_usage_association | share of quarters using, 2022 Q4 to 2024 Q4 | operating_margin_bounded",p_wild,0.1917191719171917
+q2,"q2_usage_association | share of quarters using, 2022 Q4 to 2024 Q4 | operating_margin_bounded",p_cluster,0.070343197075386
+q2,"q2_usage_association | share of quarters using, 2022 Q4 to 2024 Q4 | operating_margin_bounded",n_clusters,197
+q2,"q2_usage_association | share of quarters using, 2022 Q4 to 2024 Q4 | operating_margin_bounded",stars_wild,
+q2,"q2_usage_association | share of quarters using, 2022 Q4 to 2024 Q4 | log_revenue_per_employee",estimate,0.0776976548559777
+q2,"q2_usage_association | share of quarters using, 2022 Q4 to 2024 Q4 | log_revenue_per_employee",se_clustered,0.0277187281870352
+q2,"q2_usage_association | share of quarters using, 2022 Q4 to 2024 Q4 | log_revenue_per_employee",ci95_low,0.023030666829498087
+q2,"q2_usage_association | share of quarters using, 2022 Q4 to 2024 Q4 | log_revenue_per_employee",ci95_high,0.1323646428824573
+q2,"q2_usage_association | share of quarters using, 2022 Q4 to 2024 Q4 | log_revenue_per_employee",p_wild,0.0236023602360236
+q2,"q2_usage_association | share of quarters using, 2022 Q4 to 2024 Q4 | log_revenue_per_employee",p_cluster,0.005573122675571
+q2,"q2_usage_association | share of quarters using, 2022 Q4 to 2024 Q4 | log_revenue_per_employee",n_clusters,196
+q2,"q2_usage_association | share of quarters using, 2022 Q4 to 2024 Q4 | log_revenue_per_employee",stars_wild,**
+q2,"q2_usage_association | share of quarters using, 2022 Q4 to 2024 Q4 | forecast_revision",estimate,0.0670227636105649
+q2,"q2_usage_association | share of quarters using, 2022 Q4 to 2024 Q4 | forecast_revision",se_clustered,0.0222611448813361
+q2,"q2_usage_association | share of quarters using, 2022 Q4 to 2024 Q4 | forecast_revision",ci95_low,0.023120642148691015
+q2,"q2_usage_association | share of quarters using, 2022 Q4 to 2024 Q4 | forecast_revision",ci95_high,0.11092488507243879
+q2,"q2_usage_association | share of quarters using, 2022 Q4 to 2024 Q4 | forecast_revision",p_wild,0.0153015301530153
+q2,"q2_usage_association | share of quarters using, 2022 Q4 to 2024 Q4 | forecast_revision",p_cluster,0.0029489844520202
+q2,"q2_usage_association | share of quarters using, 2022 Q4 to 2024 Q4 | forecast_revision",n_clusters,197
+q2,"q2_usage_association | share of quarters using, 2022 Q4 to 2024 Q4 | forecast_revision",stars_wild,**
+q2,"q2_usage_checks | without NAICS 334 (makers of computers, chips and electronics) | operating_margin_bounded",estimate,0.0493184844041778
+q2,"q2_usage_checks | without NAICS 334 (makers of computers, chips and electronics) | operating_margin_bounded",se_clustered,0.0147951445794147
+q2,"q2_usage_checks | without NAICS 334 (makers of computers, chips and electronics) | operating_margin_bounded",ci95_low,0.020135624088171912
+q2,"q2_usage_checks | without NAICS 334 (makers of computers, chips and electronics) | operating_margin_bounded",ci95_high,0.07850134472018369
+q2,"q2_usage_checks | without NAICS 334 (makers of computers, chips and electronics) | operating_margin_bounded",p_wild,0.0167016701670167
+q2,"q2_usage_checks | without NAICS 334 (makers of computers, chips and electronics) | operating_margin_bounded",p_cluster,0.0010302468620171
+q2,"q2_usage_checks | without NAICS 334 (makers of computers, chips and electronics) | operating_margin_bounded",n_clusters,192
+q2,"q2_usage_checks | without NAICS 334 (makers of computers, chips and electronics) | operating_margin_bounded",stars_wild,**
+q2,"q2_usage_checks | without NAICS 334 (makers of computers, chips and electronics) | log_revenue_per_employee",estimate,0.1033759374355531
+q2,"q2_usage_checks | without NAICS 334 (makers of computers, chips and electronics) | log_revenue_per_employee",se_clustered,0.0260121923222021
+q2,"q2_usage_checks | without NAICS 334 (makers of computers, chips and electronics) | log_revenue_per_employee",ci95_low,0.052066155004371145
+q2,"q2_usage_checks | without NAICS 334 (makers of computers, chips and electronics) | log_revenue_per_employee",ci95_high,0.15468571986673504
+q2,"q2_usage_checks | without NAICS 334 (makers of computers, chips and electronics) | log_revenue_per_employee",p_wild,0.0044004400440044
+q2,"q2_usage_checks | without NAICS 334 (makers of computers, chips and electronics) | log_revenue_per_employee",p_cluster,0.0001002518028585
+q2,"q2_usage_checks | without NAICS 334 (makers of computers, chips and electronics) | log_revenue_per_employee",n_clusters,191
+q2,"q2_usage_checks | without NAICS 334 (makers of computers, chips and electronics) | log_revenue_per_employee",stars_wild,***
+q2,"q2_usage_checks | without NAICS 334 (makers of computers, chips and electronics) | forecast_revision",estimate,0.0846419040349686
+q2,"q2_usage_checks | without NAICS 334 (makers of computers, chips and electronics) | forecast_revision",se_clustered,0.0220431873366484
+q2,"q2_usage_checks | without NAICS 334 (makers of computers, chips and electronics) | forecast_revision",ci95_low,0.04116255488011171
+q2,"q2_usage_checks | without NAICS 334 (makers of computers, chips and electronics) | forecast_revision",ci95_high,0.12812125318982548
+q2,"q2_usage_checks | without NAICS 334 (makers of computers, chips and electronics) | forecast_revision",p_wild,0.0035003500350035
+q2,"q2_usage_checks | without NAICS 334 (makers of computers, chips and electronics) | forecast_revision",p_cluster,0.0001673740752801
+q2,"q2_usage_checks | without NAICS 334 (makers of computers, chips and electronics) | forecast_revision",n_clusters,192
+q2,"q2_usage_checks | without NAICS 334 (makers of computers, chips and electronics) | forecast_revision",stars_wild,***
+q2,q2_usage_checks | top and bottom 1% of each outcome's changes left out | operating_margin_bounded,estimate,0.039509647304057
+q2,q2_usage_checks | top and bottom 1% of each outcome's changes left out | operating_margin_bounded,se_clustered,0.018053098339435
+q2,q2_usage_checks | top and bottom 1% of each outcome's changes left out | operating_margin_bounded,ci95_low,0.003906387890138675
+q2,q2_usage_checks | top and bottom 1% of each outcome's changes left out | operating_margin_bounded,ci95_high,0.07511290671797533
+q2,q2_usage_checks | top and bottom 1% of each outcome's changes left out | operating_margin_bounded,p_wild,0.1201120112011201
+q2,q2_usage_checks | top and bottom 1% of each outcome's changes left out | operating_margin_bounded,p_cluster,0.0298133672466569
+q2,q2_usage_checks | top and bottom 1% of each outcome's changes left out | operating_margin_bounded,n_clusters,197
+q2,q2_usage_checks | top and bottom 1% of each outcome's changes left out | operating_margin_bounded,stars_wild,
+q2,q2_usage_checks | top and bottom 1% of each outcome's changes left out | log_revenue_per_employee,estimate,0.0912826701626855
+q2,q2_usage_checks | top and bottom 1% of each outcome's changes left out | log_revenue_per_employee,se_clustered,0.0280292006151942
+q2,q2_usage_checks | top and bottom 1% of each outcome's changes left out | log_revenue_per_employee,ci95_low,0.03600336715558356
+q2,q2_usage_checks | top and bottom 1% of each outcome's changes left out | log_revenue_per_employee,ci95_high,0.14656197316978745
+q2,q2_usage_checks | top and bottom 1% of each outcome's changes left out | log_revenue_per_employee,p_wild,0.0122012201220122
+q2,q2_usage_checks | top and bottom 1% of each outcome's changes left out | log_revenue_per_employee,p_cluster,0.0013293117608907
+q2,q2_usage_checks | top and bottom 1% of each outcome's changes left out | log_revenue_per_employee,n_clusters,196
+q2,q2_usage_checks | top and bottom 1% of each outcome's changes left out | log_revenue_per_employee,stars_wild,**
+q2,q2_usage_checks | top and bottom 1% of each outcome's changes left out | forecast_revision,estimate,0.0577544103861866
+q2,q2_usage_checks | top and bottom 1% of each outcome's changes left out | forecast_revision,se_clustered,0.0209478919825509
+q2,q2_usage_checks | top and bottom 1% of each outcome's changes left out | forecast_revision,ci95_low,0.016436861739345422
+q2,q2_usage_checks | top and bottom 1% of each outcome's changes left out | forecast_revision,ci95_high,0.09907195903302779
+q2,q2_usage_checks | top and bottom 1% of each outcome's changes left out | forecast_revision,p_wild,0.0252025202520252
+q2,q2_usage_checks | top and bottom 1% of each outcome's changes left out | forecast_revision,p_cluster,0.0063953368050111
+q2,q2_usage_checks | top and bottom 1% of each outcome's changes left out | forecast_revision,n_clusters,193
+q2,q2_usage_checks | top and bottom 1% of each outcome's changes left out | forecast_revision,stars_wild,**
+labels,llm,n,250
+labels,llm,accuracy,0.812
+labels,llm,accuracy_ci95_low_wilson,0.75898263046598
+labels,llm,accuracy_ci95_high_wilson,0.8555741906488626
+labels,llm,kappa,0.6053073563990594
+labels,llm,kappa_ci95_low_bootstrap,0.5061788664556174
+labels,llm,kappa_ci95_high_bootstrap,0.6972874573604714
+labels,keyword_rule,n,250
+labels,keyword_rule,accuracy,0.584
+labels,keyword_rule,accuracy_ci95_low_wilson,0.5220809648361122
+labels,keyword_rule,accuracy_ci95_high_wilson,0.643376640848653
+labels,keyword_rule,kappa,0.07631092795225247
+labels,keyword_rule,kappa_ci95_low_bootstrap,-0.004893561175760208
+labels,keyword_rule,kappa_ci95_high_bootstrap,0.15897352764890585
+labels,mcnemar llm vs keyword_rule,llm_right_rule_wrong,76
+labels,mcnemar llm vs keyword_rule,rule_right_llm_wrong,19
+labels,mcnemar llm vs keyword_rule,p_exact,2.9990721379379377e-09
+spark,"1 worker(s), 4 task CPUs",runs,2
+spark,"1 worker(s), 4 task CPUs",seconds_mean,605.8496124999999
+spark,"1 worker(s), 4 task CPUs",seconds_min,604.45029
+spark,"1 worker(s), 4 task CPUs",seconds_max,607.248935
+spark,"1 worker(s), 4 task CPUs",spread_pct_of_mean,0.4619372435432506
+spark,"1 worker(s), 4 task CPUs",speedup_min,0.9976956361397324
+spark,"1 worker(s), 4 task CPUs",speedup_max,1.0023150332180335
+spark,"2 worker(s), 4 task CPUs",runs,2
+spark,"2 worker(s), 4 task CPUs",seconds_mean,583.0016995
+spark,"2 worker(s), 4 task CPUs",seconds_min,579.597137
+spark,"2 worker(s), 4 task CPUs",seconds_max,586.406262
+spark,"2 worker(s), 4 task CPUs",spread_pct_of_mean,1.1679425644624548
+spark,"2 worker(s), 4 task CPUs",speedup_min,1.0331567920739564
+spark,"2 worker(s), 4 task CPUs",speedup_max,1.0452943498580465
+spark,"4 worker(s), 8 task CPUs",runs,2
+spark,"4 worker(s), 8 task CPUs",seconds_mean,381.4757355
+spark,"4 worker(s), 8 task CPUs",seconds_min,377.790942
+spark,"4 worker(s), 8 task CPUs",seconds_max,385.160529
+spark,"4 worker(s), 8 task CPUs",spread_pct_of_mean,1.9318625836950578
+spark,"4 worker(s), 8 task CPUs",speedup_min,1.5729794900660756
+spark,"4 worker(s), 8 task CPUs",speedup_max,1.6036636804807247
+spark,"8 worker(s), 16 task CPUs",runs,2
+spark,"8 worker(s), 16 task CPUs",seconds_mean,298.04891299999997
+spark,"8 worker(s), 16 task CPUs",seconds_min,294.734134
+spark,"8 worker(s), 16 task CPUs",seconds_max,301.363692
+spark,"8 worker(s), 16 task CPUs",spread_pct_of_mean,2.2243187983040995
+spark,"8 worker(s), 16 task CPUs",speedup_min,2.0103603339847584
+spark,"8 worker(s), 16 task CPUs",speedup_max,2.0555800723780435
+q1_base_rate,firms with sales >= $31bn reaching 20% real growth,firms_reaching,12
+q1_base_rate,firms with sales >= $31bn reaching 20% real growth,firms,506
+q1_base_rate,firms with sales >= $31bn reaching 20% real growth,share,0.023715415019762844
+q1_base_rate,firms with sales >= $31bn reaching 20% real growth,ci95_low_exact,0.012312766576136188
+q1_base_rate,firms with sales >= $31bn reaching 20% real growth,ci95_high_exact,0.04105935809313642
+q1_base_rate,firms with sales >= $234bn reaching 10% real growth,firms_reaching,0
+q1_base_rate,firms with sales >= $234bn reaching 10% real growth,firms,27
+q1_base_rate,firms with sales >= $234bn reaching 10% real growth,share,0.0
+q1_base_rate,firms with sales >= $234bn reaching 10% real growth,ci95_low_exact,0.0
+q1_base_rate,firms with sales >= $234bn reaching 10% real growth,ci95_high_exact,0.12770286761543387
