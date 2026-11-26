@@ -4,7 +4,7 @@ Everything left between the laptop trial (finished 23 Nov 2026) and the end of t
 
 ## Before the full run (this week)
 
-- [ ] **Hand-label 250 units without seeing the model's labels (Step 18).** The team labels them, about 8 hours of work in all. Comparing these labels with the model's measures how accurate the AI stages are, which the trial has not checked yet.
+- [x] **Reference labels for the 250 test units (Step 18).** Team decision, 25 Nov 2026: Claude Fable 5.2 labels the 250 units following the labelling guide, and its labels are the reference the LLM is scored against. No human labelling. `labeling/test_250_answers_fable.csv`; the paper says the reference labels come from an AI model.
 - [x] **Fix the "too small to matter" threshold for Q2 before seeing the full results.** The trial found no gain for AI-exposed firms, but "no gain" needs an equivalence test: a stated margin, e.g. 2 points of operating margin, that the confidence interval must fall inside. Choosing the margin after seeing the results would let us pick one that suits them.
 - [ ] **Set up Vy's and William's laptops.** Follow "Each teammate's laptop" under "Running on Google Cloud" in the README.
 - [x] **Let the Spark job read only the 2024 reports.** The speed test (Step 21) runs on 2024 only, and the job currently reads every year.

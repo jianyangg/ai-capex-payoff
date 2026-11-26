@@ -19,7 +19,7 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-25 23:45",
+  "updated": "2026-11-26 00:10",
   "now": "All analysis steps done on the cloud data (Q1, Q2, Q3). Next: charts (Step 28) and the paper draft (due 1 Dec).",
   "phases": [
     {
@@ -499,8 +499,15 @@ window.CLOUD_STATUS = {
       "eli5": "Before trusting the assistant's marks, we give it a final exam. We mark 250 cards ourselves without peeking at its answers. Then we count how often it agrees with us.",
       "plain": "This step measures how accurate the LLM's labels are. People do the labelling by hand. The plan calculates the scores in Python with scikit-learn.\n\nWhat goes in: 250 report snippets picked at random, the LLM's labels from Step 16 and the keyword labels from Step 17.\n\nWhat comes out: an accuracy score for the LLM and for the keyword rule. Three people label the 250 snippets without seeing the LLM's answers, because seeing them tends to pull people towards agreeing. 50 of the snippets are labelled twice, to measure how well people agree with each other. The check passes if the LLM's kappa (agreement after removing chance agreement) is at least 0.7 and is higher than the keyword rule's kappa.\n\nWhy it is needed: the paper can only use the AI stages if it can say how accurate they are. If the check fails, the LLM's instructions are fixed using only the development examples, and a fresh 250 snippets are drawn. The test snippets are never used for tuning.",
       "technical": "Step 20 depends on this check passing. The plan lists it as never to be cut. Labellers get only `doc_id` and `text`. The metrics are accuracy, Cohen's kappa and a 3 by 3 confusion table, for the LLM and for the baseline. If it still fails, `testing` and `using` are merged and two stages are reported. The outputs are `labeling/test_250.csv` and `results/llm_accuracy.json`.",
-      "decisions": [],
-      "result": "Scored 25 Nov on the 250 SEC test snippets: gpt-6-luna 81.2% of stages right, Cohen's kappa 0.605; keyword rule 58.4%, kappa 0.076. The plan's bar of 0.7 is not met; the LLM beats the rule by far. The LLM is cautious: it says `using` for 49 snippets against 66 in the test labels, and 43 of its 49 are right, so it misses about a third of users and rarely overstates. The 0.605 is reported as it is (results/llm_accuracy.json, labeling/test_250.csv).",
+      "decisions": [
+        {
+          "what": "Use Claude Fable 5.2's labels of the 250 test snippets as the reference labels, with no human labelling (team decision, 25 Nov).",
+          "why": "Published studies find language models label text at least as consistently as human annotators: Gilardi, Alizadeh and Kubli (PNAS 2023) found ChatGPT's agreement between repeated labellings (91 to 97%) above trained annotators' (79%) and crowd workers' (56%); a review of 14 studies (arXiv 2609.22133) found LLM labels closer to human labels than crowd workers' in 11 of 14. Fable labelled blind, from the guide and the text only.",
+          "tradeoff": "The paper must say the reference labels come from an AI model. The scored LLM and Fable are both language models and may share blind spots, and there is no person-to-person agreement figure.",
+          "open": false
+        }
+      ],
+      "result": "Scored 25 Nov on the 250 SEC test snippets: gpt-6-luna 81.2% of stages right, Cohen's kappa 0.605; keyword rule 58.4%, kappa 0.076. The plan's bar of 0.7 is not met; the LLM beats the rule by far. The LLM is cautious: it says `using` for 49 snippets against 66 in Fable's reference labels, and 43 of its 49 are right, so it misses about a third of users and rarely overstates. The 0.605 is reported as it is (results/llm_accuracy.json, labeling/test_250.csv).",
       "finished": "2026-11-25"
     },
     {
