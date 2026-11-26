@@ -29,6 +29,8 @@ from src.charts import theme
 POINTS_PER_INCH = 72
 # Average width of a character as a share of the font size, for DejaVu Sans.
 # Used to decide where a long title or note must wrap; bold text is wider.
+# The paper's serif typeface (STIX) is narrower, so with it these numbers
+# wrap a little early, which is the safe side: a line never runs too long.
 CHARACTER_WIDTH = 0.53
 BOLD_CHARACTER_WIDTH = 0.60
 # Titles and notes start this far from the figure's left edge (share of its width).

@@ -29,7 +29,7 @@ from matplotlib.figure import Figure
 
 from src.charts import theme
 from src.charts.helpers import (
-    EndLabel, add_note, add_title, add_title_with_legend, axis_formatter, end_dot, horizontal_layout,
+    POINTS_PER_INCH, EndLabel, add_note, add_title, add_title_with_legend, axis_formatter, end_dot, horizontal_layout,
     label_line_ends, reference_line, wrap_to_width,
 )
 
@@ -45,8 +45,13 @@ BAND_LINE_TOP = 0.64
 VALUE_LABEL_GAP = 2
 # Half a period: an event "between" period -1 and period 0 is drawn here.
 HALF_PERIOD = 0.5
-# event_study: extra height above the data (share of the y range) for the event's label.
+# event_study: extra height above the data (share of the y range) for each line of
+# text printed at the top of a panel (the event's label and the corner note).
 EVENT_LABEL_ROOM = 0.10
+# Distance from a panel's edge, or from the event line, to text placed beside it, in points.
+PANEL_TEXT_GAP = 3
+# forest: size in points of the arrowhead that ends an interval cut off at the panel's edge.
+CUT_ARROW_SIZE = 3.5
 # Rows of a horizontal chart are one unit apart; marks leave this much air on each side.
 ROW_PADDING = 0.6
 BAR_THICKNESS = 0.45
@@ -75,10 +80,23 @@ def panel_grid(n_panels: int, ncols: int, aspect: float, **shared) -> tuple[Figu
     return fig, axes[:n_panels]
 
 
+def panel_plot_width(ncols: int) -> float:
+    """Estimated width in inches of one panel's plot area when `ncols` panels share the figure's width.
+
+    An estimate, because the layout engine fixes the real width only when
+    the figure is drawn, after the text has to be wrapped.
+    """
+    return theme.figure_width() / ncols * PANEL_TITLE_WIDTH
+
+
+def wrap_panel_title(text: str, ncols: int) -> str:
+    """`text` broken into lines that fit above one of `ncols` panels."""
+    return wrap_to_width(text, panel_plot_width(ncols), theme.BASE_FONT)
+
+
 def panel_title(ax: Axes, text: str, ncols: int) -> None:
     """A panel's title in regular weight, wrapped so it cannot run into the next panel's."""
-    width = theme.figure_width() / ncols * PANEL_TITLE_WIDTH
-    ax.set_title(wrap_to_width(text, width, theme.BASE_FONT), fontweight="normal")
+    ax.set_title(wrap_panel_title(text, ncols), fontweight="normal")
 
 
 def finish(fig: Figure, title: str, note: str) -> Figure:
@@ -323,8 +341,9 @@ class EventPanel:
     """One panel of an event-study figure.
 
     `detectable` is the smallest effect the study could reliably have found
-    (None draws no band); `corner_note` is one line of context printed in
-    the panel, such as the outcome's level before the event.
+    (None draws no band); `corner_note` is one short phrase of context
+    printed in the panel's top-left corner, such as the outcome's level
+    before the event.
     """
 
     title: str
@@ -347,7 +366,14 @@ def event_study(data: pd.DataFrame, *, period: str, estimate: str, low: str, hig
     spans plus and minus the smallest detectable effect: estimates inside it
     are "nothing we could have seen", not "nothing". The panels are too
     dense for a label on the band, so the figure's note must explain it.
+
+    The top of each panel holds two pieces of text, one on each side of the
+    event line: the event's label to its right and the corner note to its
+    left. The corner note is wrapped to the width left of the line, so the
+    line never runs through it, and the y axis is stretched upwards so both
+    sit above the data.
     """
+    event_position = last_period_before + HALF_PERIOD
     fig, axes = panel_grid(len(panels), len(panels), aspect)
     for ax, (key, spec) in zip(axes, panels.items()):
         rows = data[data[panel] == key]
@@ -357,28 +383,70 @@ def event_study(data: pd.DataFrame, *, period: str, estimate: str, low: str, hig
         ax.vlines(rows[period], rows[low], rows[high], color=theme.BLUE, linewidth=theme.THIN_LINE)
         ax.plot(rows[period], rows[estimate], marker="o", markersize=theme.SMALL_MARKER_SIZE, linestyle="none",
                 color=theme.BLUE)
-        reference_line(ax, last_period_before + HALF_PERIOD, event_label)
+        reference_line(ax, event_position, event_label)
         panel_title(ax, spec.title, len(panels))
         ax.set_xlabel(spec.x_label)
         ax.grid(visible=False)  # zero line and band are the references here; a grid would compete
         ax.tick_params(axis="y", length=2.5)
-        ax.annotate(spec.corner_note, xy=(0, 0), xycoords="axes fraction", xytext=(3, 3),
-                    textcoords="offset points", fontsize=theme.SMALL_FONT, color=theme.TEXT_SECONDARY)
-        # Room above the data for the event label and below it for the corner note.
-        ax.margins(y=HEADROOM / 2)
+
+        # The corner note may only use the part of the panel left of the event
+        # line: that part's share of the x axis, less a small gap on each side.
+        left, right = ax.get_xlim()
+        room_inches = (panel_plot_width(len(panels)) * (event_position - left) / (right - left)
+                       - 2 * PANEL_TEXT_GAP / POINTS_PER_INCH)
+        corner_note = wrap_to_width(spec.corner_note, room_inches, theme.SMALL_FONT)
+        ax.annotate(corner_note, xy=(0, 1), xycoords="axes fraction", xytext=(PANEL_TEXT_GAP, -1),
+                    textcoords="offset points", va="top", fontsize=theme.SMALL_FONT, color=theme.TEXT_SECONDARY)
+
+        # Room above the data for the text at the top: a fixed gap, plus one share of
+        # the y range per line of the taller of the two texts (the event label takes
+        # one line). Nothing is printed at the bottom, so that side keeps matplotlib's
+        # own small margin and the data fills the rest of the panel.
+        text_lines = max(1, len(corner_note.splitlines()))
         lowest, highest = ax.get_ylim()
-        ax.set_ylim(lowest, highest + EVENT_LABEL_ROOM * (highest - lowest))
+        ax.set_ylim(lowest, highest + (HEADROOM / 2 + text_lines * EVENT_LABEL_ROOM) * (highest - lowest))
     axes[0].set_ylabel(y_label)
     return finish(fig, title, note)
 
 
+def cut_end(ax: Axes, x: float, y: float, true_end: str, colour: str, points_right: bool) -> None:
+    """Mark an interval that was cut off at the panel's edge (x, y) and say where it really ends.
+
+    The arrowhead shows the interval carries on past the edge; `true_end`,
+    printed just above it, is the value it carries on to. Without both, a
+    reader would take the edge of the panel for the end of the interval.
+    """
+    # A triangle marker pointing outwards makes the arrowhead. It is not
+    # clipped to the axes, because half of it sits on the panel's edge.
+    ax.plot([x], [y], marker=">" if points_right else "<", markersize=CUT_ARROW_SIZE, linestyle="none",
+            color=colour, clip_on=False, zorder=3)
+    # The text is anchored at the edge and runs back into the panel, so it cannot spill into the next one.
+    ax.annotate(f"to {true_end}", xy=(x, y), xytext=(0, VALUE_LABEL_GAP), textcoords="offset points",
+                ha="right" if points_right else "left", va="bottom", fontsize=theme.SMALL_FONT,
+                color=theme.TEXT_SECONDARY)
+
+
 def forest(data: pd.DataFrame, *, row: str, estimate: str, low: str, high: str, panel: str,
            panel_titles: Mapping[str, str], row_order: Sequence[str], highlight: Collection[str],
-           title: str, note: str, aspect: float | None = None) -> Figure:
+           title: str, note: str, aspect: float | None = None,
+           x_limits: Mapping[str, tuple[float | None, float | None]] | None = None,
+           cut_end_format: NumberToText = "{:.0f}".format) -> Figure:
     """One estimate with its interval per row, one panel per outcome: a "forest plot".
 
     `aspect` (height over width) overrides the default height, which leaves
     room for a title and a note; a figure drawn without them can be shorter.
+
+    `x_limits` gives a panel (by its key) a fixed (lowest, highest) x value;
+    None on a side leaves that side to fit the data. It is for a panel where
+    one very wide interval would otherwise set the scale and squeeze every
+    other row into a sliver. An interval that runs past a limit is drawn up
+    to the limit and ends in an arrowhead, with the value it really ends at
+    printed above the arrow (via `cut_end_format`), so nothing is hidden. An
+    ESTIMATE past a limit is an error: only an interval's end may be cut.
+
+    Matplotlib lines panel titles up by their LAST line, so titles that wrap
+    to different numbers of lines start at different heights. Pass titles
+    that take the same number of lines if they should look level.
 
     Rows listed in `highlight` are drawn in colour and the rest in grey, so
     the eye goes to the main result and reads the others as "does anything
@@ -389,16 +457,36 @@ def forest(data: pd.DataFrame, *, row: str, estimate: str, low: str, high: str, 
     position = {name: index for index, name in enumerate(row_order)}
     if aspect is None:
         aspect = ROWS_BASE_ASPECT + ROW_ASPECT * max(len(row_order), MIN_FOREST_ROWS)
+    # Forest panels are narrow: the row labels take a share of the figure too.
+    title_columns = len(panel_titles) + 1
+    x_limits = x_limits or {}
+    unknown = set(x_limits) - set(panel_titles)
+    if unknown:
+        raise KeyError(f"x_limits names panel(s) {sorted(unknown)}, but the panels are {list(panel_titles)}")
+
     fig, axes = panel_grid(len(panel_titles), len(panel_titles), aspect, sharey=True)
     for ax, (key, title_text) in zip(axes, panel_titles.items()):
+        lowest, highest = x_limits.get(key, (None, None))
         ax.axvline(0, color=theme.TEXT_SECONDARY, linewidth=theme.HAIRLINE)
         for _, estimate_row in data[data[panel] == key].iterrows():
             colour = theme.BLUE if estimate_row[row] in highlight else theme.MUTED
             y = position[estimate_row[row]]
-            ax.hlines(y, estimate_row[low], estimate_row[high], color=colour, linewidth=theme.THIN_LINE)
-            end_dot(ax, estimate_row[estimate], y, colour)
-        # Forest panels are narrow: the row labels take a share of the figure too.
-        panel_title(ax, title_text, len(panel_titles) + 1)
+            value, start, end = estimate_row[estimate], estimate_row[low], estimate_row[high]
+            if (lowest is not None and value < lowest) or (highest is not None and value > highest):
+                raise ValueError(f"the estimate {value:g} of row {estimate_row[row]!r} lies outside the x limits "
+                                 f"{(lowest, highest)} of panel {key!r}: widen the limits, an estimate is never cut")
+            cut_low = lowest is not None and start < lowest
+            cut_high = highest is not None and end > highest
+            ax.hlines(y, lowest if cut_low else start, highest if cut_high else end, color=colour,
+                      linewidth=theme.THIN_LINE)
+            if cut_low:
+                cut_end(ax, lowest, y, cut_end_format(start), colour, points_right=False)
+            if cut_high:
+                cut_end(ax, highest, y, cut_end_format(end), colour, points_right=True)
+            end_dot(ax, value, y, colour)
+        # After the marks are drawn, so a side left as None has already been fitted to them.
+        ax.set_xlim(left=lowest, right=highest)
+        panel_title(ax, title_text, title_columns)
         horizontal_layout(ax)
     axes[0].set_yticks(range(len(row_order)), row_order)
     for label in axes[0].get_yticklabels():

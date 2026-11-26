@@ -35,7 +35,9 @@ for the cloud run, each as <name>.png and .pdf.
     python -m src.charts.make_charts --paper    (with CAPEX_CONFIG=config/cloud.yaml)
 draws only the paper's figures into paper/figures/, without their titles and
 notes (the paper's captions and text carry those) and at the width each one
-is printed at, so 8-point chart text stays 8-point in the PDF.
+is printed at, so 8-point chart text stays 8-point in the PDF. Their text is
+set in a Times look-alike (STIX) to match the paper's body text; every other
+run keeps the sans-serif face, which reads better on a screen.
 """
 
 import argparse
@@ -123,17 +125,24 @@ LAST_PERIOD_BEFORE = -1
 # Eloundou et al.; score_felten: Felten, Raj and Seamans' language-model score).
 VARIANT_LABELS = {
     MAIN_VARIANT: MAIN_VARIANT_LABEL,
-    "continuous score (standardised)": "Exposure as a score, not groups (per s.d.)",
+    "continuous score (standardised)": "Exposure as a score (per standard deviation)",
     "groups by score_dv": "Groups from GPT-4's exposure ratings",
-    "groups by score_felten": "Groups from Felten et al.'s score",
+    "groups by score_felten": "Groups from a second score (abilities jobs need)",
     "S&P 500 firms only": "S&P 500 firms only",
     "excluding technology sector": "Without technology firms",
     "starting 2021 Q3": "Starting in 2021 Q3 (after COVID)",
     "balanced panel": "Only firms reporting every quarter",
     "margin clipped at 1st/99th percentile": "Margin clipped at 1st/99th percentile",
     "no deep losses before ChatGPT": "No deep losses before ChatGPT",
-    "group-specific linear trend": "Removing a straight-line drift of high-AI firms",
+    "group-specific linear trend": "Allowing for a steady trend in high-AI firms",
 }
+# Robustness chart: the right-hand end of the operating-margin panel's axis, in
+# percentage points. One row ("Margin clipped at 1st/99th percentile") has an
+# interval about five times wider than any other, reaching about +24. Left to
+# itself it sets the scale and squeezes the other ten rows into a fifth of the
+# panel. Every other interval ends well inside +10, so the axis stops there
+# and the wide interval is drawn with an arrow and the value it really ends at.
+MARGIN_AXIS_HIGHEST = 10
 GROUP_LABELS_AI = {HIGH_AI: "AI-exposed industries", LOW_AI: "least AI-exposed industries"}
 # 2-digit NAICS sectors in plain words (manufacturing and retail are split across codes).
 SECTOR_NAMES = {
@@ -410,6 +419,9 @@ class OutcomeText:
     """How one Step 24 outcome is worded on charts."""
 
     title: str
+    # The same title broken to fit a narrow panel (the robustness chart's), in
+    # as many lines as the other outcomes' so the three line up.
+    narrow_title: str
     short: str
     # Turns the high-AI group's average before ChatGPT into a phrase.
     describe_level: Callable[[float], str]
@@ -417,13 +429,16 @@ class OutcomeText:
 
 OUTCOME_TEXT = {
     "operating_margin_bounded": OutcomeText(
-        "Operating margin\n(percentage points)", "margin", lambda mean: f"{mean:.0%}"),
+        "Operating margin\n(percentage points)", "Operating margin\n(percentage points)", "margin",
+        lambda mean: f"{mean:.0%}"),
     # Sales are in US$ millions and employees in thousands, so the ratio is in
     # US$ thousands; the mean of a log, undone with exp, is a geometric mean.
     "log_revenue_per_employee": OutcomeText(
-        "Revenue per employee\n(%)", "revenue per employee", lambda mean: f"${np.exp(mean):,.0f}k"),
+        "Revenue per employee\n(%)", "Revenue per\nemployee (%)", "revenue per employee",
+        lambda mean: f"${np.exp(mean):,.0f}k"),
     "forecast_revision": OutcomeText(
-        "Analyst forecast revisions\n(points)", "forecast revisions", lambda mean: f"{mean * POINTS:+.0f}"),
+        "Analyst forecast revisions\n(points)", "Forecast revisions\n(points)", "forecast revisions",
+        lambda mean: f"{mean * POINTS:+.0f}"),
 }
 
 
@@ -505,14 +520,16 @@ def chart_robustness(results: Path) -> Drawn:
     figure = forms.forest(
         table, row="variant", estimate="effect", low="ci_low", high="ci_high", panel="outcome",
         aspect=None if helpers.titles_and_notes_shown() else PAPER_FOREST_ASPECT,
-        panel_titles={outcome.name: OUTCOME_TEXT[outcome.name].title for outcome in OUTCOMES},
+        panel_titles={outcome.name: OUTCOME_TEXT[outcome.name].narrow_title for outcome in OUTCOMES},
+        x_limits={"operating_margin_bounded": (None, MARGIN_AXIS_HIGHEST)},
         row_order=list(dict.fromkeys(table["variant"])), highlight={MAIN_VARIANT_LABEL},
         title="The main comparison finds no clear effect; a few other ways of measuring AI exposure find "
               "small gains",
         note="Dots: average gap between high-AI and low-AI firms after ChatGPT, relative to before; lines: 95% "
              "intervals, cluster-robust by industry. Each row changes one choice of the main result (blue). "
-             "The exposure-score row is per one standard deviation (s.d.) of exposure, so its size is not "
-             "comparable with the others. A row is empty where the variant does not apply to that outcome.",
+             "The exposure-score row is per one standard deviation of exposure, so its size is not "
+             "comparable with the others. A row is empty where the variant does not apply to that outcome. "
+             "An arrow marks an interval that runs past the edge of its panel, with the value it ends at.",
     )
     return Drawn(figure, counted=[(table, FIRM_COUNT_COLUMNS)])
 
@@ -626,7 +643,7 @@ def chart_usage_effect(results: Path) -> Drawn:
     main = table[table["variant"] == MAIN_ADOPTION_LABEL]
     figure = forms.forest(
         table, row="variant", estimate="b", low="ci_low", high="ci_high", panel="outcome",
-        panel_titles={outcome.name: OUTCOME_TEXT[outcome.name].title for outcome in OUTCOMES},
+        panel_titles={outcome.name: OUTCOME_TEXT[outcome.name].narrow_title for outcome in OUTCOMES},
         row_order=list(ADOPTION_LABELS.values()), highlight={MAIN_ADOPTION_LABEL},
         title="Firms that use AI did not clearly do better after ChatGPT; heavier users did somewhat better on some measures",
         note="Dots: how much more each outcome changed after ChatGPT (average after minus average before) for "
@@ -802,12 +819,16 @@ def main() -> None:
         names = names or list(PAPER_WIDTHS)
         helpers.hide_titles_and_notes()
 
-    theme.apply_theme()
+    # The paper's body text is Times, so its figures use the Times look-alike;
+    # README and dashboard figures keep the sans-serif screen face.
+    typeface = theme.PAPER_TYPEFACE if arguments.paper else theme.SCREEN_TYPEFACE
     for chart in CHARTS:
         if names and chart.name not in names:
             continue
-        if arguments.paper:
-            theme.apply_theme(PAPER_WIDTHS.get(chart.name, theme.FULL_WIDTH))
+        # Set before every chart: in a paper run each figure has its own print width.
+        # A chart asked for by name that is not one of the paper's figures is drawn at full width.
+        width = PAPER_WIDTHS.get(chart.name, theme.FULL_WIDTH) if arguments.paper else theme.FULL_WIDTH
+        theme.apply_theme(width, typeface)
         if chart.waits_for and not (results / chart.waits_for).exists():
             print(f"Skipped {chart.name}: {results / chart.waits_for} is written by the cloud run only")
             continue

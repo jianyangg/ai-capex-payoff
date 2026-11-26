@@ -12,7 +12,7 @@ Everything left until the end of the project. Step numbers are those of [`docs/e
 - [x] Q1 to Q3 on the full data, every chart redrawn, and the public tables loaded into BigQuery (Steps 22 to 26 and 28).
 - [x] The Spark speed test on 1, 2, 4 and 8 machines, twice each (Step 21, 26 Nov 2026). 8 workers ran 2.0 times as fast as one machine.
 - [x] The LLM speed and cost table from the real labelling runs (Step 19, 26 Nov 2026), in place of the planned vLLM against Ollama test, since no A100 was available.
-- [x] One complete Airflow run in cloud mode, 1 h 22 min, with every result unchanged (Step 27, 26 Nov 2026, [screenshot](results/figures/airflow_cloud_run.png)).
+- [x] One complete Airflow run in cloud mode, 1 h 22 min, with every result unchanged (Step 27, 26 Nov 2026, [screenshot](docs/screenshots/airflow_cloud_run.png)).
 - [x] The outlier check on "heavier users" in `src/analysis/q2_usage.py`, written to `results/q2_usage_checks.csv` (26 Nov 2026).
 - [x] The interactive results explorer, built with D3, in [`docs/explorer/`](docs/explorer/index.html) (Step 29, 26 Nov 2026). It opens offline; hosting waits for the public repository.
 - [x] The customer payoff step that links Q1 to Q2, and the answer to the big question at the top of the README (26 Nov 2026).

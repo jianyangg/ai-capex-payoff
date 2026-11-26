@@ -102,6 +102,59 @@ def test_forest_draws_and_leaves_a_missing_row_empty() -> None:
     assert len(fig.axes) == 2
 
 
+def test_event_study_keeps_the_corner_note_clear_of_the_event_line() -> None:
+    periods = list(range(-8, 8))
+    data = pd.DataFrame({"k": periods, "outcome": "a", "beta": 0.0, "low": -1.0, "high": 1.0})
+    panels = {"a": forms.EventPanel("A", "Quarters", corner_note="High-AI level before: $345k")}
+    fig = forms.event_study(data, period="k", estimate="beta", low="low", high="high", panel="outcome",
+                            panels=panels, last_period_before=-1, event_label="Event", y_label="Gap",
+                            title=TITLE, note=NOTE)
+    fig.canvas.draw()  # positions are only final once the figure has been drawn
+    ax = fig.axes[0]
+    note = next(text for text in ax.texts if "High-AI" in text.get_text())
+    event_line_x, _ = ax.transData.transform((-0.5, 0))  # the event sits half a period after period -1
+    box = note.get_window_extent()
+    assert box.x1 < event_line_x  # the note ends left of the line, so the line cannot cut through it
+    _, highest_mark = ax.transData.transform((0, data["high"].max()))
+    assert box.y0 > highest_mark  # and it sits above every interval
+
+
+def test_forest_cuts_a_very_wide_interval_at_the_limit_and_prints_its_true_end() -> None:
+    data = pd.DataFrame({"row": ["main", "wide"], "panel": "a", "estimate": [1.0, 8.0], "low": [-1.0, -7.0],
+                         "high": [3.0, 24.0]})
+    drawing = dict(row="row", estimate="estimate", low="low", high="high", panel="panel", panel_titles={"a": "A"},
+                   row_order=["main", "wide"], highlight={"main"}, title=TITLE, note=NOTE)
+    fig = forms.forest(data, x_limits={"a": (None, 10)}, **drawing)
+    ax = fig.axes[0]
+    lowest, highest = ax.get_xlim()
+    assert highest == 10  # the axis stops at the limit rather than at the interval's end of 24
+    assert lowest <= -7   # the side left open still fits the data
+    assert [text.get_text() for text in ax.texts] == ["to 24"]  # only the cut interval is marked
+
+    # An estimate (the dot itself) beyond the limit would be hidden, so it is refused.
+    with pytest.raises(ValueError, match="never cut"):
+        forms.forest(data, x_limits={"a": (None, 5)}, **drawing)
+    with pytest.raises(KeyError, match="no_such_panel"):
+        forms.forest(data, x_limits={"no_such_panel": (None, 5)}, **drawing)
+
+
+def test_robustness_panel_titles_all_take_two_lines() -> None:
+    # Titles line up by their last line, so equal line counts are what makes them start level.
+    forest_columns = len(make_charts.OUTCOMES) + 1
+    for outcome in make_charts.OUTCOMES:
+        wrapped = forms.wrap_panel_title(make_charts.OUTCOME_TEXT[outcome.name].narrow_title, forest_columns)
+        assert len(wrapped.splitlines()) == 2, wrapped
+
+
+def test_paper_typeface_is_a_serif_and_the_default_stays_sans() -> None:
+    assert plt.rcParams["font.family"] == ["DejaVu Sans"]  # set by the `themed` fixture
+    theme.apply_theme(theme.HALF_WIDTH, theme.PAPER_TYPEFACE)
+    assert plt.rcParams["font.family"] == ["STIXGeneral"]
+    assert plt.rcParams["mathtext.fontset"] == "stix"
+    assert plt.rcParams["pdf.fonttype"] == theme.EMBEDDED_TRUETYPE  # fonts stay embedded as TrueType
+    theme.apply_theme()  # back to the screen typeface, so later tests are not affected
+
+
 def test_speedup_chart_and_paired_bars_draw() -> None:
     runs = pd.DataFrame({"workers": [2, 4, 8], "cpus": [4, 8, 16], "seconds": [100.0, 55.0, 30.0],
                          "tick": ["2 workers", "4 workers", "8 workers"]})

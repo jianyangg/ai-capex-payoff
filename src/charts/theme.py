@@ -10,8 +10,11 @@ Why these choices:
   HALF_WIDTH inches), so an 8-point label in the code is an 8-point label in
   the paper. Drawing large and letting LaTeX shrink the image is what makes
   chart text unreadably small.
-- DejaVu Sans ships inside matplotlib, so the laptop and the cloud machine
-  draw identical text without installing a font.
+- Both typefaces ship inside matplotlib, so the laptop and the cloud machine
+  draw identical text without installing a font. DejaVu Sans is for charts
+  seen on a screen (README, dashboard). STIX, a Times look-alike, is for the
+  paper's figures, whose surrounding text is set in Times: a sans-serif
+  chart inside a serif page looks pasted in from somewhere else.
 - The colours are a palette checked with the data-viz rulebook's validator
   (scripts/validate_palette.js, light mode): blue and orange pass every
   check (worst colour-blind separation 24.7, both above 3:1 contrast). Aqua
@@ -20,6 +23,8 @@ Why these choices:
 - Grid lines and axes are thin, solid and pale: the data is the only thing
   allowed to be loud.
 """
+
+from dataclasses import dataclass
 
 import matplotlib
 from matplotlib import pyplot as plt
@@ -36,6 +41,24 @@ DEFAULT_ASPECT = 0.6
 BASE_FONT = 8
 SMALL_FONT = 7
 TITLE_FONT = 9.5
+
+
+@dataclass(frozen=True)
+class Typeface:
+    """The font for ordinary chart text and the matching font for maths symbols.
+
+    `family` and `maths` are the names matplotlib knows them by (its
+    `font.family` and `mathtext.fontset` settings). They are kept together so
+    a formula in a label can never be set in a different face from the words
+    around it.
+    """
+
+    family: str
+    maths: str
+
+
+SCREEN_TYPEFACE = Typeface(family="DejaVu Sans", maths="dejavusans")
+PAPER_TYPEFACE = Typeface(family="STIXGeneral", maths="stix")
 
 # Line weights and marker sizes in points.
 LINE_WIDTH = 1.6
@@ -69,8 +92,12 @@ SERIES_COLOURS = [BLUE, ORANGE, AQUA]
 BAND_ALPHA = 0.15
 
 
-def apply_theme(width: float = FULL_WIDTH) -> None:
-    """Write the theme into matplotlib's settings; `width` is the figure width in inches."""
+def apply_theme(width: float = FULL_WIDTH, typeface: Typeface = SCREEN_TYPEFACE) -> None:
+    """Write the theme into matplotlib's settings.
+
+    `width` is the figure width in inches. `typeface` is SCREEN_TYPEFACE for
+    charts read on a screen and PAPER_TYPEFACE for figures placed in the paper.
+    """
     matplotlib.use("Agg")  # draw to files only: works on a machine with no screen
     plt.rcParams.update({
         "figure.figsize": (width, width * DEFAULT_ASPECT),
@@ -82,7 +109,8 @@ def apply_theme(width: float = FULL_WIDTH) -> None:
         "pdf.fonttype": EMBEDDED_TRUETYPE,
         "ps.fonttype": EMBEDDED_TRUETYPE,
 
-        "font.family": "DejaVu Sans",
+        "font.family": typeface.family,
+        "mathtext.fontset": typeface.maths,
         "font.size": BASE_FONT,
         "text.color": TEXT,
         # Off: otherwise two dollar signs in one label ("$62bn to $3tn") are read as a maths formula.

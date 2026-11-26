@@ -97,7 +97,7 @@ None of the 40 estimates is significant, the same as in the trial. Those cover s
 | Label SEC passages | `gpt-6-luna` through the OpenAI API | Laptop | 57,407 passages, about 4.9 a second |
 | Label call passages | Qwen3-8B on vLLM | Colab, one L4 GPU | 52,012 passages, 2.43 a second |
 | Analysis | pandas, pyfixest, SciPy | Laptop | 52,054 company-quarters |
-| Run every step in order | Airflow 2.10.5 | Laptop | 23 tasks, 1 h 22 min ([screenshot](results/figures/airflow_cloud_run.png)) |
+| Run every step in order | Airflow 2.10.5 | Laptop | 23 tasks, 1 h 22 min ([screenshot](docs/screenshots/airflow_cloud_run.png)) |
 | Query the results | BigQuery | Google Cloud | 20 public tables, dataset `capex` |
 
 The labelling runs themselves give the speed and cost of each way of running a language model (Step 19). The three rows use different models on different text, so they describe the setups as used, not a ranking.
