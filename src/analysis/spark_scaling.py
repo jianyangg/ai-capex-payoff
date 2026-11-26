@@ -102,12 +102,17 @@ SECONDS_PER_HOUR = 3600
 
 # ------------------------------------------------------------------ machines
 
-# The clusters use E2 "standard" machines, whose name gives their size:
-# e2-standard-4 has 4 virtual CPUs. Every e2-standard machine has 4 GiB of
-# memory per virtual CPU (Compute Engine documentation, "General-purpose
-# machine family", E2 standard machine types).
-E2_STANDARD_NAME = re.compile(r"e2-standard-(\d+)")
-E2_STANDARD_GIB_PER_VCPU = 4
+# The clusters use E2 machines, whose name gives their size and kind:
+# e2-standard-4 has 4 virtual CPUs with 4 GiB of memory each (16 GiB), and
+# e2-highmem-4 has 4 virtual CPUs with 8 GiB each (32 GiB) (Compute Engine
+# documentation, "General-purpose machine family", E2 machine types). The
+# workers are e2-standard; the one-machine cluster of the speed test is
+# e2-highmem, because it also runs the driver and Hadoop's services (see
+# SINGLE_NODE_MACHINE in scripts/run_spark_on_dataproc.sh). Both kinds are
+# billed through the same two price-list entries, E2 CPU and E2 memory, so
+# only the memory per CPU differs.
+E2_MACHINE_NAME = re.compile(r"e2-(standard|highmem)-(\d+)")
+E2_GIB_PER_VCPU = {"standard": 4, "highmem": 8}
 
 # ------------------------------------------------------------------ price list
 
@@ -276,12 +281,28 @@ def cluster_shape(cluster: dict, workers_requested: int) -> ClusterShape:
     )
 
 
-def vcpus_per_machine(machine_type: str) -> int:
-    """Return the virtual CPUs of an e2-standard machine, from its name: "e2-standard-4" -> 4."""
-    match = E2_STANDARD_NAME.fullmatch(machine_type)
+def e2_kind_and_vcpus(machine_type: str) -> tuple[str, int]:
+    """Split an E2 machine name into its kind and CPU count: "e2-highmem-4" -> ("highmem", 4).
+
+    Any other machine family stops the script, since its prices would need
+    other price-list entries than the ones looked up here.
+    """
+    match = E2_MACHINE_NAME.fullmatch(machine_type)
     if match is None:
-        raise ValueError(f"Machine type {machine_type!r} is not e2-standard-N, the only kind this script can price")
-    return int(match.group(1))
+        raise ValueError(f"Machine type {machine_type!r} is not e2-standard-N or e2-highmem-N, "
+                         "the only kinds this script can price")
+    return match.group(1), int(match.group(2))
+
+
+def vcpus_per_machine(machine_type: str) -> int:
+    """Return the virtual CPUs of an E2 machine, from its name: "e2-standard-4" -> 4."""
+    return e2_kind_and_vcpus(machine_type)[1]
+
+
+def memory_gib_per_machine(machine_type: str) -> int:
+    """Return the memory of an E2 machine in GiB: "e2-standard-4" -> 16, "e2-highmem-4" -> 32."""
+    kind, vcpus = e2_kind_and_vcpus(machine_type)
+    return vcpus * E2_GIB_PER_VCPU[kind]
 
 
 def total_vcpus(groups: list[MachineGroup]) -> int:
@@ -441,7 +462,7 @@ def cluster_usd_per_second(shape: ClusterShape, prices: dict[str, Price]) -> flo
     total = 0.0
     for group in shape.groups:
         vcpus = vcpus_per_machine(group.machine_type)
-        ram_bytes = vcpus * E2_STANDARD_GIB_PER_VCPU * BYTES_PER_GIB
+        ram_bytes = memory_gib_per_machine(group.machine_type) * BYTES_PER_GIB
         disk_bytes = group.disk_gib * BYTES_PER_GIB
         usd_per_machine_second = (
             vcpus * usd_per_vcpu_second

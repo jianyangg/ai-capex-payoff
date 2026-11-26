@@ -6,7 +6,7 @@ import pytest
 from src.analysis.spark_scaling import (
     BYTES_PER_GB,
     BYTES_PER_GIB,
-    E2_STANDARD_GIB_PER_VCPU,
+    E2_GIB_PER_VCPU,
     ON_DEMAND,
     PER_BYTE_SECOND,
     PER_SECOND,
@@ -18,6 +18,7 @@ from src.analysis.spark_scaling import (
     cluster_shape,
     cluster_usd_per_second,
     find_sku,
+    memory_gib_per_machine,
     price_of,
     scaling_table,
     sku_searches,
@@ -107,6 +108,19 @@ def test_vcpus_come_from_the_machine_name() -> None:
     assert vcpus_per_machine("e2-standard-4") == 4
     with pytest.raises(ValueError, match="n2-highmem-8"):
         vcpus_per_machine("n2-highmem-8")
+
+
+def test_memory_comes_from_the_machine_kind() -> None:
+    # The one-machine cluster is e2-highmem-4: the same 4 CPUs, twice the memory.
+    assert memory_gib_per_machine("e2-standard-4") == 16
+    assert memory_gib_per_machine("e2-highmem-4") == 32
+    assert vcpus_per_machine("e2-highmem-4") == 4
+
+
+def test_highmem_machine_is_billed_for_its_larger_memory() -> None:
+    # 4 CPUs x (10 + 1) + 32 GiB x 2 + 100 GiB disk x 0.5 = 158.
+    highmem = ClusterShape(REGION, MachineGroup(1, "e2-highmem-4", 100, "pd-standard"), None)
+    assert cluster_usd_per_second(highmem, PRICES) == pytest.approx(158)
 
 
 # ------------------------------------------------------------------ prices
@@ -235,9 +249,9 @@ MASTER = MachineGroup(1, "e2-standard-4", 100, "pd-standard")
 ONE_MACHINE = ClusterShape(REGION, MASTER, None)
 TWO_WORKERS = ClusterShape(REGION, MASTER, MachineGroup(2, "e2-standard-2", 50, "pd-standard"))
 # Master: 4 CPUs x (10 + 1) + 16 GiB memory x 2 + 100 GiB disk x 0.5 = 126.
-MASTER_USD_PER_SECOND = 4 * 11 + 4 * E2_STANDARD_GIB_PER_VCPU * 2 + 100 * 0.5
+MASTER_USD_PER_SECOND = 4 * 11 + 4 * E2_GIB_PER_VCPU["standard"] * 2 + 100 * 0.5
 # One worker: 2 CPUs x 11 + 8 GiB x 2 + 50 GiB x 0.5 = 63.
-WORKER_USD_PER_SECOND = 2 * 11 + 2 * E2_STANDARD_GIB_PER_VCPU * 2 + 50 * 0.5
+WORKER_USD_PER_SECOND = 2 * 11 + 2 * E2_GIB_PER_VCPU["standard"] * 2 + 50 * 0.5
 
 
 def test_cluster_cost_adds_cpu_fee_memory_and_disk_of_every_machine() -> None:

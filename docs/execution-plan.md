@@ -734,7 +734,7 @@ Rerun the Step 8 job on a fixed input (all filings from 2024) on four cluster si
 
 | Configuration | Command difference |
 |---|---|
-| One machine | `--single-node --master-machine-type=e2-standard-4` (omit worker flags) |
+| One machine | `--single-node --master-machine-type=e2-highmem-4` (omit worker flags; 4 CPUs and 32 GB, because a 16 GB e2-standard-4 ran out of memory on 26 Nov 2026, see `scripts/run_spark_on_dataproc.sh`) |
 | 2 workers | `--num-workers=2` |
 | 4 workers | `--num-workers=4` |
 | 8 workers | `--num-workers=8` |

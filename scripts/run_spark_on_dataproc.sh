@@ -76,6 +76,16 @@ MASTER_MACHINE=e2-standard-4
 # Change the machine type and those sums must be redone.
 WORKER_MACHINE=e2-standard-2
 MASTER_DISK_GB=100
+# The machine of a one-machine cluster (0 workers, the speed test's smallest
+# size). It has the master's 4 CPUs but twice its memory (32 GB, not 16).
+# On a one-machine cluster the same machine runs the Spark driver, Hadoop's
+# services and the executors. Four executors of config/cloud.yaml's size
+# reserve 4 x 3,277 MB = 13.1 GB, and with the driver and services on top an
+# e2-standard-4's 16 GB ran out: on 26 Nov 2026 Dataproc's out-of-memory
+# killer stopped the driver of the first speed-test run after 100 seconds
+# (job exit code 247). Keeping 4 CPUs and the same executor size means the
+# speed test still compares clusters by the number of CPUs doing the work.
+SINGLE_NODE_MACHINE=e2-highmem-4
 WORKER_DISK_GB=50
 # Safety nets in case this script is stopped before its own delete step runs:
 # the cluster deletes itself after 30 minutes with no job running, and after
@@ -153,6 +163,7 @@ gcloud storage cp "$BUILD_DIR/src.zip" "$JOB_SCRIPT" "$CONFIG_FILE" "$CODE_URL/"
 # region's network. Both were set up once; see the README's one-time setup.
 if [[ $NUM_WORKERS -eq 0 ]]; then
     SIZE_FLAGS=(--single-node)
+    MASTER_MACHINE=$SINGLE_NODE_MACHINE
 else
     SIZE_FLAGS=(--num-workers="$NUM_WORKERS"
                 --worker-machine-type="$WORKER_MACHINE" --worker-boot-disk-size="$WORKER_DISK_GB")
