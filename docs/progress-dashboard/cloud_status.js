@@ -795,6 +795,11 @@ window.CLOUD_STATUS = {
           "what": "The explorer grew from 3 to 10 sections: base rate, productivity history, talk-vs-use heatmap, the Q2 event study with its robustness rows, AI users vs non-users, Q3 market reactions, Spark scaling and labelling cost. Each section's heading sits in the left column with its controls.",
           "why": "The user asked for everything the results can show, not only the three Q1 and adoption panels. Putting the heading in the left column lines each title up with its headline number and chart.",
           "tradeoff": "Every click redraws all 10 sections (about 1,000 marks animate); frame rate was not measured. Raw usage means and medians are left out because the usage panel shows the same story with 95% ranges."
+        },
+        {
+          "what": "The explorer opens on the paper's middle case ($3.2tn by 2035; 2 of 70 stretches at 6.2% a year; $1.3tn, $1.92 per $100 of sales, 28% higher profits). A 'Show' control switches between the middle case and one of the 18 combinations.",
+          "why": "A reader who had read the paper saw different opening numbers ($3.4tn, 6.3%) on the page, which looked like an error.",
+          "tradeoff": "To keep the customer controls usable on the middle case, the build works out 26 extra rows with the analysis step's own payoff function from public result tables. These rows appear in neither the paper nor the results folder; the build stops unless its central row equals the paper's."
         }
       ],
       "result": "docs/explorer/index.html, built with D3 v7 (as taught in the course), works offline by double-clicking. It first had three panels on 26 Nov and grew to 10 sections the same day: what the share prices require, how often companies grew that fast, what customers must earn, who is adopting AI, talking about AI against using it, whether exposed companies pulled ahead, whether companies that use AI did better, how markets reacted, what more Spark workers bought and what the labelling cost. Data comes from 17 public result tables and the label accuracy file, bundled by src/charts/build_explorer.py into docs/explorer/data.js; the script stops if any row covers fewer than 5 firms or the trial config is used. The page opens on one case, the low starting point with the middle discount rate and margin (56% a year to $3.4tn by 2035; 6.3% real profit growth a year, reached in 2 of 70 stretches). The README's and the paper's middle case is the median of all 18 cases, $3.2tn and 6.2%.",
@@ -813,7 +818,13 @@ window.CLOUD_STATUS = {
       "eli5": "Most of the grade comes from the write-up. So we write the work up as a 10-page report, where every claim points to the table it came from.",
       "plain": "This step writes the final paper, in IEEE two-column LaTeX in `paper/`.\n\nWhat goes in: the charts and result tables from Step 28.\n\nWhat comes out: a 10-page paper. The number of pages for each section follows the grading weights; the systems and methods sections together are half the grade.\n\nWhy it is needed: the paper is the main graded deliverable. It states its limits plainly: it covers only US companies listed on the stock market; each company defines its AI revenue differently; the AI exposure score is given by industry, not company by company; the comparison of AI users does not prove cause; and Q3 has few events to study.",
       "technical": "The page budget is: abstract and introduction 1, related work 0.5, data 1, methods 2.5, experiments 2, system 2.5, conclusion 0.5. The draft is due 1 Dec and the final on 18 Dec. Every number traces to a file in `results/`, and the intervals and tests come from `src/analysis/paper_stats.py`. The figures come from `make_charts --paper`. Build with `latexmk -pdf main.tex` in `paper/`; each missing item is a highlighted `\\todo` in the draft build.",
-      "decisions": [],
+      "decisions": [
+        {
+          "what": "The paper was trimmed from 10 to 9 pages, references included, and Table V (parts of the system) was dropped.",
+          "why": "Lecture 11 says 'less than 10 pages' and Lecture 1 says 'up to 10 pages', so 9 pages meets both. Cuts went mostly to related work, the introduction and the conclusion (5% of the grade each) and to repeated numbers. Table V repeated the architecture diagram.",
+          "tradeoff": "Page 9 is full, so any added text pushes the paper back to 10 pages. Switching to the final build removes the draft banner and frees about 4 lines."
+        }
+      ],
       "result": "",
       "finished": "",
       "doing": "Drafted at 10 pages in paper/main.tex on 26 Nov. It still needs the three authors' UNIs, the public repository link and the video link."

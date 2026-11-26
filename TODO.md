@@ -16,7 +16,7 @@ Everything left until the end of the project. Step numbers are those of [`docs/e
 - [x] The outlier check on "heavier users" in `src/analysis/q2_usage.py`, written to `results/q2_usage_checks.csv` (26 Nov 2026).
 - [x] The interactive results explorer, built with D3, in [`docs/explorer/`](docs/explorer/index.html), with 10 sections from Q1 to the labelling cost (Step 29, 26 Nov 2026). It opens offline by double-clicking. Hosting it on the web waits for the public repository.
 - [x] The customer payoff step that links Q1 to Q2, and the answer to the big question at the top of the README (26 Nov 2026).
-- [x] The paper drafted at 10 pages in [`paper/`](paper/main.tex), with the system diagram (Figure 1, each pipeline step and where it runs), the paper's figures in the STIX font from `make_charts --paper`, and its intervals and tests from `src/analysis/paper_stats.py` (Step 30, 26 Nov 2026).
+- [x] The paper drafted, now 9 pages, in [`paper/`](paper/main.tex), with the system diagram (Figure 1, each pipeline step and where it runs), the paper's figures in the STIX font from `make_charts --paper`, and its intervals and tests from `src/analysis/paper_stats.py` (Step 30, 26 Nov 2026).
 
 ## Before the results are frozen (7 Dec)
 
@@ -25,7 +25,7 @@ Everything left until the end of the project. Step numbers are those of [`docs/e
 ## Paper and demo
 
 - [ ] Fill in the paper's 5 placeholders, which the draft build counts on page 1. These are the three authors' UNIs, the video link, and making the repository at the paper's link (github.com/jianyangg/ai-capex-payoff) public. If the code is released as a new clean repository instead (Step 31), the link changes too.
-- [ ] Submit the paper draft (due 1 Dec) and the final paper (due 18 Dec), 10 pages at most (Step 30).
+- [ ] Submit the paper draft (due 1 Dec) and the final paper (due 18 Dec), under 10 pages; it is 9 (Step 30).
 - [ ] Slides and demo for 11 Dec.
 - [ ] The YouTube video.
 

@@ -27,7 +27,7 @@ So AI spending has not visibly paid off yet, and it is too early to rule out tha
 Read the files in this order. Each one goes deeper than the one before it.
 
 1. This README gives the question, the answer, the main numbers and a map of the folders.
-2. [`paper/main.pdf`](paper/main.pdf) is the 10-page report and the fullest account of the methods, results and limits. GitHub shows it in the browser. Its LaTeX source is [`paper/main.tex`](paper/main.tex).
+2. [`paper/main.pdf`](paper/main.pdf) is the 9-page report and the fullest account of the methods, results and limits. GitHub shows it in the browser. Its LaTeX source is [`paper/main.tex`](paper/main.tex).
 3. [`docs/explorer/index.html`](docs/explorer/index.html) is the results explorer, i.e. every main result as charts you can change yourself, in 10 sections from Q1 to the pipeline's cost. It shows the full run. Open it from a clone by double-clicking the file, since it needs no server and no internet. GitHub only shows HTML files as source code.
 4. [`docs/walkthrough.html`](docs/walkthrough.html) is an illustrated tour of the project from the data to the results. Open it from a clone in the same way.
 5. [SETUP.md](SETUP.md) says how to install the code and run every step, on a laptop or on Google Cloud.
@@ -164,7 +164,7 @@ Most of the data comes from WRDS (Wharton Research Data Services) under Columbia
 
 ## What is not done yet
 
-- The paper is drafted in [`paper/main.tex`](paper/main.tex) (10 pages, built as [`paper/main.pdf`](paper/main.pdf)). It still needs the three authors' UNIs and the video link, and the repository its link points to is not public yet.
+- The paper is drafted in [`paper/main.tex`](paper/main.tex) (9 pages, built as [`paper/main.pdf`](paper/main.pdf)). It still needs the three authors' UNIs and the video link, and the repository its link points to is not public yet.
 - The slides and demo, the YouTube video, and making the code public.
 
 | Date | Milestone | Status |
@@ -175,4 +175,4 @@ Most of the data comes from WRDS (Wharton Research Data Services) under Columbia
 | 1 Dec 2026 | Paper draft | Drafted (26 Nov), not yet submitted |
 | 7 Dec 2026 | Results frozen | Every result final since 26 Nov |
 | 11 Dec 2026 | Oral presentation and working demo | Not started |
-| 18 Dec 2026 | Paper (10 pages), code, YouTube video | Paper drafted, code and video not started |
+| 18 Dec 2026 | Paper (under 10 pages), code, YouTube video of at most 10 minutes | Paper drafted, code and video not started |

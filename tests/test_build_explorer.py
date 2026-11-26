@@ -5,12 +5,13 @@ import json
 import pandas as pd
 import pytest
 
+from src.analysis.q1_customer_payoff import Economy, payoff
 from src.analysis.q2_event_study import OUTCOMES
 from src.charts.build_explorer import (
-    ADOPTION_GROUPS, CONTEXT_SIZE_CUTOFF_MUSD, JS_VARIABLE, PATH_YEARS, SECTOR_NAMES, STAGES, as_javascript,
-    base_rates, build_data, check_group_sizes, exposure_effects, growth_ladder, labelling_setups, market_reactions,
-    public_results_folder, read_columns, sector_stages, spark_sizes, stage_series, talk_use_gap, usage_effects,
-    with_interval,
+    ADOPTION_GROUPS, CONTEXT_SIZE_CUTOFF_MUSD, JS_VARIABLE, PATH_YEARS, PAYOFF_ECONOMY_COLUMNS, SECTOR_NAMES, STAGES,
+    as_javascript, base_rates, build_data, check_group_sizes, exposure_effects, growth_ladder, growth_ranges,
+    labelling_setups, market_reactions, middle_case, public_results_folder, read_columns, sector_stages, spark_sizes,
+    stage_series, talk_use_gap, usage_effects, with_interval,
 )
 from src.charts.make_charts import ADOPTION_LABELS, TERM_LABELS, VARIANT_LABELS
 from src.common.config import PROJECT_ROOT, load_config
@@ -36,20 +37,32 @@ def required_table() -> pd.DataFrame:
     return rows
 
 
-def payoff_table() -> pd.DataFrame:
-    """One grid row and the three headline rows. Needed growth of 4% is reached by 1 of the 2 stretches below."""
-    return pd.DataFrame({
-        "case": ["grid", "low", "central", "high"], "anchor": ["low", None, None, None],
-        "discount_rate": [0.09, None, None, None], "ai_margin": [0.25, None, None, None],
-        "us_share": 0.5, "business_share": 0.75, "value_multiple": 1.5, "required_2035_musd": 109.0,
-        "ai_bill_musd": 40.0, "cash_flow_gain_needed_musd": 60.0, "ai_bill_per_100_sales": 2.0,
-        "profit_lift_before_ai_bill": 0.3, "profit_trend_real": 0.03, "needed_real_profit_growth": 0.04,
-        "share_of_windows_reaching": 0.5, "extra_productivity_growth": 0.005,
-        "it_boom_extra_productivity_growth": 0.016,
-    })
-
-
 HISTORY = pd.DataFrame({"start_year": [1947, 1948], "end_year": [1956, 1957], "real_growth": [0.02, 0.06]})
+# A made-up economy for the payoff rows: profits of 1,000, sales of 5,000 and GDP of 3,000 in 2035 (US$ millions),
+# a usual real profit growth of 3% a year, and the two past stretches above.
+ECONOMY = Economy(profits_2035=1000.0, profit_trend_real=0.03, profit_windows=HISTORY, sales_2035=5000.0,
+                  gdp_2035=3000.0, it_boom_extra=0.016, latest_productivity_quarter="2026Q3")
+# The two paths of required_table end at 109 and 409 in 2035, so the smallest, middle and largest are these.
+LOWEST_2035, MIDDLE_2035, HIGHEST_2035 = 109.0, 259.0, 409.0
+# The central choices of US share, new-value share and cash back per $1 paid.
+CENTRAL_CHOICES = (0.5, 0.75, 1.5)
+
+
+def payoff_table(grid_choices: tuple[tuple[float, float, float], ...] = (CENTRAL_CHOICES,)) -> pd.DataFrame:
+    """The three headline rows, then one grid row of the low-start path per set of choices in `grid_choices`.
+
+    Every row is made by the analysis step's own `payoff`, as the real file
+    is, so the rows agree with each other and with HISTORY. The low and high
+    rows take the smallest and largest 2035 revenue of required_table, and
+    the central row the middle one with the central choices.
+    """
+    headline = {"low": (LOWEST_2035, 0.4, 0.6, 1.0), "central": (MIDDLE_2035, *CENTRAL_CHOICES),
+                "high": (HIGHEST_2035, 0.6, 0.9, 2.0)}
+    rows = [{"case": case, "anchor": None, "discount_rate": None, "ai_margin": None, **payoff(*inputs, ECONOMY)}
+            for case, inputs in headline.items()]
+    rows += [{"case": "grid", "anchor": "low", "discount_rate": 0.09, "ai_margin": 0.25,
+              **payoff(LOWEST_2035, *choices, ECONOMY)} for choices in grid_choices]
+    return pd.DataFrame(rows)
 
 
 # ---- made-up tables for the newer panels
@@ -195,6 +208,9 @@ def test_the_data_holds_what_each_panel_needs() -> None:
     assert len(data["payoff_grid"]) == 1 and data["payoff_grid"][0]["anchor"] == "low"
     assert [row["case"] for row in data["headline_cases"]] == ["low", "central", "high"]
     assert "anchor" not in data["headline_cases"][0]
+    # The 2035 projections are only inputs of the middle case, so they stay out of the page's data.
+    published = [*data["payoff_grid"], *data["headline_cases"], *data["middle_case"]["payoff_grid"]]
+    assert not any(column in row for row in published for column in PAYOFF_ECONOMY_COLUMNS)
     assert data["profit_history"] == HISTORY.to_dict("records")
 
     # Panel 3: sectors in code order with plain names, quarters oldest first.
@@ -229,10 +245,63 @@ def test_an_unknown_sector_code_stops_the_build() -> None:
 
 
 def test_a_payoff_table_that_disagrees_with_the_history_stops_the_build() -> None:
-    # 1 of the 2 stretches reaches 4%, so a share of 0.9 cannot have come from this history file.
+    # HISTORY has 2 stretches, so a true share is 0, 0.5 or 1, and 0.9 cannot have come from this history file.
     stale = payoff_table().assign(share_of_windows_reaching=0.9)
     with pytest.raises(ValueError, match="disagree"):
         build_data(**tables(payoff=stale))
+
+
+# ------------------------------------------------- the paper's middle case
+def test_the_middle_case_is_the_central_row_and_the_middle_of_the_required_paths() -> None:
+    table = payoff_table()
+    middle = middle_case(required_table(), table, HISTORY, PRODUCTIVITY)
+    central = table[table["case"] == "central"].iloc[0]
+
+    # The five builders' two paths end at 109 and 409; the Nvidia group's 909 must not count.
+    assert middle["n_paths"] == 2
+    assert (middle["lowest_required_2035_musd"], middle["required_2035_musd"], middle["highest_required_2035_musd"]) == (
+        LOWEST_2035, MIDDLE_2035, HIGHEST_2035)
+    # With one set of choices in the grid there is one record, and it is the central row the paper quotes:
+    # a bill of 259 x 0.5 x 0.75, i.e. $1.94 of every $100 of the 5,000 of sales.
+    [record] = middle["payoff_grid"]
+    assert record["ai_bill_musd"] == pytest.approx(MIDDLE_2035 * 0.5 * 0.75)
+    assert record["ai_bill_per_100_sales"] == pytest.approx(1.9425)
+    for column in ["ai_bill_musd", "profit_lift_before_ai_bill", "needed_real_profit_growth",
+                   "share_of_windows_reaching", "extra_productivity_growth"]:
+        assert record[column] == pytest.approx(central[column])
+    assert "anchor" not in record and "case" not in record
+
+
+def test_the_middle_case_has_one_record_per_set_of_choices_the_grid_offers() -> None:
+    # Two values of the cash back per $1 paid in the grid, so the middle case offers the same two.
+    table = payoff_table(grid_choices=(CENTRAL_CHOICES, (0.5, 0.75, 2.0)))
+    records = middle_case(required_table(), table, HISTORY, PRODUCTIVITY)["payoff_grid"]
+    assert [record["value_multiple"] for record in records] == [1.5, 2.0]
+    assert all(record["required_2035_musd"] == MIDDLE_2035 for record in records)
+    # $2.00 back per $1 needs a third more extra cash flow than $1.50 on the same bill.
+    assert records[1]["ai_bill_musd"] == records[0]["ai_bill_musd"]
+    assert records[1]["cash_flow_gain_needed_musd"] == pytest.approx(records[0]["cash_flow_gain_needed_musd"] * 2.0 / 1.5)
+
+
+def test_a_central_row_that_is_not_the_middle_of_the_required_paths_stops_the_build() -> None:
+    # The payoff file was made from other required paths: its central row holds 300, the paths' middle is 259.
+    table = payoff_table()
+    table.loc[table["case"] == "central", "required_2035_musd"] = 300.0
+    with pytest.raises(ValueError, match="disagree on the middle 2035 revenue"):
+        middle_case(required_table(), table, HISTORY, PRODUCTIVITY)
+
+
+def test_a_central_row_the_formula_cannot_reproduce_stops_the_build() -> None:
+    table = payoff_table()
+    table.loc[table["case"] == "central", "ai_bill_per_100_sales"] = 9.9
+    with pytest.raises(ValueError, match="differs from the central row"):
+        middle_case(required_table(), table, HISTORY, PRODUCTIVITY)
+
+
+def test_central_choices_missing_from_the_grid_stop_the_build() -> None:
+    # The grid offers a US share of 0.6 only, so no control setting could show the central row's 0.5.
+    with pytest.raises(ValueError, match="not one of the grid's choices"):
+        middle_case(required_table(), payoff_table(grid_choices=((0.6, 0.75, 1.5),)), HISTORY, PRODUCTIVITY)
 
 
 def test_a_missing_column_or_file_stops_the_build(tmp_path) -> None:
@@ -281,6 +350,32 @@ def test_base_rates_keep_the_five_builders_only_and_one_ladder_per_starting_poin
     assert rates["ladders"]["context"]["size_cutoff_musd"] == CONTEXT_SIZE_CUTOFF_MUSD
     assert rates["level"]["required_2035_real_musd"]["low"] == {"min": 2.0, "median": 4.0, "max": 6.0}
     assert rates["level"]["largest_five_firm_year"] == 2012
+
+
+def low_start_cases(n_firms_achieving: list[int]) -> pd.DataFrame:
+    """Three made-up low-start cases needing 40%, 50% and 60% a year after inflation, among 50 comparable firms."""
+    return pd.DataFrame({
+        "group": "big5", "anchor": "low", "discount_rate": [0.08, 0.09, 0.10], "ai_margin": 0.25,
+        "required_growth_nominal": [0.43, 0.53, 0.63], "required_growth_real": [0.4, 0.5, 0.6],
+        "size_cutoff_musd": LOW_CUTOFF, "n_cases": 600, "n_firms": 50, "n_firms_achieving": n_firms_achieving,
+        "firm_share_upper_95": 0.06,
+    })
+
+
+def test_growth_ranges_give_the_slowest_and_fastest_growth_per_starting_point() -> None:
+    ranges = growth_ranges(low_start_cases([7, 0, 0]))
+    assert ranges["low"] == {
+        "n_paths": 3, "required_growth_real": {"min": 0.4, "max": 0.6},
+        "required_growth_nominal": {"min": 0.43, "max": 0.63}, "n_firms": 50,
+        # 7 firms kept up the slowest rate, 40%. The zeros belong to the faster rates.
+        "n_firms_achieving_slowest": 7,
+    }
+    assert set(base_rates(base_rate_table(), exceedance_table(), LEVEL)["ranges"]) == {"low", "high"}
+
+
+def test_one_to_four_firms_reaching_the_slowest_growth_stop_the_build() -> None:
+    with pytest.raises(ValueError, match="does not allow to be published"):
+        growth_ranges(low_start_cases([MIN_FIRMS_PER_PUBLIC_CELL - 1, 0, 0]))
 
 
 def test_too_few_comparable_firms_stop_the_build() -> None:
@@ -395,7 +490,8 @@ def test_the_data_holds_what_each_newer_panel_needs() -> None:
     data = build_data(**tables())
     assert set(data["base_rates"]["ladders"]) == {"low", "high", "context"}
     assert [period["period"] for period in data["productivity_history"]] == ["1973-1995 slowdown", "since ChatGPT"]
-    assert data["payoff_grid"][0]["extra_productivity_growth"] == 0.005
+    assert data["payoff_grid"][0]["extra_productivity_growth"] == payoff(
+        LOWEST_2035, *CENTRAL_CHOICES, ECONOMY)["extra_productivity_growth"]
     assert [sector["code"] for sector in data["talk_use_gap"]] == ["51"]
     assert (data["event_quarter"], data["event_fiscal_year"]) == ("2022Q4", 2023)
     assert len(data["exposure_effects"]) == len(data["usage_effects"]) == len(OUTCOMES)

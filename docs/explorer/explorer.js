@@ -12,6 +12,10 @@
 // slide to its new place, so they can follow what their click changed. A
 // chart that was wiped and redrawn would only blink.
 //
+// The page opens on the paper's middle case (see `state`). The first three
+// sections share that choice, so a visitor who has read the paper meets the
+// paper's figures in each of them.
+//
 // No number is worked out here except the four-quarter averages of the two
 // adoption panels. Every other figure is looked up in data.js, which build_explorer.py copies
 // from the project's result tables. A lookup that finds no row, or more than
@@ -148,6 +152,8 @@ function middle(values) {
 }
 
 const CHOICES = {
+  // true shows the paper's middle case, false follows one combination of the three choices below.
+  middle_case: [true, false],
   discount_rate: levels(DATA.required_paths, "discount_rate"),
   ai_margin: levels(DATA.required_paths, "ai_margin"),
   anchor: ["low", "high"],
@@ -163,11 +169,26 @@ const CHOICES = {
   label_measure: ["docs_per_hour", "usd_per_1000_docs"],
 };
 const REVENUE_CASE_KEYS = ["anchor", "discount_rate", "ai_margin"];
-const PAYOFF_KEYS = [...REVENUE_CASE_KEYS, "us_share", "business_share", "value_multiple"];
+const PAYOFF_CHOICE_KEYS = ["us_share", "business_share", "value_multiple"];
+const PAYOFF_KEYS = [...REVENUE_CASE_KEYS, ...PAYOFF_CHOICE_KEYS];
 
-// What the page shows when it opens: the middle of each assumption, and the
-// Information sector (software, media and telecoms), where adoption is highest.
+// The paper's middle case: the middle 2035 revenue of the 18 required paths,
+// and what customers must earn at that revenue. It is no single one of the 18
+// paths, so build_explorer.py writes it as its own record (see middle_case there).
+const MIDDLE = DATA.middle_case;
+
+// What the page shows when it opens: the paper's middle case, so that a
+// visitor who has read the paper meets the same figures here. Below that, the
+// middle of each assumption, and the Information sector (software, media and
+// telecoms), where adoption is highest.
+//
+// `middle_case` and the three choices that name one combination (discount
+// rate, margin, starting figure) are kept side by side. While middle_case is
+// true the three are not shown as chosen, but they are remembered, so "One
+// combination" returns to the line the visitor last followed. Before any
+// choice that is the low start with the middle rate and margin.
 const state = {
+  middle_case: true,
   discount_rate: middle(CHOICES.discount_rate),
   ai_margin: middle(CHOICES.ai_margin),
   anchor: "low",
@@ -207,7 +228,12 @@ function chosenRow(rows, keys) {
 function addSegments(containerId, key, labelOf) {
   const labels = d3.select(containerId).selectAll("label").data(CHOICES[key]).join("label");
   labels.append("input").attr("type", "radio").attr("name", containerId.slice(1)).attr("data-key", key)
-    .on("change", (event, value) => { state[key] = value; renderAll(true); });
+    .on("change", (event, value) => {
+      state[key] = value;
+      // A discount rate, a margin or a starting figure names one combination, so picking one leaves the middle case.
+      if (REVENUE_CASE_KEYS.includes(key)) state.middle_case = false;
+      renderAll(true);
+    });
   labels.append("span").text(labelOf);
 }
 
@@ -226,18 +252,26 @@ function revenueCaseLabel(path) {
     `${percent0(path.ai_margin)} margin, ${ANCHOR_NAMES[path.anchor]})`;
 }
 
-// The 18 revenue cases as one drop-down, smallest 2035 figure first.
+// One drop-down of revenue figures for 2035: the paper's middle case first,
+// then the 18 revenue cases, smallest 2035 figure first. Each option carries
+// the entries of `state` it sets. The middle case sets middle_case only and
+// leaves the remembered combination alone. A revenue case sets its three
+// choices and leaves the middle case.
 function addRevenueCaseSelect() {
   const paths = d3.sort(DATA.required_paths, (path) => path.revenue_musd.at(-1));
+  const options = [
+    { text: `${money(MIDDLE.required_2035_musd)}, the middle case (the paper's)`, sets: { middle_case: true } },
+    ...paths.map((path) => ({
+      text: revenueCaseLabel(path),
+      sets: { middle_case: false, ...Object.fromEntries(REVENUE_CASE_KEYS.map((key) => [key, path[key]])) },
+    })),
+  ];
   d3.select("#control-revenue-case")
     .on("change", (event) => {
-      Object.assign(state, d3.select(event.target.selectedOptions[0]).datum());
+      Object.assign(state, d3.select(event.target.selectedOptions[0]).datum().sets);
       renderAll(true);
     })
-    .selectAll("option").data(paths).join("option")
-    // Each option carries the three choices that make up its case.
-    .datum((path) => Object.fromEntries(REVENUE_CASE_KEYS.map((key) => [key, path[key]])))
-    .text((choice, i) => revenueCaseLabel(paths[i]));
+    .selectAll("option").data(options).join("option").text((option) => option.text);
 }
 
 function addSectorSelect() {
@@ -260,7 +294,10 @@ function addHintToggles() {
   });
 }
 
+const viewName = (middleCase) => (middleCase ? "Middle case" : "One combination");
+
 function addControls() {
+  addSegments("#control-view", "middle_case", viewName);
   addSegments("#control-discount-rate", "discount_rate", percent0);
   addSegments("#control-ai-margin", "ai_margin", percent0);
   addSegments("#control-anchor", "anchor", (anchor) => `${anchor === "low" ? "Low" : "High"}, ${money(startingRevenue(anchor))}`);
@@ -271,7 +308,8 @@ function addControls() {
   addRevenueCaseSelect();
   addSectorSelect();
 
-  // The base-rate panel repeats the three choices of the first chart.
+  // The base-rate panel repeats the choices of the first chart.
+  addSegments("#control-base-view", "middle_case", viewName);
   addSegments("#control-base-discount-rate", "discount_rate", percent0);
   addSegments("#control-base-ai-margin", "ai_margin", percent0);
   addSegments("#control-base-anchor", "anchor", (anchor) => `${anchor === "low" ? "Low" : "High"}, ${money(startingRevenue(anchor))}`);
@@ -292,10 +330,15 @@ function addControls() {
 // Make every control show the current state. Needed because two controls
 // can set the same choice: the drop-down of panel 2 and the segments of panel 1.
 function syncControls() {
-  d3.selectAll(".segments input").property("checked", function (value) { return state[this.dataset.key] === value; });
+  d3.selectAll(".segments input").property("checked", function (value) {
+    // The middle case is no single combination, so none of the three choices is shown as picked.
+    if (state.middle_case && REVENUE_CASE_KEYS.includes(this.dataset.key)) return false;
+    return state[this.dataset.key] === value;
+  });
   d3.selectAll("select[data-key]").property("value", function () { return state[this.dataset.key]; });
+  // The option whose every entry equals the current state: the middle case, or the one matching revenue case.
   d3.select("#control-revenue-case").selectAll("option")
-    .property("selected", (choice) => REVENUE_CASE_KEYS.every((key) => choice[key] === state[key]));
+    .property("selected", (option) => Object.entries(option.sets).every(([key, value]) => state[key] === value));
   d3.select("#control-sector").property("value", state.sector);
 }
 
@@ -428,18 +471,44 @@ function drawRequiredChart(chosen, animate) {
     .attr("d", (path) => line(path.revenue_musd)).attr("fill", "none").attr("stroke", CONTEXT).attr("stroke-width", 1.25);
   const chosenLine = area.layer("chosen").selectAll("path").data([chosen]).join("path")
     .attr("fill", "none").attr("stroke", ACCENT).attr("stroke-width", 3).attr("stroke-linejoin", "round").attr("stroke-linecap", "round");
-  morphPath(chosenLine, (path) => line(path.revenue_musd), animate);
+  // The middle case is a 2035 figure and not a path, so it has no blue line:
+  // the line fades out and the 18 grey lines are the whole picture.
+  if (state.middle_case) glide(chosenLine, animate).attr("opacity", 0);
+  else morphPath(chosenLine, (path) => line(path.revenue_musd), animate);
 
+  labelSpread(area, x, y, animate);
   labelPathEnds(area, x, y, chosen, animate);
   addCrosshair(area, x, years, (year) => `<b>${year}</b>${money(chosen.revenue_musd[years.indexOf(year)])} of AI revenue`);
+  // The tooltip reads the chosen path year by year. The middle case has a figure for 2035 only, so it gets no tooltip.
+  area.layer("hover").style("display", state.middle_case ? "none" : null);
 }
 
-// A dot and a figure at the first and the last year of the chosen path.
+// In the middle case, name the smallest and the largest of the 18 figures
+// for 2035 at the right-hand end of their lines. They are the range the
+// sentence beside the large figure gives.
+function labelSpread(area, x, y, animate) {
+  const lastYear = DATA.path_years.at(-1);
+  const labels = [
+    { name: "highest", revenue: MIDDLE.highest_required_2035_musd, dy: -10, text: "Highest" },
+    { name: "lowest", revenue: MIDDLE.lowest_required_2035_musd, dy: 22, text: "Lowest" },
+  ];
+  const texts = outlined(area.layer("spread").selectAll("text").data(labels, (label) => label.name).join("text"))
+    .attr("class", "marker-label").attr("text-anchor", "end").attr("x", x(lastYear) - 2)
+    .attr("y", (label) => y(label.revenue) + label.dy).text((label) => `${label.text}, ${money(label.revenue)}`);
+  glide(texts, animate).attr("opacity", state.middle_case ? 1 : 0);
+}
+
+// A dot and a figure at the first and the last year of the chosen path. In
+// the middle case the last-year dot moves to the middle 2035 figure, which
+// lies between the 9th and the 10th line, and the first-year dot is hidden
+// because the middle case has no single starting figure.
 function labelPathEnds(area, x, y, chosen, animate) {
   const years = DATA.path_years;
+  const middle = state.middle_case;
   const ends = [
-    { year: years[0], revenue: chosen.revenue_musd[0], anchor: "start", dx: 2 },
-    { year: years.at(-1), revenue: chosen.revenue_musd.at(-1), anchor: "end", dx: -2 },
+    { year: years[0], revenue: chosen.revenue_musd[0], anchor: "start", dx: 2, shown: !middle },
+    { year: years.at(-1), revenue: middle ? MIDDLE.required_2035_musd : chosen.revenue_musd.at(-1), anchor: "end", dx: -2,
+      shown: true, note: middle ? "Middle case, " : "" },
   ];
   const groups = area.layer("ends").selectAll("g").data(ends).join((enter) => {
     const group = enter.append("g");
@@ -448,18 +517,35 @@ function labelPathEnds(area, x, y, chosen, animate) {
     return group;
   });
   // The dot and its label sit in one group, so moving the group moves both together.
-  glide(groups, animate).attr("transform", (end) => `translate(${x(end.year)},${y(end.revenue)})`);
+  glide(groups, animate).attr("transform", (end) => `translate(${x(end.year)},${y(end.revenue)})`)
+    .attr("opacity", (end) => (end.shown ? 1 : 0));
   groups.select("text").attr("x", (end) => end.dx).attr("y", -14).attr("text-anchor", (end) => end.anchor)
-    .text((end) => `${money(end.revenue)} in ${end.year}`);
+    .text((end) => `${end.note || ""}${money(end.revenue)} in ${end.year}`);
 }
 
 function renderRequired(animate) {
+  // In the middle case this is the combination the visitor last followed. Its
+  // line is kept, unseen, so that "One combination" has a line to return to.
   const chosen = chosenRow(DATA.required_paths, REVENUE_CASE_KEYS);
   const years = DATA.path_years;
   drawRequiredChart(chosen, animate);
+  if (state.middle_case) {
+    // The large figure is kept as short as "56% a year", so it fits a phone on one line.
+    setFigure("#result-required", `${money(MIDDLE.required_2035_musd)} a year`,
+      `The five builders need this much AI revenue by ${years.at(-1)} in the middle case. ` +
+      `The ${MIDDLE.n_paths} combinations of discount rate, AI profit margin and starting revenue need between ` +
+      `${money(MIDDLE.lowest_required_2035_musd)} and ${money(MIDDLE.highest_required_2035_musd)}, ` +
+      `and ${money(MIDDLE.required_2035_musd)} is the middle of those ${MIDDLE.n_paths} figures.`);
+    d3.select("#caption-required").text(
+      `US$ trillions a year. Each grey line is one of the ${MIDDLE.n_paths} combinations. The blue dot is the middle of their ` +
+      `figures for ${years.at(-1)}. Pick a discount rate, a margin or a starting figure to follow one line.`);
+    return;
+  }
   setFigure("#result-required", `${percent0(chosen.required_growth)} a year`,
     `The five builders' AI revenue must grow this fast for ${years.length - 1} years, from ${money(chosen.revenue_musd[0])} ` +
     `in ${years[0]} to ${money(chosen.revenue_musd.at(-1))} a year in ${years.at(-1)}.`);
+  d3.select("#caption-required").text(
+    `US$ trillions a year. The blue line follows your choices. The grey lines are the other ${MIDDLE.n_paths - 1} combinations.`);
 }
 
 // ------------------------------------------- panel 2: what customers must earn
@@ -499,7 +585,8 @@ function drawPayoffChart(row, animate) {
   const radius = narrow ? 5 : 8;
   const margin = { top: 64, right: 16, bottom: 62, left: 16 };
   // The x-axis spans every past stretch and every needed rate in the data, so it never changes.
-  const rates = [...DATA.profit_history.map((s) => s.real_growth), ...DATA.payoff_grid.map((r) => r.needed_real_profit_growth)];
+  const rates = [...DATA.profit_history.map((s) => s.real_growth),
+    ...[...DATA.payoff_grid, ...MIDDLE.payoff_grid].map((r) => r.needed_real_profit_growth)];
   const fullWidth = d3.select("#chart-payoff").node().parentNode.clientWidth;
   const x = d3.scaleLinear().domain(d3.extent(rates)).nice().range([0, fullWidth - margin.left - margin.right]);
   const dots = stackDots(DATA.profit_history, x, radius);
@@ -558,13 +645,15 @@ function headlineNote() {
   const parts = DATA.headline_cases.map((row) =>
     `${percent1(row.needed_real_profit_growth)} (reached in ${stretchesReaching(row)} of ${DATA.profit_history.length} stretches)`);
   return `The project's mild, middle and demanding cases need ${parts[0]}, ${parts[1]} and ${parts[2]}. ` +
-    "The middle case averages the low and the high start of the first chart, so no single choice here matches it exactly. " +
+    `The middle case is the first entry of the list of revenue figures. It takes the middle of the ${MIDDLE.n_paths} lines ` +
+    `of the first chart in ${DATA.path_years.at(-1)}, so it matches none of them exactly. ` +
     "The usual pace is the average of 1995 to 2025. " +
     "The stretches overlap, so the dots hold only about 8 fully separate periods.";
 }
 
 function renderPayoff(animate) {
-  const row = chosenRow(DATA.payoff_grid, PAYOFF_KEYS);
+  // The middle case has its own rows, one per choice of US share, new-value share and cash back.
+  const row = state.middle_case ? chosenRow(MIDDLE.payoff_grid, PAYOFF_CHOICE_KEYS) : chosenRow(DATA.payoff_grid, PAYOFF_KEYS);
   drawPayoffChart(row, animate);
   setFigure("#result-payoff", `${stretchesReaching(row)} of ${DATA.profit_history.length}`, payoffSentence(row));
   const facts = d3.select("#facts-payoff").selectAll("div").data(payoffFacts(row)).join((enter) => {
@@ -892,7 +981,9 @@ function firmsOf(ladder, rung) {
   return `${count(rung.n_firms_reaching)} of ${count(ladder.n_firms)}`;
 }
 
-function drawBaseRateChart(chosen, ladder, animate) {
+// `range` is the slowest and fastest growth to mark as a band (the middle
+// case), or null to mark the one rate of `chosen` as a line.
+function drawBaseRateChart(chosen, ladder, range, animate) {
   const area = frame("#chart-base-rate", chartHeight(), { top: 44, right: 24, bottom: 62, left: 52 });
   // Both axes cover every choice the controls offer, so they never change:
   // a blue line further right really is a higher growth rate.
@@ -907,6 +998,8 @@ function drawBaseRateChart(chosen, ladder, animate) {
   drawXAxis(area, d3.axisBottom(x).ticks(area.narrow ? 4 : 7).tickFormat(percent0), false);
   ensure(area.layer("axis-title"), "text", "axis-title").attr("x", area.width / 2).attr("y", area.height + 52)
     .attr("text-anchor", "middle").text(area.narrow ? "Sales growth a year, after inflation" : "Sales growth a year after inflation, kept up for nine years");
+
+  drawNeededRange(area, x, chosen, range, animate);
 
   // Grey line: all companies above US$1bn. It never moves.
   const contextLine = d3.line().x((rung) => x(rung.real_growth_at_least)).y((rung) => y(rung.share_of_firms));
@@ -931,6 +1024,8 @@ function drawBaseRateChart(chosen, ladder, animate) {
     text: `Needed, ${percent0(chosen.required_growth_real)} a year`,
     colour: ACCENT, width: 2.5, dash: null, labelClass: "value-label",
   }, animate);
+  // The line gives way to the band in the middle case. It keeps its place, unseen, for the way back.
+  glide(area.layer("marker-needed"), animate).attr("opacity", range ? 0 : 1);
 
   // One invisible full-height strip per rung, so the tooltip opens anywhere above or on a column.
   area.layer("hover").selectAll("rect").data(ladder.rungs).join("rect")
@@ -945,44 +1040,126 @@ function drawBaseRateChart(chosen, ladder, animate) {
     .on("pointerleave", hideTooltip);
 }
 
-// The three smaller figures of the panel.
-function baseRateFacts(chosen, ladder) {
-  // The fastest rate that at least one comparable company kept up, and the next rate up, which none did.
+// A pale blue band from the slowest to the fastest growth the middle case
+// needs, with a label at its top. For one combination the band closes onto
+// that combination's rate and fades out, so the band and the line that
+// replaces it meet at the same place.
+function drawNeededRange(area, x, chosen, range, animate) {
+  const [from, to] = range
+    ? [range.required_growth_real.min, range.required_growth_real.max]
+    : [chosen.required_growth_real, chosen.required_growth_real];
+  const layer = area.layer("needed-range");
+  const band = ensure(layer, "rect", "band").attr("y", -6).attr("height", area.height + 6).attr("fill", ACCENT);
+  const label = outlined(ensure(layer, "text", "value-label")).attr("y", -18).attr("text-anchor", "end");
+  if (range) {
+    const span = `${percent0(from)} to ${percent0(to)} a year`;
+    // A phone has room for the short form only. The sentence above the chart names the low start.
+    label.text(area.narrow ? `Needed, ${span}` : `Needed from the low start, ${span}`);
+  }
+  glide(band, animate).attr("x", x(from)).attr("width", x(to) - x(from)).attr("opacity", range ? 0.14 : 0);
+  glide(label, animate).attr("x", x(to)).attr("opacity", range ? 1 : 0);
+}
+
+// What the panel says for the middle case. The middle case is no single
+// path, so it has no one growth rate. The panel then gives the range the
+// paths from each starting figure need, and how many comparable companies
+// kept up even the slowest of them.
+//
+// The chart shows one starting figure, since its columns are the companies
+// comparable with that figure. It is the low start, which counts only the AI
+// revenue the builders report. The high start is given in the figures below
+// the headline.
+const OPENING_START = "low";
+const OTHER_START = "high";
+
+function growthSpan(range, column) {
+  return `${percent0(range[column].min)} to ${percent0(range[column].max)}`;
+}
+
+function middleBaseRateSentence(range, ladder) {
+  return `companies with yearly sales of at least ${money(ladder.size_cutoff_musd)} then grew ` +
+    `${percent0(range.required_growth_real.min)} a year for ${BASE.window_years} years, after inflation. ` +
+    `That is the slowest pace the five builders' AI revenue needs from the ${ANCHOR_NAMES[OPENING_START]} start. ` +
+    `The ${range.n_paths} combinations from that start need ${growthSpan(range, "required_growth_real")} a year ` +
+    `(${growthSpan(range, "required_growth_nominal")} before inflation).`;
+}
+
+function middleBaseRateFacts(ladder) {
+  const other = BASE.ranges[OTHER_START];
+  const otherLadder = BASE.ladders[OTHER_START];
+  // The middle 2035 revenue of each starting figure's paths, in 2025 dollars, smaller first.
+  const middles = d3.sort(Object.values(BASE.level.required_2035_real_musd).map((level) => level.median));
+  return [
+    reachedFact(ladder),
+    {
+      value: `${count(other.n_firms_achieving_slowest)} of ${count(other.n_firms)}`,
+      meaning: `companies with yearly sales of at least ${money(otherLadder.size_cutoff_musd)} kept up ` +
+        `${percent0(other.required_growth_real.min)} a year, the slowest pace needed from the ${ANCHOR_NAMES[OTHER_START]} start. ` +
+        `The ${other.n_paths} combinations from that start need ${growthSpan(other, "required_growth_real")}`,
+    },
+    {
+      value: `${money(middles[0])} to ${money(middles.at(-1))}`,
+      meaning: `of AI revenue in ${DATA.path_years.at(-1)}, in 2025 dollars, in the middle of the combinations from each starting figure. ` +
+        largestFiveSentence(),
+    },
+  ];
+}
+
+function largestFiveSentence() {
+  return `The five largest US companies never sold more than ${money(BASE.level.largest_five_firm_sales_musd)} together in one year (${BASE.level.largest_five_firm_year})`;
+}
+
+// The fastest rate that at least one comparable company kept up, and the next rate up, which none did.
+function reachedFact(ladder) {
   const reached = ladder.rungs.filter((rung) => rung.n_firms_reaching > 0).at(-1);
   if (!reached) throw new Error("no comparable company reached even the lowest growth rate, so there is no fact to state");
   const next = ladder.rungs[ladder.rungs.indexOf(reached) + 1];
+  return {
+    value: firmsOf(ladder, reached),
+    meaning: `of those companies ever kept up ${percent0(reached.real_growth_at_least)} a year` +
+      (next ? `, and none kept up ${percent0(next.real_growth_at_least)}` : ", the fastest rate that was counted"),
+  };
+}
+
+// The three smaller figures of the panel.
+function baseRateFacts(chosen, ladder) {
   const level = BASE.level.required_2035_real_musd[state.anchor];
   return [
-    {
-      value: firmsOf(ladder, reached),
-      meaning: `of those companies ever kept up ${percent0(reached.real_growth_at_least)} a year` +
-        (next ? `, and none kept up ${percent0(next.real_growth_at_least)}` : ", the fastest rate that was counted"),
-    },
+    reachedFact(ladder),
     {
       value: percent1(chosen.firm_share_upper_95),
       meaning: `is the most the true share of such companies could be, with 95% confidence, when none of ${count(chosen.n_firms)} did it`,
     },
     {
       value: money(level.median),
-      meaning: `of AI revenue in ${DATA.path_years.at(-1)} in the middle case from this starting figure, in 2025 dollars. ` +
-        `The five largest US companies never sold more than ${money(BASE.level.largest_five_firm_sales_musd)} together in one year (${BASE.level.largest_five_firm_year})`,
+      meaning: `of AI revenue in ${DATA.path_years.at(-1)} in the middle of the combinations from this starting figure, in 2025 dollars. ` +
+        largestFiveSentence(),
     },
   ];
 }
 
 function renderBaseRate(animate) {
+  // In the middle case `chosen` is the combination the visitor last followed, kept for the way back (see renderRequired).
   const chosen = chosenRow(BASE.cases, REVENUE_CASE_KEYS);
-  const ladder = BASE.ladders[state.anchor];
-  drawBaseRateChart(chosen, ladder, animate);
-  setFigure("#result-base-rate", `${count(chosen.n_firms_achieving)} of ${count(chosen.n_firms)}`,
-    `companies with yearly sales of at least ${money(ladder.size_cutoff_musd)} then grew ${percent0(chosen.required_growth_real)} a year ` +
-    `for ${BASE.window_years} years, after inflation. That is the pace the five builders' AI revenue needs with these choices ` +
-    `(${percent0(chosen.required_growth_nominal)} a year before inflation).`);
-  setFacts("#facts-base-rate", baseRateFacts(chosen, ladder));
+  const anchor = state.middle_case ? OPENING_START : state.anchor;
+  const ladder = BASE.ladders[anchor];
+  const range = state.middle_case ? BASE.ranges[anchor] : null;
+  drawBaseRateChart(chosen, ladder, range, animate);
+  if (range) {
+    setFigure("#result-base-rate", `${count(range.n_firms_achieving_slowest)} of ${count(range.n_firms)}`,
+      middleBaseRateSentence(range, ladder));
+    setFacts("#facts-base-rate", middleBaseRateFacts(ladder));
+  } else {
+    setFigure("#result-base-rate", `${count(chosen.n_firms_achieving)} of ${count(chosen.n_firms)}`,
+      `companies with yearly sales of at least ${money(ladder.size_cutoff_musd)} then grew ${percent0(chosen.required_growth_real)} a year ` +
+      `for ${BASE.window_years} years, after inflation. That is the pace the five builders' AI revenue needs with these choices ` +
+      `(${percent0(chosen.required_growth_nominal)} a year before inflation).`);
+    setFacts("#facts-base-rate", baseRateFacts(chosen, ladder));
+  }
   d3.select("#caption-base-rate").text(
     `The columns are the ${count(ladder.n_firms)} companies whose sales were at least ${money(ladder.size_cutoff_musd)} in some year since ${BASE.first_year}, ` +
     `with the number of companies on each column. The grey line is the ${count(CONTEXT_LADDER.n_firms)} companies above ${money(CONTEXT_LADDER.size_cutoff_musd)}. ` +
-    "The blue line is the growth the AI revenue needs.");
+    (range ? `The blue band is the growth the AI revenue needs from the ${ANCHOR_NAMES[anchor]} start.` : "The blue line is the growth the AI revenue needs."));
   d3.select("#note-base-rate").text(
     `A company is comparable when its sales were at least ${percent0(BASE.size_share_of_start)} of the AI revenue in 2026, in 2025 dollars. ` +
     `Its growth is measured over the ${BASE.window_years} years after every such year, ${count(ladder.n_cases)} starting years in all, ` +

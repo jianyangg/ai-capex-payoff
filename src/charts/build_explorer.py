@@ -42,14 +42,21 @@ What goes in: result files of the full (cloud) run, all public.
 
 What comes out: docs/explorer/data.js. Numbers are copied as they are, with
 no rounding, so the page can never disagree with the result tables. The page
-only looks rows up and formats them. Four figures are worked out here, each
-the same way the paper's own charts work them out (src/charts/make_charts.py),
-because the result tables hold their parts and not the figure itself:
+only looks rows up and formats them. Six figures are worked out here, because
+the result tables hold their parts and not the figure itself. The first four
+are worked out the same way the paper's own charts work them out
+(src/charts/make_charts.py), and the last two with the analysis step's own
+functions and numbers:
 - the share of firms reaching a growth rate (firms reaching it / all firms);
 - the 95% interval of a Q2 effect (effect plus or minus t x standard error);
 - the average of the two Spark runs of each cluster size, and the ideal
   speed-up (CPUs running tasks / CPUs of the first cluster);
-- how many Q3 estimates have a p-value under 0.05.
+- how many Q3 estimates have a p-value under 0.05;
+- the paper's middle case, which the page opens on (see middle_case): what
+  customers must earn when the 2035 revenue is the middle of the 18 required
+  paths, for each choice of US share, new-value share and cash back;
+- per starting point, the slowest and the fastest growth its required paths
+  need (see growth_ranges).
 
 Licence rule: the tables with firm counts come from WRDS data, so every row
 must cover at least MIN_FIRMS_PER_PUBLIC_CELL firms. The analysis scripts already
@@ -60,6 +67,7 @@ names the trial config.
 """
 
 import json
+from itertools import product
 from pathlib import Path
 
 import numpy as np
@@ -67,6 +75,8 @@ import pandas as pd
 from scipy import stats
 
 from src.analysis.q1_base_rate import SIZE_SHARE_OF_ANCHOR, WINDOW_YEARS
+from src.analysis.q1_customer_payoff import SINCE_CHATGPT, Economy
+from src.analysis.q1_customer_payoff import payoff as customer_payoff
 from src.analysis.q2_event_study import (
     EVENT_FISCAL_YEAR, EVENT_QUARTER, FIRM_COUNT_COLUMNS, LAST_QUARTER, OUTCOMES,
 )
@@ -125,7 +135,18 @@ PAYOFF_RESULT_COLUMNS = [
     # it grew in the 1995 to 2004 computer and internet boom than before it.
     "extra_productivity_growth", "it_boom_extra_productivity_growth",
 ]
-PAYOFF_COLUMNS = ["case", *REVENUE_CASE_COLUMNS, *PAYOFF_CHOICE_COLUMNS, *PAYOFF_RESULT_COLUMNS]
+# The three economy-wide 2035 projections every payoff row is measured
+# against (US corporate profits, US business sales and GDP, US$ millions).
+# They are the same in every row. middle_case needs them to work out its
+# rows, and they are not written to the page.
+PAYOFF_ECONOMY_COLUMNS = ["profits_2035_musd", "sales_2035_musd", "gdp_2035_musd"]
+# What the page gets of a payoff row that has no revenue case of its own.
+PAYOFF_PUBLIC_COLUMNS = [*PAYOFF_CHOICE_COLUMNS, *PAYOFF_RESULT_COLUMNS]
+PAYOFF_COLUMNS = ["case", *REVENUE_CASE_COLUMNS, *PAYOFF_PUBLIC_COLUMNS, *PAYOFF_ECONOMY_COLUMNS]
+# How close a figure worked out here must be to the analysis step's own
+# figure to count as the same. Both come from the same formula and the same
+# inputs, so only the last digits of a floating-point number may differ.
+SAME_FIGURE_TOLERANCE = 1e-9
 PROFIT_HISTORY_COLUMNS = ["start_year", "end_year", "real_growth"]
 
 # ---- Q2, the adoption of AI
@@ -307,10 +328,10 @@ def valuation_date(required: pd.DataFrame) -> str:
 
 def payoff_grid(payoff: pd.DataFrame) -> list[dict]:
     """Return the grid rows: one per revenue case and choice of u, b and m."""
-    grid = payoff[payoff["case"] == GRID_CASE].drop(columns="case")
+    grid = payoff[payoff["case"] == GRID_CASE]
     if grid.empty:
         raise ValueError(f"{PAYOFF_FILE} has no rows with case {GRID_CASE}")
-    return grid.to_dict("records")
+    return grid[[*REVENUE_CASE_COLUMNS, *PAYOFF_PUBLIC_COLUMNS]].to_dict("records")
 
 
 def headline_cases(payoff: pd.DataFrame) -> list[dict]:
@@ -319,8 +340,106 @@ def headline_cases(payoff: pd.DataFrame) -> list[dict]:
     These rows have no revenue case of their own (the central one averages
     the two starting points), so those empty columns are left out.
     """
-    cases = payoff.set_index("case").drop(columns=REVENUE_CASE_COLUMNS)
+    cases = payoff.set_index("case")[PAYOFF_PUBLIC_COLUMNS]
     return [{"case": case, **cases.loc[case].to_dict()} for case in HEADLINE_CASES]
+
+
+def one_headline_row(payoff: pd.DataFrame, case: str) -> pd.Series:
+    """Return the one row of a headline case (low, central or high); stop if there is not exactly one."""
+    rows = payoff[payoff["case"] == case]
+    if len(rows) != 1:
+        raise ValueError(f"{PAYOFF_FILE} has {len(rows)} rows with case {case}, expected one; rerun q1_customer_payoff")
+    return rows.iloc[0]
+
+
+def same_figure(ours: float, theirs: float) -> bool:
+    """Say whether a figure worked out here equals the analysis step's figure, up to floating-point rounding."""
+    return bool(np.isclose(ours, theirs, rtol=SAME_FIGURE_TOLERANCE, atol=0.0))
+
+
+def middle_case(required: pd.DataFrame, payoff: pd.DataFrame, history: pd.DataFrame,
+                productivity: pd.DataFrame) -> dict:
+    """Return the paper's middle case, the view the page opens on.
+
+    What the middle case is. Each of the 18 required paths ends in a 2035
+    revenue figure. Sorted by size, the middle of the 18 (the median, i.e. the
+    average of the 9th and the 10th) is the revenue the paper's abstract
+    quotes. It belongs to no single path, so the page cannot reach it by
+    picking a discount rate, a margin and a starting point. It gets its own
+    record here instead.
+
+    What comes out:
+    - n_paths: how many required paths the middle is taken over (18);
+    - required_2035_musd: the middle 2035 revenue, with the smallest and the
+      largest of the paths beside it (lowest_ and highest_required_2035_musd);
+    - payoff_grid: what customers must earn at that revenue, one record per
+      choice of US share, new-value share and cash back per $1 paid (27
+      records). The record with all three at their middle value is the
+      "central" row of q1_customer_payoff.csv, which the paper quotes.
+
+    Why 26 of the 27 records are worked out here. The analysis step wrote the
+    middle revenue with one set of the three choices only (the central row).
+    If the page had that row alone, its three controls would have to be
+    switched off while the middle case is shown. So each record is worked out
+    with the analysis step's own function (`payoff` in q1_customer_payoff.py)
+    from the analysis step's own numbers: the 2035 projections of profits,
+    sales and GDP that every payoff row carries, the nine-year stretches of
+    q1_profit_growth_history.csv and the periods of q1_productivity_history.csv.
+    No formula is written a second time.
+
+    Three checks stop the build, so the page can never show a middle case
+    that differs from the paper's:
+    - the middle, smallest and largest 2035 revenue of the 18 paths, recounted
+      here from q1_required_path.csv, must equal the central, low and high
+      rows of the payoff file (one file rebuilt without the other fails here);
+    - every payoff row must carry the same three 2035 projections;
+    - the record worked out for the central choices must equal the central
+      row in every figure the page shows.
+    """
+    paths_2035 = rows_of(required, "group", MAIN_GROUP, REQUIRED_PATH_FILE)[f"required_{PATH_YEARS[-1]}"]
+    low, central, high = (one_headline_row(payoff, case) for case in HEADLINE_CASES)
+    recounted = {"smallest": (paths_2035.min(), low), "middle": (paths_2035.median(), central),
+                 "largest": (paths_2035.max(), high)}
+    for name, (ours, row) in recounted.items():
+        if not same_figure(ours, row["required_2035_musd"]):
+            raise ValueError(f"{PAYOFF_FILE} and {REQUIRED_PATH_FILE} disagree on the {name} 2035 revenue of the "
+                             f"{len(paths_2035)} required paths ({row['required_2035_musd']:.0f} against {ours:.0f}); "
+                             "rerun q1_customer_payoff")
+
+    projections = payoff[PAYOFF_ECONOMY_COLUMNS + ["profit_trend_real", "it_boom_extra_productivity_growth"]]
+    if len(projections.drop_duplicates()) != 1:
+        raise ValueError(f"{PAYOFF_FILE}: its rows disagree on the 2035 projections; rerun q1_customer_payoff")
+    economy = Economy(
+        profits_2035=central["profits_2035_musd"], profit_trend_real=central["profit_trend_real"],
+        profit_windows=history, sales_2035=central["sales_2035_musd"], gdp_2035=central["gdp_2035_musd"],
+        it_boom_extra=central["it_boom_extra_productivity_growth"],
+        latest_productivity_quarter=rows_of(productivity, "period", SINCE_CHATGPT, PRODUCTIVITY_FILE)["end_quarter"].iloc[0],
+    )
+    # The values each of the three choices can take are read from the grid
+    # rows, so the middle case offers exactly the choices the 18 paths offer.
+    grid = rows_of(payoff, "case", GRID_CASE, PAYOFF_FILE)
+    choices = [sorted(grid[column].unique()) for column in PAYOFF_CHOICE_COLUMNS]
+    records = []
+    for us_share, business_share, value_multiple in product(*choices):
+        worked_out = customer_payoff(central["required_2035_musd"], us_share, business_share, value_multiple, economy)
+        records.append({column: float(worked_out[column]) for column in PAYOFF_PUBLIC_COLUMNS})
+
+    is_central = [all(record[column] == central[column] for column in PAYOFF_CHOICE_COLUMNS) for record in records]
+    if sum(is_central) != 1:
+        raise ValueError(f"{PAYOFF_FILE}: the central row's US share, new-value share and cash back are not one of "
+                         "the grid's choices, so the page could not show the paper's middle case; rerun q1_customer_payoff")
+    ours = records[is_central.index(True)]
+    differing = [column for column in PAYOFF_PUBLIC_COLUMNS if not same_figure(ours[column], central[column])]
+    if differing:
+        raise ValueError(f"the middle case worked out here differs from the central row of {PAYOFF_FILE} in "
+                         f"{differing}; rerun q1_customer_payoff")
+    return {
+        "n_paths": len(paths_2035),
+        "required_2035_musd": float(central["required_2035_musd"]),
+        "lowest_required_2035_musd": float(low["required_2035_musd"]),
+        "highest_required_2035_musd": float(high["required_2035_musd"]),
+        "payoff_grid": records,
+    }
 
 
 def check_history_matches_payoff(payoff: pd.DataFrame, history: pd.DataFrame) -> None:
@@ -422,12 +541,55 @@ def growth_ladder(exceedance: pd.DataFrame, size_cutoff_musd: float) -> dict:
     }
 
 
+def growth_ranges(main: pd.DataFrame) -> dict[str, dict]:
+    """Return, per starting point, the slowest and the fastest growth its required paths need.
+
+    The page opens on the middle case, which belongs to no single required
+    path, so the "how often companies grew that fast" panel has no one growth
+    rate to mark. It marks the whole range instead. `main` holds the five
+    builders' rows of q1_base_rate.csv, 9 per starting point (3 discount
+    rates x 3 AI margins). For each starting point ("low" and "high") the
+    record holds:
+    - n_paths: how many required paths start there (9);
+    - required_growth_real and required_growth_nominal: the slowest ("min")
+      and the fastest ("max") growth a year those paths need, after and
+      before inflation;
+    - n_firms: how many companies are of comparable size;
+    - n_firms_achieving_slowest: how many of them ever kept up even the
+      slowest of those rates for nine years.
+
+    Licence rule: as in growth_ladder, a count of 1 to 4 companies is a small
+    cell and stops the build, while a count of zero may be published.
+    """
+    ranges = {}
+    for anchor, rows in main.groupby("anchor"):
+        n_firms = rows[FIRM_COUNT_COLUMN].unique()
+        if len(n_firms) != 1:
+            raise ValueError(f"{BASE_RATE_FILE}: the {anchor} starting point's rows disagree on how many firms are "
+                             "comparable; rerun q1_base_rate")
+        slowest = rows.loc[rows["required_growth_real"].idxmin()]
+        n_achieving = int(slowest["n_firms_achieving"])
+        if 1 <= n_achieving < MIN_FIRMS_PER_PUBLIC_CELL:
+            raise ValueError(f"{BASE_RATE_FILE}: {n_achieving} firms reached the slowest growth the {anchor} starting "
+                             "point needs, a count the WRDS licence does not allow to be published; nothing was written")
+        ranges[anchor] = {
+            "n_paths": len(rows),
+            **{column: {"min": float(rows[column].min()), "max": float(rows[column].max())}
+               for column in ["required_growth_real", "required_growth_nominal"]},
+            "n_firms": int(n_firms[0]),
+            "n_firms_achieving_slowest": n_achieving,
+        }
+    return ranges
+
+
 def base_rates(base_rate: pd.DataFrame, exceedance: pd.DataFrame, level: pd.DataFrame) -> dict:
     """Return what the "how often companies grew that fast" panel needs.
 
     - cases: one record per revenue case of the five builders, with the growth
       a year its AI revenue needs (before and after inflation) and how many
       companies of comparable size ever kept that up for nine years.
+    - ranges: per starting point, the slowest and the fastest growth its
+      revenue cases need (see growth_ranges), for the opening view.
     - ladders: for each starting point ("low" and "high"), the growth ladder
       of companies at least half as large as that starting point, plus a
       "context" ladder for all companies above US$1bn of sales.
@@ -455,6 +617,7 @@ def base_rates(base_rate: pd.DataFrame, exceedance: pd.DataFrame, level: pd.Data
         "first_year": SALES_HISTORY_FIRST_YEAR,
         "size_share_of_start": SIZE_SHARE_OF_ANCHOR,
         "cases": main.drop(columns=["group", "size_cutoff_musd"]).to_dict("records"),
+        "ranges": growth_ranges(main),
         "ladders": ladders,
         "level": {
             "required_2035_real_musd": main_level[["min", "median", "max"]].to_dict("index"),
@@ -658,6 +821,7 @@ def build_data(required: pd.DataFrame, payoff: pd.DataFrame, history: pd.DataFra
         "required_paths": required_paths(required),
         "payoff_grid": payoff_grid(payoff),
         "headline_cases": headline_cases(payoff),
+        "middle_case": middle_case(required, payoff, history, productivity),
         "profit_history": history.sort_values("start_year").to_dict("records"),
         "sectors": sector_stages(stages),
         "adoption": adoption_groups(adoption),

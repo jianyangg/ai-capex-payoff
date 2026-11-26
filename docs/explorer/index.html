@@ -303,6 +303,14 @@
     <div class="controls">
       <div class="field">
         <div class="field-head">
+          <span class="field-label" id="label-view">Show</span>
+          <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-view" aria-label="About the middle case">?</button>
+        </div>
+        <p class="hint" id="hint-view" hidden>The three choices below give 18 combinations. The middle case is the middle of their 18 revenue figures for 2035, and it is the figure the project's paper quotes. One combination follows a single line.</p>
+        <div class="segments" id="control-view" role="radiogroup" aria-labelledby="label-view"></div>
+      </div>
+      <div class="field">
+        <div class="field-head">
           <span class="field-label" id="label-discount-rate">Discount rate</span>
           <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-discount-rate" aria-label="About the discount rate">?</button>
         </div>
@@ -335,7 +343,7 @@
       </div>
       <div class="chart-head">
         <h3>AI revenue the five builders need each year</h3>
-        <p class="caption">US$ trillions a year. The blue line follows your choices. The grey lines are the other 17 combinations.</p>
+        <p class="caption" id="caption-required"></p>
       </div>
       <div class="chart"><svg id="chart-required" role="img" aria-labelledby="result-required"></svg></div>
     </div>
@@ -348,6 +356,14 @@
     <h2>How often companies grew that fast</h2>
     <p class="intro">The growth the builders' AI revenue needs, set against the sales growth of every large US listed company since <span id="base-first-year"></span>.</p>
     <div class="controls">
+      <div class="field">
+        <div class="field-head">
+          <span class="field-label" id="label-base-view">Show</span>
+          <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-base-view" aria-label="About the middle case">?</button>
+        </div>
+        <p class="hint" id="hint-base-view" hidden>The same choice as in the first chart. The middle case belongs to no single line, so it has no single growth rate. The chart then marks the range of growth that the lines from the low start need.</p>
+        <div class="segments" id="control-base-view" role="radiogroup" aria-labelledby="label-base-view"></div>
+      </div>
       <div class="field">
         <div class="field-head">
           <span class="field-label" id="label-base-discount-rate">Discount rate</span>
@@ -405,7 +421,7 @@
           <label class="field-label" for="control-revenue-case">AI revenue needed in 2035</label>
           <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-revenue-case" aria-label="About the AI revenue needed in 2035">?</button>
         </div>
-        <p class="hint" id="hint-revenue-case" hidden>One of the 18 lines of the first chart. Each is named by its discount rate, its AI profit margin and its low or high AI revenue in 2026. Changing it here changes the first chart too.</p>
+        <p class="hint" id="hint-revenue-case" hidden>The first entry is the middle case, the middle of the 18 lines of the first chart in 2035. Each other entry is one of those lines, named by its discount rate, its AI profit margin and its low or high AI revenue in 2026. Changing it here changes the first chart too.</p>
         <select id="control-revenue-case"></select>
       </div>
       <div class="field">
