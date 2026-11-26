@@ -19,7 +19,7 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-25 14:50",
+  "updated": "2026-11-25 15:20",
   "now": "LLM and keyword labels done for all 109,419 snippets. The 250-snippet blind test set is drawn and waits for the team to hand-label it (Step 18).",
   "phases": [
     {
@@ -567,7 +567,7 @@ window.CLOUD_STATUS = {
       "activity": "analyse",
       "phase": "analysis",
       "title": "Q1: AI revenue that stock prices require",
-      "status": "pending",
+      "status": "done",
       "reason": "",
       "depends_on": [
         10
@@ -576,15 +576,15 @@ window.CLOUD_STATUS = {
       "plain": "This step works out how much AI revenue Big Tech would need to justify its stock market value. It is the main answer to Q1. Planned: a Python script (`src/analysis/q1_reverse_dcf.py`, not written yet) that uses SciPy's equation solver.\n\nWhat goes in: the market values of Microsoft, Alphabet, Amazon, Meta and Oracle (a second run adds Nvidia), and the AI revenue these companies have reported publicly.\n\nWhat comes out: the yearly AI revenue growth each company would need. The method is a reverse DCF (discounted cash flow): instead of predicting future profits to get a value, it starts from today's market value and works backwards to the growth that would justify it. First, it takes away the value the market already expected at the end of 2022; what is left is treated as the value of AI. Then it solves for the AI revenue growth that would pay for that value, and puts it next to the AI revenue the companies actually report.\n\nWhy it is needed: it turns \"are the prices too high?\" into a concrete number that can be checked against reality.",
       "technical": "Step 23 and chart 1 use this output. The script is `src/analysis/q1_reverse_dcf.py`. Enterprise value is market value plus debt minus cash, on 30 Dec 2022 and on the latest day. The discount rate takes the values 8%, 9% and 10%. It is adjusted for the change in the 10-year Treasury yield (FRED `DGS10`). The AI free-cash-flow margin takes the values 15%, 25% and 35%. The solver is `scipy.optimize.brentq`. Reported AI revenue comes from `data_public/ai_revenue_reported.csv`, where every number has a quote and a URL. The output is `results/q1_required_path.csv`.",
       "decisions": [],
-      "result": "",
-      "finished": ""
+      "result": "Run on the cloud data 25 Nov with share prices of 23 Nov 2026: the five builders' prices need $1.7tn to $6.8tn a year of AI revenue by 2035 across the discount-rate and margin cases (trial, prices of 20 Nov: $1.6tn to $6.5tn). Written to results/q1_required_path.csv.",
+      "finished": "2026-11-25"
     },
     {
       "n": 23,
       "activity": "analyse",
       "phase": "analysis",
       "title": "Q1: has any firm grown that fast?",
-      "status": "pending",
+      "status": "done",
       "reason": "",
       "depends_on": [
         22
@@ -593,8 +593,8 @@ window.CLOUD_STATUS = {
       "plain": "This step checks how rare the growth rate from Step 22 is in history. A Python script (`src/analysis/q1_base_rate.py`) reads yearly sales from WRDS.\n\nWhat goes in: the required growth rate from Step 22, and yearly sales for companies from 1980 to 2025.\n\nWhat comes out: the share of cases in which a company of comparable size grew its sales that fast for 9 years in a row, with sales adjusted for inflation. Each company is checked from every possible starting year. Companies that disappear before the 10 years are up count as not reaching the target.\n\nWhy it is needed: a reader can't judge whether a growth rate is realistic without knowing how often it has ever happened.",
       "technical": "Chart 2 uses this output. The script is `src/analysis/q1_base_rate.py`. It reads yearly sales from `comp.funda`. Sales are converted to 2025 dollars with the price index FRED `CPIAUCSL`. Step 22's required growth includes inflation, so it is turned into real growth with the 10-year breakeven inflation rate (FRED `T10YIE`) on the valuation date. A firm counts as comparable if its real sales are at least half a 2026 starting point. The outputs are `results/q1_base_rate.csv` (share of cases at or above the required growth for all 36 Step 22 settings, firm counts and a 95% upper bound), `q1_base_rate_exceedance.csv` (how many firms reached 5, 10, 15 and 20% a year, down to $1bn firms) and `q1_base_rate_level.csv` (required 2035 AI revenue next to the five biggest firms' combined sales).",
       "decisions": [],
-      "result": "",
-      "finished": ""
+      "result": "Run on the cloud data 25 Nov: same base rates as the trial. Of 506 companies with at least $31bn in sales since 1980, 12 ever kept up 20% real growth a year; none above $234bn did 10%. In 2025 dollars the required 2035 AI revenue (median $2.4tn to $2.7tn for the five) is close to the most the five largest companies ever sold together in one year, $3.05tn in 2012.",
+      "finished": "2026-11-25"
     },
     {
       "n": 24,
