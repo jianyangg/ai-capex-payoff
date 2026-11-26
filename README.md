@@ -28,6 +28,7 @@ So AI spending has not visibly paid off yet, and it is too early to rule out tha
 |---|---|
 | How to install and run every step, on a laptop or on Google Cloud | [SETUP.md](SETUP.md) |
 | Each step's status, what it does, its result and the decisions made | The progress dashboard, [`docs/progress-dashboard/index.html`](docs/progress-dashboard/index.html). It opens in any browser with no server. Add `?run=cloud` to the address for the full run, or leave it off for the trial. |
+| The three main results as charts you can change yourself (the demo page) | The results explorer, [`docs/explorer/index.html`](docs/explorer/index.html). It opens in any browser with no server and no internet, and shows the full run. |
 | An illustrated tour of the project from data to results | [`docs/walkthrough.html`](docs/walkthrough.html), also opens in a browser |
 | Why each step is done the way it is, step by step | [`docs/execution-plan.md`](docs/execution-plan.md) |
 | What is left to do, with deadlines | [`TODO.md`](TODO.md) |

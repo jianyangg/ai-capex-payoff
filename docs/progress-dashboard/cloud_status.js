@@ -19,7 +19,7 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-26 13:00",
+  "updated": "2026-11-26 17:00",
   "now": "Every cloud step and check is done, so the results are ready to freeze. Next: the paper draft (due 1 Dec) and the teammates' laptop setup.",
   "phases": [
     {
@@ -762,7 +762,7 @@ window.CLOUD_STATUS = {
       "activity": "write",
       "phase": "paper",
       "title": "Interactive explorer",
-      "status": "pending",
+      "status": "done",
       "reason": "",
       "depends_on": [
         28
@@ -770,9 +770,25 @@ window.CLOUD_STATUS = {
       "eli5": "The audience can explore the results themselves on a small website. They pick an industry and watch how its use of AI changes over time.",
       "plain": "This step builds a simple web page where people can explore the results. It is a plain HTML page with a charting library, hosted on GitHub Pages.\n\nWhat goes in: the public table of AI stages by sector and quarter.\n\nWhat comes out: a web page where the viewer picks a sector and sees the share of companies at each AI stage over time. It also shows the Q1 chart, with controls for the profit margin and discount rate.\n\nWhy it is needed: a demo is stronger if the audience can try the results themselves. It is the third thing to drop if time runs short; if it is dropped, the demo uses fixed charts and a live BigQuery search instead.",
       "technical": "Step 32 uses this page. It is plain HTML with a charting library. It is hosted on GitHub Pages from the repo's `docs/` folder. It reads `results/stage_by_industry_quarter.csv`. The step is done when it loads on a phone and on a laptop.",
-      "decisions": [],
-      "result": "",
-      "finished": ""
+      "decisions": [
+        {
+          "what": "The explorer bundles its data in a JavaScript file and a local copy of D3, instead of reading the CSVs from GitHub Pages as planned.",
+          "why": "The repository is private, and GitHub Pages on a private repository needs a paid plan, and the demo should not depend on the classroom internet. A page that opens from a file works in the demo now and on any static host later.",
+          "tradeoff": "data.js must be rebuilt with build_explorer whenever the result tables change. Hosting waits for the public release repository."
+        },
+        {
+          "what": "Charts are drawn with D3, at the user's request on 26 Nov 2026.",
+          "why": "D3 is the visualisation library taught in the course.",
+          "tradeoff": "More code than a ready-made chart library, so the page carries 1 local D3 file (about 280 KB)."
+        },
+        {
+          "what": "The sector chart stops at 2026 Q2, the last quarter the Q2 analysis uses.",
+          "why": "Later quarters are still filling with late filings (162 Information companies in 2026 Q4 against up to 252 before), so their shares dipped for no real reason.",
+          "tradeoff": "The two newest quarters are not shown."
+        }
+      ],
+      "result": "docs/explorer/index.html, built with D3 v7 (as taught in the course), works offline by double-clicking. Three panels: 1) the yearly AI revenue the five builders need, 2026 to 2035, with discount rate, margin and starting point as buttons; 2) the real profit growth US companies would need, set by the US share, the share needing new value and the cash back per $1, shown against the 70 nine-year stretches since 1947; 3) the share of companies at each AI stage by sector, plus the most against least AI-exposed industries. Data comes from five public result tables, bundled by src/charts/build_explorer.py into docs/explorer/data.js; the script stops if any row covers fewer than 5 firms or the trial config is used. Defaults match the README (56% a year to $3.4tn; 6.3% a year, reached in 2 of 70 stretches).",
+      "finished": "2026-11-26"
     },
     {
       "n": 30,

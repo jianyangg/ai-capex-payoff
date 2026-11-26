@@ -168,6 +168,12 @@ python -m src.charts.make_charts
 python -m src.charts.load_bigquery --project eecs6893-final-project-515623
 ```
 
+`build_explorer.py` writes the data file of the results explorer, the demo page [`docs/explorer/index.html`](docs/explorer/index.html) (Step 29). It copies the numbers the page shows from five public result tables into `docs/explorer/data.js`, and stops if any row covers fewer than 5 companies. Like `load_bigquery.py`, it only accepts the full run's results. Rerun it whenever those tables change, then open the page by double-clicking it.
+
+```bash
+CAPEX_CONFIG=config/cloud.yaml python -m src.charts.build_explorer
+```
+
 ## Or run everything with Airflow
 
 The Airflow pipeline in `dags/capex_pipeline.py` runs every step above in order, one task per script. Airflow lives in its own environment, `airflow_venv/`, so that its pinned packages never clash with the project's:

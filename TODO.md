@@ -14,6 +14,7 @@ Everything left until the end of the project. Step numbers are those of [`docs/e
 - [x] The LLM speed and cost table from the real labelling runs (Step 19, 26 Nov 2026), in place of the planned vLLM against Ollama test, since no A100 was available.
 - [x] One complete Airflow run in cloud mode, 1 h 22 min, with every result unchanged (Step 27, 26 Nov 2026, [screenshot](results/figures/airflow_cloud_run.png)).
 - [x] The outlier check on "heavier users" in `src/analysis/q2_usage.py`, written to `results/q2_usage_checks.csv` (26 Nov 2026).
+- [x] The interactive results explorer, built with D3, in [`docs/explorer/`](docs/explorer/index.html) (Step 29, 26 Nov 2026). It opens offline; hosting waits for the public repository.
 - [x] The customer payoff step that links Q1 to Q2, and the answer to the big question at the top of the README (26 Nov 2026).
 
 ## Before the results are frozen (7 Dec)
@@ -23,7 +24,6 @@ Everything left until the end of the project. Step numbers are those of [`docs/e
 ## Paper and demo
 
 - [ ] Paper draft (due 1 Dec), final (due 18 Dec), 10 pages (Step 30).
-- [ ] The interactive results explorer (Step 29).
 - [ ] The system diagram: each pipeline step and where it runs (laptop, Dataproc, Colab, bucket).
 - [ ] Slides and demo for 11 Dec.
 - [ ] The YouTube video.

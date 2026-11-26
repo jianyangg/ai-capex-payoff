@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Capex Payoff results explorer</title>
+<!--
+  The interactive results explorer (Step 29). It opens by double-clicking this
+  file, with no web server and no internet, so everything it needs sits next
+  to it:
+    data.js       the numbers, written by `python -m src.charts.build_explorer`
+    vendor/       D3, the charting library, with its licence
+    explorer.js   the code that draws the three panels
+  The text below is fixed and holds no results. Every result on the page is
+  filled in by explorer.js from data.js, so the page cannot quote a figure
+  the result tables do not hold.
+-->
+<style>
+  /* Colours match the paper's charts (src/charts/theme.py). The page is light
+     only, because it is shown on a projector. */
+  :root {
+    --surface: #ffffff;
+    --text: #0b0b0b;
+    --text-secondary: #52514e;
+    --muted: #898781;
+    --grid: #e1e0d9;
+    --blue: #2a78d6;
+    --orange: #eb6834;
+    --control-border: #b9b7b0;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--surface); color: var(--text);
+    font: 18px/1.5 -apple-system, "Helvetica Neue", Arial, sans-serif;
+  }
+  main, header, footer { max-width: 980px; margin: 0 auto; padding: 0 16px; }
+  header { padding-top: 28px; }
+  h1 { font-size: 34px; line-height: 1.2; margin: 0 0 12px; }
+  h2 { font-size: 27px; line-height: 1.25; margin: 0 0 10px; }
+  h3 { font-size: 20px; line-height: 1.3; margin: 0 0 2px; }
+  p { margin: 0 0 12px; }
+  .lead { font-size: 20px; }
+  section { border-top: 2px solid var(--grid); margin-top: 36px; padding-top: 28px; }
+  .subtitle, .help, .note { color: var(--text-secondary); font-size: 16px; }
+  .subtitle { margin-bottom: 6px; }
+
+  /* The sentence that states the result of the current choices. */
+  .result {
+    font-size: 21px; margin: 12px 0; padding: 12px 16px;
+    background: #f4f8fd; border-left: 5px solid var(--blue);
+  }
+  .result strong { font-weight: 650; }
+
+  /* Controls: one row above each chart, wrapping on a narrow screen. */
+  .controls { display: flex; flex-wrap: wrap; gap: 14px 28px; margin: 16px 0 20px; }
+  fieldset { border: 0; margin: 0; padding: 0; flex: 1 1 260px; min-width: 0; }
+  /* A control whose choices are long sentences gets a row of its own. */
+  fieldset.wide { flex-basis: 100%; }
+  legend, .control-label { font-weight: 650; padding: 0; display: block; }
+  .help { margin: 0 0 6px; line-height: 1.35; }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  /* Each choice is a real radio button, so the keyboard and screen readers
+     work, drawn as a pill so it is a big enough target on a phone. */
+  .pills label { cursor: pointer; }
+  .pills input { position: absolute; opacity: 0; }
+  .pills span {
+    display: inline-block; padding: 7px 14px; border: 1.5px solid var(--control-border);
+    border-radius: 999px; font-size: 17px; background: var(--surface);
+  }
+  .pills input:checked + span { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .pills input:focus-visible + span { outline: 3px solid var(--text); outline-offset: 2px; }
+  select {
+    font: inherit; font-size: 17px; padding: 7px 10px; max-width: 100%;
+    border: 1.5px solid var(--control-border); border-radius: 8px; background: var(--surface); color: var(--text);
+  }
+  .check { display: flex; gap: 8px; align-items: flex-start; font-weight: 650; cursor: pointer; }
+  .check input { width: 20px; height: 20px; margin-top: 4px; flex: none; }
+
+  /* Charts. Text sizes are in screen pixels, not scaled with the drawing, so
+     labels stay readable at any width. */
+  .chart { position: relative; margin-bottom: 4px; }
+  svg { display: block; width: 100%; overflow: visible; }
+  svg text { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; font-size: 14px; fill: var(--text-secondary); }
+  svg .value-label { font-size: 16px; font-weight: 650; fill: var(--text); }
+  svg .marker-label { font-size: 14px; fill: var(--text); }
+  .axis path, .axis line { stroke: var(--grid); }
+  .grid line { stroke: var(--grid); }
+  .grid path { display: none; }
+
+  .legend { list-style: none; padding: 0; margin: 0 0 8px; display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 16px; }
+  .legend.stages { display: block; }
+  .legend.stages li { margin-bottom: 4px; }
+  .swatch { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 7px; vertical-align: -1px; }
+  .swatch.line { height: 4px; width: 22px; vertical-align: 4px; border-radius: 2px; }
+
+  #tooltip {
+    position: fixed; pointer-events: none; display: none; z-index: 10; max-width: 280px;
+    background: var(--text); color: #fff; font-size: 15px; line-height: 1.35; padding: 8px 11px; border-radius: 6px;
+  }
+  #tooltip b { display: block; }
+
+  #load-error { display: none; background: #fdecea; border-left: 5px solid #d03b3b; padding: 12px 16px; margin-top: 16px; }
+  footer { border-top: 2px solid var(--grid); margin-top: 40px; padding-top: 18px; padding-bottom: 40px; }
+  code { font-size: 0.9em; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Has AI spending paid off yet? Explore the results</h1>
+  <p class="lead">Microsoft, Alphabet, Amazon, Meta and Oracle are the five companies spending the most on AI data centres. This page calls them the five builders. It shows three results of our project, AI Capex Payoff, and each chart redraws when you change the assumptions above it.</p>
+  <p id="load-error"></p>
+</header>
+
+<main>
+
+<section id="panel-required">
+  <h2>1. What the share prices require</h2>
+  <p>The five builders are worth far more today than the businesses they had before ChatGPT can explain. We worked out how much AI revenue a year would make their share prices of <span id="valuation-date"></span> reasonable. The answer depends on three assumptions, which you can change.</p>
+
+  <div class="controls">
+    <fieldset>
+      <legend>Discount rate</legend>
+      <p class="help">How much less a dollar earned a year from now is worth than a dollar today. A higher rate means more revenue is needed.</p>
+      <div class="pills" id="control-discount-rate"></div>
+    </fieldset>
+    <fieldset>
+      <legend>AI profit margin</legend>
+      <p class="help">The cash the builders keep from each $1 of AI revenue. A thinner margin means more revenue is needed.</p>
+      <div class="pills" id="control-ai-margin"></div>
+    </fieldset>
+    <fieldset>
+      <legend>AI revenue in 2026</legend>
+      <p class="help">Only some builders report their AI revenue. Low counts the reported figures only. High counts all their cloud revenue, which is too much.</p>
+      <div class="pills" id="control-anchor"></div>
+    </fieldset>
+  </div>
+
+  <h3>AI revenue the five builders need each year, 2026 to 2035</h3>
+  <p class="subtitle">US$ trillions a year. The blue line follows your choices. The grey lines are the other 17 combinations.</p>
+  <div class="chart"><svg id="chart-required" role="img" aria-labelledby="result-required"></svg></div>
+  <p class="result" id="result-required"></p>
+</section>
+
+<section id="panel-payoff">
+  <h2>2. What customers must earn</h2>
+  <p>The builders' AI revenue is a cost to their customers. Customers keep paying only if AI earns them more than it costs. So the revenue in chart 1 sets a bar for the profits of US companies. Three more assumptions turn the revenue into that bar.</p>
+
+  <div class="controls">
+    <fieldset class="wide">
+      <label class="control-label" for="control-revenue-case">AI revenue the builders need in 2035</label>
+      <p class="help">One of the 18 lines of chart 1. Changing it here changes chart 1 too.</p>
+      <select id="control-revenue-case"></select>
+    </fieldset>
+    <fieldset>
+      <legend>US share</legend>
+      <p class="help">The share of the builders' revenue that US customers pay. Their annual reports put it at the middle figure.</p>
+      <div class="pills" id="control-us-share"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Share that needs new value</legend>
+      <p class="help">The share of AI revenue that businesses must earn back. The rest, such as consumer subscriptions, needs no new profit.</p>
+      <div class="pills" id="control-business-share"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Cash back per $1 paid</legend>
+      <p class="help">The extra cash a customer must gain for each $1 it pays for AI. $1.00 means it only gets its money back.</p>
+      <div class="pills" id="control-value-multiple"></div>
+    </fieldset>
+  </div>
+
+  <h3>How fast US company profits grew in every nine-year stretch since 1947, and how fast AI needs them to grow</h3>
+  <p class="subtitle">Each dot is one nine-year stretch. Its position is the growth of US corporate profits a year, after inflation. Blue dots grew at least as fast as AI needs.</p>
+  <div class="chart"><svg id="chart-payoff" role="img" aria-labelledby="result-payoff"></svg></div>
+  <p class="result" id="result-payoff"></p>
+  <p class="note" id="note-payoff"></p>
+</section>
+
+<section id="panel-adoption">
+  <h2>3. Who is adopting AI</h2>
+  <p>We collected the annual reports, quarterly reports and earnings calls of the US listed companies in our study since 2019. A language model read each passage about AI, and each company got one AI stage per quarter.</p>
+  <ul class="legend stages" id="legend-stages"></ul>
+
+  <div class="controls">
+    <fieldset>
+      <label class="control-label" for="control-sector">Sector</label>
+      <p class="help">The industry group of the companies, from the first two digits of the US Census industry code.</p>
+      <select id="control-sector"></select>
+    </fieldset>
+    <fieldset>
+      <label class="check"><input type="checkbox" id="control-smooth"> Average each point over four quarters</label>
+      <p class="help">Annual reports come out in the first quarter and say more about AI than quarterly reports, so the raw shares jump every first quarter. The average removes that jump.</p>
+    </fieldset>
+  </div>
+
+  <h3 id="title-sector"></h3>
+  <p class="subtitle" id="count-sector"></p>
+  <div class="chart"><svg id="chart-sector" role="img" aria-labelledby="title-sector"></svg></div>
+
+  <h3 style="margin-top: 28px">Share of companies using AI, in the industries most and least exposed to AI</h3>
+  <p class="subtitle">Industries are ranked by how much of their workers' tasks AI could do, using a published rating of each job. The lines compare the top third of industries with the bottom third, whatever sector is picked above.</p>
+  <ul class="legend" id="legend-groups"></ul>
+  <div class="chart"><svg id="chart-groups" role="img" aria-labelledby="count-groups"></svg></div>
+  <p class="subtitle" id="count-groups"></p>
+</section>
+
+</main>
+
+<footer class="note">
+  <p>Where the numbers come from. Share prices, company accounts and earnings calls come from WRDS, Wharton's research data service. Company reports come from the SEC's public filing archive. US corporate profits and consumer prices come from FRED, the St. Louis Fed's public database.</p>
+  <p>Every figure built from company data covers at least <span id="min-firms"></span> companies, and no single company's data is shown. The page is built from the public tables in the project's <code>results/</code> folder by <code>python -m src.charts.build_explorer</code>. The charts are drawn with D3 7.9.0 (ISC licence).</p>
+</footer>
+
+<div id="tooltip" role="status"></div>
+
+<script src="vendor/d3.v7.9.0.min.js"></script>
+<script src="data.js"></script>
+<script src="explorer.js"></script>
+</body>
+</html>
