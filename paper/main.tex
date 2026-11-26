@@ -138,18 +138,18 @@ The data comes from three places. Most of it comes through WRDS (Wharton Researc
 \toprule
 Source & What it gives & Used for \\
 \midrule
-\multicolumn{3}{@{}l}{\textit{Through WRDS (licensed)}} \\
-Company accounts (Compustat) & Quarterly sales, profits, staff and share prices of the 1,764 study firms; yearly sales of all US listed firms since 1980 & Q1, Q2 \\
-Analysts' forecasts (IBES) & Earnings forecasts, and capital spending forecasts of the builders & Q2, Q3 \\
-Earnings calls & Speaker turns that mention AI, Jan 2019 to Oct 2026, found inside a 65 GB table & AI labels \\
+\multicolumn{3}{@{}l}{\textbf{Through WRDS (licensed)}} \\
+Company accounts (Compustat) & Quarterly sales, profits, staff and share prices of the 1,764 study firms; yearly sales of all US listed firms since 1980 & Q1, Q2 \\ \addlinespace[3pt]
+Analysts' forecasts (IBES) & Earnings forecasts, and capital spending forecasts of the builders & Q2, Q3 \\ \addlinespace[3pt]
+Earnings calls & Speaker turns that mention AI, Jan 2019 to Oct 2026, found inside a 65 GB table & AI labels \\ \addlinespace[3pt]
 Debt prices & Bond trades (TRACE) and the price of insuring debt (CDS, from Markit) of the Q3 builders, 2023 to 2026 & Q3 \\
 \midrule
-\multicolumn{3}{@{}l}{\textit{SEC archive (public)}} \\
+\multicolumn{3}{@{}l}{\textbf{SEC archive (public)}} \\
 Annual and quarterly reports & 51,829 reports (10-K and 10-Q) of the study firms, 2019 to 2026, 118.3 GB of HTML & AI labels \\
 \midrule
-\multicolumn{3}{@{}l}{\textit{Public statistics and the builders' own pages}} \\
-Jobs by industry & US job counts by industry, May 2022, and AI exposure ratings of jobs~\cite{eloundou2023gpts,felten2023language} & Q2 \\
-National accounts & US corporate profits, inflation, Treasury yields, output and output per hour, 1947 to 2025 & Q1 \\
+\multicolumn{3}{@{}l}{\textbf{Public statistics and the builders' own pages}} \\
+Jobs by industry & US job counts by industry, May 2022, and AI exposure ratings of jobs~\cite{eloundou2023gpts,felten2023language} & Q2 \\ \addlinespace[3pt]
+National accounts & US corporate profits, inflation, Treasury yields, output and output per hour, 1947 to 2025 & Q1 \\ \addlinespace[3pt]
 Builders' reports & AI revenue figures and the US share of revenue, read by hand & Q1 \\
 \bottomrule
 \end{tabular}
@@ -327,16 +327,16 @@ Fig.~\ref{fig:es} shows $\beta_k$ from Eq.~\eqref{eq:es} for each outcome, for t
 \toprule
  & Margin & \makecell[r]{Revenue per\\employee} & \makecell[r]{Forecast\\revisions} \\
 \midrule
-\multicolumn{4}{@{}l}{\textit{AI-exposed against least exposed industries}} \\
-Main test & $+2.1$ & $0.0$ & $+2.7$ \\
-Smallest detectable & 3.5 & 6.6 & 6.5 \\
-Exposure as a score$^{\dagger}$ & $+1.2^{*}$ & $+0.6$ & $+2.0^{*}$ \\
+\multicolumn{4}{@{}l}{\textbf{AI-exposed against least exposed industries}} \\
+Main test & $+2.1$ & $0.0$ & $+2.7$ \\ \addlinespace[1.5pt]
+Smallest detectable & 3.5 & 6.6 & 6.5 \\ \addlinespace[1.5pt]
+Exposure as a score$^{\dagger}$ & $+1.2^{*}$ & $+0.6$ & $+2.0^{*}$ \\ \addlinespace[1.5pt]
 Another exposure rating & $+1.9$ & $0.0$ & $+4.8^{**}$ \\
 \midrule
-\multicolumn{4}{@{}l}{\textit{Firms using AI against the rest}} \\
-Using AI by 2024 Q4 & $+0.5$ & $+1.4$ & $+1.4$ \\
-Using AI in every quarter & $+3.2$ & $+7.8^{**}$ & $+6.7^{**}$ \\
-\quad without hardware makers & $+4.9^{**}$ & $+10.3^{***}$ & $+8.5^{***}$ \\
+\multicolumn{4}{@{}l}{\textbf{Firms using AI against the rest}} \\
+Using AI by 2024 Q4 & $+0.5$ & $+1.4$ & $+1.4$ \\ \addlinespace[1.5pt]
+Using AI in every quarter & $+3.2$ & $+7.8^{**}$ & $+6.7^{**}$ \\ \addlinespace[1.5pt]
+\quad without hardware makers & $+4.9^{**}$ & $+10.3^{***}$ & $+8.5^{***}$ \\ \addlinespace[1.5pt]
 \quad extremes dropped & $+4.0$ & $+9.1^{**}$ & $+5.8^{**}$ \\
 \bottomrule
 \end{tabular}
@@ -420,13 +420,13 @@ The system turns the raw data into the result tables above and can re-run every 
 \toprule
 Part & Tool & Where & Size \\
 \midrule
-Download filings & Python, 8 threads & Laptop to bucket & 51,829 filings (48,754 new in 1.7 h) \\
-AI passages & PySpark & Dataproc, 8 workers & 61,888 passages in 14.7 min \\
-WRDS pulls & SQL & WRDS server & 1,764 firms \\
-Label SEC text & \texttt{gpt-6-luna} & OpenAI API & 57,407 snippets \\
-Label call text & Qwen3-8B, vLLM & Colab, one L4 & 52,012 snippets \\
-Analysis & pandas, pyfixest, SciPy & Laptop & 52,054 firm-quarters \\
-Orchestration & Airflow 2.10.5 & Laptop & 23 tasks (16 ran), 1 h 22 min \\
+Download filings & Python, 8 threads & Laptop to bucket & 51,829 filings (48,754 new in 1.7 h) \\ \addlinespace[3pt]
+AI passages & PySpark & Dataproc, 8 workers & 61,888 passages in 14.7 min \\ \addlinespace[3pt]
+WRDS pulls & SQL & WRDS server & 1,764 firms \\ \addlinespace[3pt]
+Label SEC text & \texttt{gpt-6-luna} & OpenAI API & 57,407 snippets \\ \addlinespace[3pt]
+Label call text & Qwen3-8B, vLLM & Colab, one L4 & 52,012 snippets \\ \addlinespace[3pt]
+Analysis & pandas, pyfixest, SciPy & Laptop & 52,054 firm-quarters \\ \addlinespace[3pt]
+Orchestration & Airflow 2.10.5 & Laptop & 23 tasks (16 ran), 1 h 22 min \\ \addlinespace[3pt]
 Query results & BigQuery & Google Cloud & 20 tables \\
 \bottomrule
 \end{tabular}
@@ -488,8 +488,8 @@ Table~\ref{tab:llm} gives the speed and cost of the three ways the labels were m
 \toprule
 Setup & Snippets & Per hour & Hours & \$/1,000 \\
 \midrule
-\texttt{gpt-6-luna}, live API, 7 at a time & 51,583 & 17,496 & 2.9 & 0.56 \\
-\texttt{gpt-6-luna}, Batch API & 5,824 & 231 & 25.2 & 0.28 \\
+\texttt{gpt-6-luna}, live API, 7 at a time & 51,583 & 17,496 & 2.9 & 0.56 \\ \addlinespace[3pt]
+\texttt{gpt-6-luna}, Batch API & 5,824 & 231 & 25.2 & 0.28 \\ \addlinespace[3pt]
 Qwen3-8B, vLLM, one L4, 32 at a time & 52,012 & 8,748 & 5.9 & 0.03 \\
 \bottomrule
 \end{tabular}
