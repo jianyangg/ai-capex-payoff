@@ -3,6 +3,12 @@
 Run with:  python -m src.llm.score_accuracy --sources sec call
 (after all three labellers have saved their answers; see the README)
 
+Or, to score the SEC units against one answers file that labels every SEC
+test unit once, instead of the three labellers' files:
+           python -m src.llm.score_accuracy --sources sec --answers labeling/test_250_answers_fable.csv
+(SEC only. With one label per unit no unit is labelled twice, so
+human_vs_human is null in the results file: there is nothing to measure.)
+
 For each source it compares three sets of stages with the human ones:
 
 - the LLM's (label_units.py), which is what the project's results rest on;
@@ -25,7 +31,8 @@ Which human label counts when two people labelled a unit: the lower stage
 of the two (reference_stages below says why).
 
 It writes results/llm_accuracy.json for the sources named on the command
-line, and labeling/test_250.csv (the SEC test units with their human, LLM
+line (each source's answers_files lists the answers files its human labels
+were read from), and labeling/test_250.csv (the SEC test units with their human, LLM
 and baseline stages; public text). Run it with both sources for the final
 file: a run with one source writes a file with that source only.
 
@@ -37,6 +44,7 @@ printed except counts and statistics. test_250.csv is written for SEC only.
 import argparse
 import json
 import math
+from pathlib import Path
 
 import pandas as pd
 
@@ -65,6 +73,10 @@ OUTPUT_PATH = PROJECT_ROOT / "results" / "llm_accuracy.json"
 SEC_TEST_TABLE_PATH = PROJECT_ROOT / "labeling" / f"{BLIND_SETS[SOURCE_SEC].name}.csv"
 
 JSON_INDENT = 2
+
+# A single answers file is named <set>_answers_<who>.csv, for example
+# test_250_answers_fable.csv. The text after this marker is who labelled it.
+ANSWERS_NAME_MARKER = "answers_"
 
 
 # ----------------------------------------------------------------- the pure parts
@@ -207,6 +219,66 @@ def read_test_answers(cfg: Config, source: str) -> pd.DataFrame:
     return pd.concat(per_labeller, ignore_index=True)
 
 
+def labeller_from_file_name(path: Path) -> str:
+    """Return who labelled a single answers file, read from its name.
+
+    test_250_answers_fable.csv gives "fable". The name is needed because the
+    rest of this module expects every answer row to say who gave it (it
+    counts labels per labeller, and test_250.csv has a labellers column).
+    A file whose name does not say who labelled it is refused, so that no
+    result is ever written under a guessed or empty name.
+    """
+    _, marker, name = path.stem.rpartition(ANSWERS_NAME_MARKER)
+    if not marker or not name:
+        raise ValueError(
+            f"cannot tell who labelled {path.name}: the file name must end in "
+            f"{ANSWERS_NAME_MARKER}<name>.csv, for example test_250_{ANSWERS_NAME_MARKER}fable.csv"
+        )
+    return name
+
+
+def read_single_answers(path: Path, assignment: pd.DataFrame) -> pd.DataFrame:
+    """Read one answers file that labels every unit of a test set once (the --answers option).
+
+    `assignment` is the test set's assignment table (unit_id, labeller). It
+    lists a unit two people were given twice, so its unique unit ids are the
+    test set. check_answers stops the run unless the file has exactly those
+    units, each once, with labels the guide allows.
+
+    The result has the same columns as read_test_answers gives, with one
+    row per unit, so everything after it works unchanged. In particular no
+    unit has two labels, so human_agreement returns None for these answers.
+    """
+    labeller = labeller_from_file_name(path)
+    if not path.is_file():
+        raise FileNotFoundError(f"--answers file not found: {path}")
+    answers = read_answers(str(path))
+    check_answers(answers, assignment.drop_duplicates("unit_id"))
+    return answers[["unit_id", "stage"]].assign(labeller=labeller)
+
+
+def answers_files(cfg: Config, source: str, single_answers: Path | None) -> list[str]:
+    """Return the answers files one source's human labels come from, for the results file.
+
+    A file inside the repo is written relative to the repo, so that the
+    results file reads the same on every machine and does not record
+    anyone's home folder. Other paths (the call answers under data_root)
+    are written as they are: a path holds no call text.
+    """
+    if single_answers is not None:
+        used = [str(single_answers.resolve())]
+    else:
+        used = [answers_path(cfg, source, name) for name in LABELLERS]
+    return [repo_relative(path) for path in used]
+
+
+def repo_relative(path: str) -> str:
+    """Return a path inside the repo relative to the repo's root; any other path unchanged."""
+    if Path(path).is_absolute() and Path(path).is_relative_to(PROJECT_ROOT):
+        return Path(path).relative_to(PROJECT_ROOT).as_posix()
+    return path
+
+
 def read_test_sheets(cfg: Config, source: str) -> pd.DataFrame:
     return pd.concat([read_csv(labeller_sheet_path(cfg, source, name), dtype=str) for name in LABELLERS])
 
@@ -214,18 +286,43 @@ def read_test_sheets(cfg: Config, source: str) -> pd.DataFrame:
 # ------------------------------------------------------------------------ main
 
 
-def main() -> None:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Read the command line (argv=None means the real one; tests pass a list)."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--sources", choices=list(BLIND_SETS), nargs="+", required=True)
-    sources = parser.parse_args().sources
+    parser.add_argument(
+        "--answers",
+        type=Path,
+        help=f"one answers file that labels every SEC test unit once, used instead of the "
+        f"labellers' own files. Only with --sources {SOURCE_SEC}",
+    )
+    args = parser.parse_args(argv)
+    # One file holds one source's units, and only SEC's may be given this
+    # way: an answers file of call units quotes call sentences (WRDS text),
+    # which must stay under data_root and never be a path someone types
+    # here, where it could end up in the repo.
+    if args.answers is not None and args.sources != [SOURCE_SEC]:
+        parser.error(f"--answers is only allowed with --sources {SOURCE_SEC} (and no other source)")
+    return args
+
+
+def main() -> None:
+    args = parse_args()
+    sources = args.sources
 
     cfg = load_config()
     baseline_labels = read_parquet(data_path(cfg, "derived", "baseline_labels.parquet"))
     results = {"pass_rule": PASS_RULE, "stages": STAGES}
     for source in sources:
-        answers = read_test_answers(cfg, source)
+        if args.answers is None:
+            answers = read_test_answers(cfg, source)
+        else:  # parse_args made sure the only source is SEC
+            answers = read_single_answers(args.answers, read_csv(assignment_path(cfg, source), dtype=str))
         llm_labels = read_labels(labels_folder(cfg, source))
         results[source] = source_result(answers, llm_labels, baseline_labels)
+        # Which human labels the numbers above rest on, so a reader of the
+        # results file can tell a three-labeller run from a single-file one.
+        results[source]["answers_files"] = answers_files(cfg, source, args.answers)
         if source == SOURCE_SEC:  # public text only: the call units never get such a file
             sheets = read_test_sheets(cfg, source)
             sec_test_table(sheets, answers, llm_labels, baseline_labels).to_csv(SEC_TEST_TABLE_PATH, index=False)

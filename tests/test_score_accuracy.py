@@ -1,17 +1,25 @@
 """Checks the Step 18 scoring maths on made-up labels: no real data, no network."""
 
+from pathlib import Path
+
 import pandas as pd
 import pytest
 
+from src.common.config import PROJECT_ROOT
+from src.llm import score_accuracy
 from src.llm.label_units import NO_LABEL
 from src.llm.labels import STAGES
 from src.llm.score_accuracy import (
     PASS_MIN_KAPPA,
     agreement,
+    answers_files,
     doubly_labelled,
     human_agreement,
     pair_with_reference,
+    parse_args,
     passes,
+    read_single_answers,
+    read_test_answers,
     reference_stages,
     sec_test_table,
     source_result,
@@ -173,3 +181,123 @@ def test_the_sec_test_table_puts_text_and_all_three_stages_on_one_row_per_unit()
         "stage_human": "testing", "labellers": "jl+vd", "stage_llm": "testing",
         "use_type_llm": "product", "stage_baseline": "talks", "text": "b",
     }
+
+
+# ------------------------------------------------- where the human labels come from
+
+# Who was given which unit: u1 and u2 by two people each, as in ANSWERS above.
+ASSIGNMENT = ANSWERS[["unit_id", "labeller"]]
+ANSWER_FILE_HEADER = "unit_id,stage,use_type,evidence\n"
+
+
+def write_answers_file(path: Path, *rows: str) -> Path:
+    """Save a made-up answers file in the format the labelling form exports."""
+    path.write_text("# labeller: someone\n" + ANSWER_FILE_HEADER + "".join(row + "\n" for row in rows))
+    return path
+
+
+def single_answers_file(folder: Path) -> Path:
+    """One file that labels each of the four test units once."""
+    return write_answers_file(
+        folder / "test_250_answers_fable.csv",
+        "u1,talks,na,",
+        "u2,testing,product,a pilot",
+        "u3,using,internal,in daily use",
+        "u4,none,na,",
+    )
+
+
+def test_a_single_answers_file_gives_one_row_per_unit_named_after_the_file(tmp_path: Path) -> None:
+    read = read_single_answers(single_answers_file(tmp_path), ASSIGNMENT)
+
+    assert read.columns.tolist() == ["unit_id", "stage", "labeller"]
+    assert read.set_index("unit_id")["stage"].to_dict() == {
+        "u1": "talks", "u2": "testing", "u3": "using", "u4": "none",
+    }
+    assert read["labeller"].unique().tolist() == ["fable"]
+
+
+def test_a_single_answers_file_that_misses_a_test_unit_is_refused(tmp_path: Path) -> None:
+    incomplete = write_answers_file(tmp_path / "test_250_answers_fable.csv", "u1,talks,na,", "u2,talks,na,")
+
+    with pytest.raises(AssertionError, match="different units"):
+        read_single_answers(incomplete, ASSIGNMENT)
+
+
+def test_a_single_answers_file_with_a_label_the_guide_forbids_is_refused(tmp_path: Path) -> None:
+    # The guide allows a use type other than "na" only for testing and using.
+    bad = write_answers_file(
+        tmp_path / "test_250_answers_fable.csv",
+        "u1,talks,product,", "u2,talks,na,", "u3,talks,na,", "u4,talks,na,",
+    )
+
+    with pytest.raises(AssertionError, match="use_type"):
+        read_single_answers(bad, ASSIGNMENT)
+
+
+def test_a_single_answers_file_whose_name_does_not_say_who_labelled_it_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="cannot tell who labelled"):
+        read_single_answers(tmp_path / "my_labels.csv", ASSIGNMENT)
+
+
+def test_a_single_answers_file_that_does_not_exist_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError, match="--answers file not found"):
+        read_single_answers(tmp_path / "test_250_answers_fable.csv", ASSIGNMENT)
+
+
+def test_a_single_answers_file_gives_no_human_agreement(tmp_path: Path) -> None:
+    single = read_single_answers(single_answers_file(tmp_path), ASSIGNMENT)
+
+    result = source_result(single, LLM, BASELINE)
+
+    # Nobody labelled a unit twice, so there is no person-to-person score to report.
+    assert human_agreement(single) is None
+    assert result["human_vs_human"] is None
+    assert result["n_labelled_by_two_people"] == 0
+    assert result["n_labels_per_labeller"] == {"fable": 4}
+    assert result["n_units"] == 4
+
+
+def test_answers_is_refused_for_call_units_and_accepted_for_sec_alone(capsys: pytest.CaptureFixture) -> None:
+    for sources in (["call"], ["sec", "call"]):
+        with pytest.raises(SystemExit):  # argparse's parser.error exits with a usage message
+            parse_args(["--sources", *sources, "--answers", "labeling/test_250_answers_fable.csv"])
+        assert "--answers is only allowed with --sources sec" in capsys.readouterr().err
+
+    args = parse_args(["--sources", "sec", "--answers", "labeling/test_250_answers_fable.csv"])
+    assert args.answers == Path("labeling/test_250_answers_fable.csv")
+
+
+def test_without_answers_the_command_line_reads_as_before() -> None:
+    args = parse_args(["--sources", "sec", "call"])
+
+    assert args.sources == ["sec", "call"] and args.answers is None
+
+
+def test_default_mode_reads_each_labellers_own_file_checked_against_the_assignment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Point the module at made-up files, so no real labelling file is read.
+    ASSIGNMENT.to_csv(tmp_path / "assignment.csv", index=False)
+    write_answers_file(tmp_path / "jl.csv", "u1,talks,na,", "u2,using,product,x", "u3,using,internal,y")
+    write_answers_file(tmp_path / "vd.csv", "u1,talks,na,", "u2,testing,product,z")
+    write_answers_file(tmp_path / "wd.csv", "u4,talks,na,")
+    monkeypatch.setattr(score_accuracy, "assignment_path", lambda cfg, source: str(tmp_path / "assignment.csv"))
+    monkeypatch.setattr(score_accuracy, "answers_path", lambda cfg, source, name: str(tmp_path / f"{name}.csv"))
+
+    read = read_test_answers(None, "sec")
+
+    # Exactly the six (unit, labeller) rows of ANSWERS, so the shared units still have two labels.
+    pd.testing.assert_frame_equal(read[ANSWERS.columns.tolist()], ANSWERS)
+    assert human_agreement(read)["n_units"] == 2
+
+
+def test_answers_files_names_the_single_file_or_every_labellers_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(score_accuracy, "answers_path", lambda cfg, source, name: f"gs://bucket/{name}_answers.csv")
+
+    # A file in the repo is recorded relative to the repo, whatever folder the command ran from.
+    single = PROJECT_ROOT / "labeling" / "test_250_answers_fable.csv"
+    assert answers_files(None, "sec", single) == ["labeling/test_250_answers_fable.csv"]
+    assert answers_files(None, "sec", None) == [
+        "gs://bucket/jl_answers.csv", "gs://bucket/vd_answers.csv", "gs://bucket/wd_answers.csv",
+    ]
