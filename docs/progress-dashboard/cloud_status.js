@@ -19,8 +19,8 @@
 // Counts of firms or files are fine.
 
 window.CLOUD_STATUS = {
-  "updated": "2026-11-26 02:40",
-  "now": "Steps 19 and 21 done. Left before the paper: one Airflow run in cloud mode (Step 27).",
+  "updated": "2026-11-26 12:30",
+  "now": "Every cloud step is done. Next: the paper draft (due 1 Dec), the q2_usage outlier check and the teammates' laptop setup.",
   "phases": [
     {
       "id": "setup",
@@ -695,7 +695,7 @@ window.CLOUD_STATUS = {
       "activity": "setup",
       "phase": "paper",
       "title": "Wrap the pipeline in Airflow",
-      "status": "pending",
+      "status": "done",
       "reason": "",
       "depends_on": [
         8,
@@ -705,10 +705,16 @@ window.CLOUD_STATUS = {
       ],
       "eli5": "The whole project has to run in the right order every time. So we write the recipe as a flowchart that a kitchen timer follows, where each dish only starts once its ingredients are ready.",
       "plain": "This step joins all the scripts into one pipeline that runs in the right order by itself. Airflow (version 2.10.5) runs the scripts, with one task per script.\n\nWhat goes in: every script from the earlier steps.\n\nWhat comes out: one Airflow DAG. A DAG is a diagram of tasks with arrows showing which task must finish before the next can start. Airflow draws it as a picture, which goes into the paper and the demo. Because the earnings-call labelling runs by hand on Colab, one task waits until every call unit has a label before the tasks after it start.\n\nWhy it is needed: the systems section is graded on a pipeline that runs from start to finish, and reruns shouldn't depend on someone remembering the order.",
-      "technical": "Steps 31 and 32 use this pipeline. Airflow is version 2.10.5, started with `airflow standalone`. Its web page is at `localhost:8080`. The pipeline is `dags/capex_pipeline.py`, with one `BashOperator` per script and `schedule=None`. The `wait_for_call_labels` task runs `src.llm.labels_ready` every 30 minutes, up to 48 times. A run setting `refresh_ingest` (default true) lets a run skip the 7 download tasks and reuse the data already pulled. The trial screenshot is `results/trial/figures/airflow_trial_run.jpg`; the paper's goes in after the cloud run.",
-      "decisions": [],
-      "result": "",
-      "finished": ""
+      "technical": "Steps 31 and 32 use this pipeline. Airflow is version 2.10.5, started with `airflow standalone`. Its web page is at `localhost:8080`. The pipeline is `dags/capex_pipeline.py`, with one `BashOperator` per script and `schedule=None`. The `wait_for_call_labels` task runs `src.llm.labels_ready` every 30 minutes, up to 48 times. A run setting `refresh_ingest` (default true) lets a run skip the 7 download tasks and reuse the data already pulled. The trial screenshot is `results/trial/figures/airflow_trial_run.jpg`; the cloud run's is `results/figures/airflow_cloud_run.png`.",
+      "decisions": [
+        {
+          "what": "The cloud run reused the data already in the bucket (refresh_ingest=false) instead of downloading from WRDS, SEC and FRED again.",
+          "why": "The downloads were done and checked in Steps 6 to 12, and downloading again could change the data under the frozen results (e.g. WRDS revises past quarters). The point of Step 27 is to show the steps run in order from start to finish on the real data.",
+          "tradeoff": "The run doesn't show the 7 download tasks working in cloud mode. They ran on their own earlier, and the trial run shows the same switch."
+        }
+      ],
+      "result": "Cloud run on 26 Nov 2026 (run manual__2026-11-26T15:56:40, config/cloud.yaml, refresh_ingest=false, 8 Dataproc workers) succeeded in 1 h 22 min. All 16 processing and analysis tasks passed on the first try, and the 7 download tasks were skipped on purpose, since the data was already in the bucket. Two tasks took most of the time: spark_extract on Dataproc 19.3 min and q2_event_study 52.4 min (its wild bootstrap p-values). Every other task took under 5 min. Every results CSV and PNG chart came out byte-for-byte the same as the committed version, so the pipeline reproduces the frozen results. The PDF charts differed only in bytes that matplotlib writes into each file (e.g. the creation time), so they were kept as committed. No Dataproc cluster was left running. Screenshot: results/figures/airflow_cloud_run.png.",
+      "finished": "2026-11-26"
     },
     {
       "n": 28,

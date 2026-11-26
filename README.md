@@ -96,7 +96,7 @@ None of the 40 estimates is significant, the same as in the trial. Those cover s
 | Label SEC passages | `gpt-6-luna` through the OpenAI API | Laptop | 57,407 passages, about 4.9 a second |
 | Label call passages | Qwen3-8B on vLLM | Colab, one L4 GPU | 52,012 passages, 2.43 a second |
 | Analysis | pandas, pyfixest, SciPy | Laptop | 52,054 company-quarters |
-| Run every step in order | Airflow 2.10.5 | Laptop | One task per script |
+| Run every step in order | Airflow 2.10.5 | Laptop | 23 tasks, 1 h 22 min ([screenshot](results/figures/airflow_cloud_run.png)) |
 | Query the results | BigQuery | Google Cloud | 19 public tables, dataset `capex` |
 
 The labelling runs themselves give the speed and cost of each way of running a language model (Step 19). The three rows use different models on different text, so they describe the setups as used, not a ranking.
@@ -152,7 +152,6 @@ Most of the data comes from WRDS (Wharton Research Data Services) under Columbia
 
 ## What is not done yet
 
-- One complete Airflow run in cloud mode with a screenshot (Step 27).
 - The interactive results explorer (Step 29), the paper (draft due 1 Dec, final 18 Dec), the slides and demo (11 Dec) and the video.
 
 | Date | Milestone | Status |
@@ -161,6 +160,6 @@ Most of the data comes from WRDS (Wharton Research Data Services) under Columbia
 | 14 to 23 Nov 2026 | Laptop trial of every step | Done |
 | 24 to 25 Nov 2026 | Full cloud run of labelling and analysis | Done |
 | 1 Dec 2026 | Paper draft | Not started |
-| 7 Dec 2026 | Results frozen | In progress |
+| 7 Dec 2026 | Results frozen | In progress, with the "heavier users without chip makers" check still to add to `q2_usage.py` |
 | 11 Dec 2026 | Oral presentation and working demo | Not started |
 | 18 Dec 2026 | Paper (10 pages), code, YouTube video | Not started |

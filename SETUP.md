@@ -183,7 +183,7 @@ airflow standalone
 
 The web page at http://localhost:8080 shows the pipeline `capex_pipeline`. It runs only when started by hand, because the WRDS steps need a Duo approval. The run setting `refresh_ingest` decides whether the download steps run, so setting it to false reruns everything after the downloads on data already pulled. Airflow cannot start the Colab notebook, so the task `wait_for_call_labels` checks every 30 minutes until the call labels are in. For the full run, start Airflow from a terminal where `CAPEX_CONFIG=config/cloud.yaml`, `REGION` and `BUCKET` are set and `gcloud` works, since every task inherits that terminal's settings. Its `spark_extract` task then calls `run_spark_on_dataproc.sh`, with the cluster size set by the run setting `dataproc_workers` (default 8).
 
-The trial run on 23 Nov 2026 passed all 14 processing and analysis tasks and skipped the 7 download tasks on purpose ([screenshot](results/trial/figures/airflow_trial_run.jpg)).
+The trial run on 23 Nov 2026 passed all 14 processing and analysis tasks and skipped the 7 download tasks on purpose ([screenshot](results/trial/figures/airflow_trial_run.jpg)). The cloud run on 26 Nov 2026 passed all 16 processing and analysis tasks in 1 h 22 min with 8 Dataproc workers and reproduced every result table and chart exactly ([screenshot](results/figures/airflow_cloud_run.png)). Most of that time is the Spark job (19 minutes) and the Q2 event study's bootstrap (52 minutes).
 
 ## Set up Google Cloud for the full run
 
