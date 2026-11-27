@@ -224,6 +224,10 @@ def speedup_chart(data: pd.DataFrame, *, order: str, capacity: str, seconds: str
 # ================================================================ bars
 
 
+# Default height over width of `threshold_bars`: two stacked panels at full width.
+THRESHOLD_BARS_ASPECT = 0.64
+
+
 @dataclass(frozen=True)
 class Band:
     """A required or target range on the x axis: from `low` to `high`, with a typical value `middle`."""
@@ -237,7 +241,8 @@ class Band:
 def threshold_bars(bars: pd.DataFrame, *, x: str, height: str, bar_label: str, panel: str,
                    panel_titles: Mapping[str, str], bands: Mapping[str, Band], bar_width: float,
                    x_ticks: Sequence[float], x_format: NumberToText, y_format: NumberToText,
-                   x_label: str, y_label: str, title: str, note: str, aspect: float = 0.64) -> Figure:
+                   x_label: str, y_label: str, title: str, note: str,
+                   aspect: float = THRESHOLD_BARS_ASPECT) -> Figure:
     """Bars for "what share ever reached at least x?", with the range that is asked for shaded.
 
     One panel per value of `panel`, stacked so the x axes line up. Each bar

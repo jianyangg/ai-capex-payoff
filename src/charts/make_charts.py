@@ -48,6 +48,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from matplotlib import dates as mdates
 from matplotlib.figure import Figure
 from scipy import stats
 
@@ -74,13 +75,23 @@ PAPER_FIGURES_FOLDER = Path("paper/figures")
 # Height over width of the paper's robustness chart: 11 rows of 8-point labels
 # need about 0.025 of the width each at full width, plus room for panel titles and axes.
 PAPER_FOREST_ASPECT = 0.44
+# The paper prints the base-rate and adoption charts one column wide (3.4
+# inches), so they are drawn taller than the screen versions, which keeps two
+# stacked panels and the line labels from running into each other.
+PAPER_BASE_RATE_ASPECT = 0.8
+PAPER_ADOPTION_ASPECT = 0.62
+# One column has room for a tick every second year, not every year.
+PAPER_YEAR_TICK_STEP = 2
+# Height over width of the paper's Q3 chart: four rows in three side-by-side panels.
+PAPER_REACTIONS_ASPECT = 0.3
 # The paper's figures and the width each is printed at: one column of the
 # two-column page, or (for the three-panel event study) most of the page width.
 PAPER_WIDTHS = {
-    "q1_customer_payoff": theme.HALF_WIDTH,
+    "q1_base_rate": theme.HALF_WIDTH,
+    "q2_adoption": theme.HALF_WIDTH,
     "q2_event_study": theme.FULL_WIDTH,
     "q2_robustness": theme.FULL_WIDTH,  # three panels with long row labels need the page width
-    "sys_spark_scaling": theme.HALF_WIDTH,
+    "q3_reactions": theme.FULL_WIDTH,  # three panels side by side, like the robustness chart
 }
 
 # ---- Q1
@@ -144,6 +155,8 @@ VARIANT_LABELS = {
 # and the wide interval is drawn with an arrow and the value it really ends at.
 MARGIN_AXIS_HIGHEST = 10
 GROUP_LABELS_AI = {HIGH_AI: "AI-exposed industries", LOW_AI: "least AI-exposed industries"}
+# The same groups in the one-column paper chart, where the full names do not fit beside the lines.
+PAPER_GROUP_LABELS_AI = {HIGH_AI: "AI-exposed", LOW_AI: "least exposed"}
 # 2-digit NAICS sectors in plain words (manufacturing and retail are split across codes).
 SECTOR_NAMES = {
     "11": "Farming, forestry, fishing", "21": "Mining, oil and gas", "22": "Utilities", "23": "Construction",
@@ -166,6 +179,9 @@ REACTION_LABELS = {
     "cds_bp": "CDS spread, basis points",
     "bond_pct": "Bond price, %",
 }
+# Shorter panel titles for the paper, where three panels share one page width.
+REACTION_PAPER_LABELS = {"stock_pct": "Share price (%)", "cds_bp": "CDS spread (bp)",
+                         "bond_pct": "Bond price (%)"}
 REACTION_SHORT = {"stock_pct": "share price", "cds_bp": "CDS", "bond_pct": "bonds"}
 # Unit of each reaction, for the note's "at most ..." bounds.
 REACTION_UNITS = {"stock_pct": "%", "cds_bp": " basis points", "bond_pct": "%"}
@@ -299,25 +315,35 @@ def chart_base_rate(results: Path) -> Drawn:
             label=[f"{reaching:,}" for reaching in rungs["n_firms_reaching"]],
         ))
         lowest, highest = cases["required_growth_real"].min(), cases["required_growth_real"].max()
+        # The paper's one-column version keeps only what the chart must show;
+        # its caption and text give the rest.
+        band_text = (f"Required: {percent_range(lowest, highest)} a year\n0 of {n_firms:,} firms ever reached it"
+                     if helpers.titles_and_notes_shown() else f"Required\n0 of {n_firms:,}")
         bands[anchor] = forms.Band(
             lowest, highest, middle=cases.loc[is_middle_case(cases), "required_growth_real"].iloc[0],
-            text=f"Required: {percent_range(lowest, highest)} a year\n0 of {n_firms:,} firms ever reached it",
+            text=band_text,
         )
         panel_titles[anchor] = (
             f"Starting from {ANCHOR_LABELS[anchor]} ({format_millions_usd(anchor_musd[anchor])}): compared with "
             f"the {n_firms:,} firms that ever had sales of {format_millions_usd(cutoff)} or more"
+            if helpers.titles_and_notes_shown() else
+            f"{format_millions_usd(anchor_musd[anchor])} start: {n_firms:,} firms over "
+            f"{format_millions_usd(cutoff)}"
         )
         bounds.append(f"{cases['firm_share_upper_95'].iloc[0]:.1%} with {n_firms:,} firms")
     bars = pd.concat(bars)
 
     last_tick = np.ceil(required["required_growth_real"].max() / GROWTH_TICK_STEP) * GROWTH_TICK_STEP
+    on_screen = helpers.titles_and_notes_shown()
     figure = forms.threshold_bars(
         bars, x="real_growth_at_least", height="share", bar_label="label", panel="anchor",
         panel_titles=panel_titles, bands=bands, bar_width=LADDER_BAR_WIDTH,
         x_ticks=np.arange(0, last_tick + GROWTH_TICK_STEP / 2, GROWTH_TICK_STEP),
         x_format=format_share, y_format=format_share,
-        x_label=f"Sales growth per year after inflation, kept up for {WINDOW_YEARS} years (at least)",
-        y_label="Share of firms that ever\ndid it (number on bar)",
+        x_label=(f"Sales growth per year after inflation, kept up for {WINDOW_YEARS} years (at least)"
+                 if on_screen else f"Real sales growth a year, kept up for {WINDOW_YEARS} years"),
+        y_label="Share of firms that ever\ndid it (number on bar)" if on_screen else "Share of firms",
+        aspect=forms.THRESHOLD_BARS_ASPECT if on_screen else PAPER_BASE_RATE_ASPECT,
         title="No firm of comparable size has ever kept up the growth today's share prices require",
         note=f"Bars: US-listed firms since 1980 that ever grew at least this fast over {WINDOW_YEARS} years, "
              "starting from sales at least half the AI starting point (2025 dollars). Orange: the growth in AI "
@@ -567,13 +593,17 @@ def chart_adoption(results: Path) -> Drawn:
     latest = average[average["quarter"] == average["quarter"].max()].set_index("group")[using]
     require_finding((latest > before).all(), "the share of firms using AI rose in both groups after ChatGPT")
 
+    on_screen = helpers.titles_and_notes_shown()
     end_labels = {}
     for group in (HIGH_AI, LOW_AI):
         counts = adoption.loc[adoption["group"] == group, "n_firms"]
-        end_labels[group] = f"{latest[group]:.0%}\n{GROUP_LABELS_AI[group]}\n({firm_range(counts)})"
+        # The one-column paper version breaks the group name over two lines.
+        name = GROUP_LABELS_AI[group] if on_screen else PAPER_GROUP_LABELS_AI[group]
+        end_labels[group] = f"{latest[group]:.0%}\n{name}\n({firm_range(counts)})"
     figure = forms.line_chart(
         average, x="date", y=using, series="group", end_labels=end_labels, y_format=format_share, zero_based=True,
         y_label="Share of firms using AI (4-quarter average)",
+        aspect=theme.DEFAULT_ASPECT if on_screen else PAPER_ADOPTION_ASPECT,
         events={EVENT_QUARTER.to_timestamp(): "ChatGPT"},
         title=f"Since ChatGPT the share of firms using AI has risen from {before[HIGH_AI]:.0%} to "
               f"{latest[HIGH_AI]:.0%} in AI-exposed industries and from {before[LOW_AI]:.0%} to "
@@ -583,6 +613,8 @@ def chart_adoption(results: Path) -> Drawn:
              "removes a first-quarter jump in the labels. Groups: firms in the most and the least AI-exposed "
              "third of industries; the number of firms with a label changes from quarter to quarter.",
     )
+    if not on_screen:
+        figure.axes[0].xaxis.set_major_locator(mdates.YearLocator(PAPER_YEAR_TICK_STEP))
     return Drawn(figure, counted=[(adoption, ["n_firms"])])
 
 
@@ -679,9 +711,12 @@ def chart_reactions(results: Path) -> Drawn:
     widest = main.assign(edge=main[["ci_low", "ci_high"]].abs().max(axis="columns")).groupby("reaction")["edge"].max()
     bounds = "; ".join(f"{REACTION_SHORT[reaction]} by at most {edge:.2g}{REACTION_UNITS[reaction]}"
                        for reaction, edge in widest.items())
+    on_screen = helpers.titles_and_notes_shown()
+    labels = REACTION_LABELS if on_screen else REACTION_PAPER_LABELS
     figure = forms.forest(
         main, row="term", estimate="slope", low="ci_low", high="ci_high", panel="reaction",
-        panel_titles={r: label for r, label in REACTION_LABELS.items() if r in set(main["reaction"])},
+        aspect=None if on_screen else PAPER_REACTIONS_ASPECT,
+        panel_titles={r: label for r, label in labels.items() if r in set(main["reaction"])},
         row_order=list(TERM_LABELS.values()), highlight={TERM_LABELS[DIFFERENCE]},
         title="Neither shareholders nor lenders visibly react when AI builders spend more than expected, and "
               "heavy borrowers are treated no differently",

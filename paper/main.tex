@@ -87,7 +87,7 @@
 \draftbanner
 
 \begin{abstract}
-Microsoft, Alphabet, Amazon, Meta and Oracle (the five AI builders) are spending heavily on AI data centres, and this paper asks whether that spending is paying off. A reverse discounted cash flow model shows that their share prices on 23 Nov 2026 need \$1.7tn to \$6.8tn of AI revenue a year by 2035 (tn means trillion), \$3.2tn in the middle case. In the middle case the builders' US business customers would pay about \$1.3tn for AI in 2035, so US corporate profits would have to grow 6.2\% a year after inflation for nine years, against their usual 3.3\%. Profits grew that fast in only 2 of the 70 nine-year stretches since 1947. To see whether customers are earning it yet, we used Spark and language models to label 109,419 pieces of AI text from 51,829 SEC filings and from earnings calls with a stage of AI use. The share of company-quarters where AI is in regular use rose from 12.0\% in 2022 to 28.3\% in 2025. Firms in AI-exposed industries show no clear gain after ChatGPT (operating margin +2.1 points, $p=0.16$), and the test cannot rule out a gain either. Firms that used AI in more quarters are ahead by 7.8\% on revenue per employee ($p=0.024$), which is a link and not proof of cause. Share, bond and credit default swap prices of 22 AI builders do not react to their spending more than analysts expected.
+Microsoft, Alphabet, Amazon, Meta and Oracle (the five AI builders) are spending heavily on AI data centres, and this paper asks whether that spending is paying off. A reverse discounted cash flow model shows that their share prices on 23 Nov 2026 need \$1.7tn to \$6.8tn of AI revenue a year by 2035 (tn means trillion), \$3.2tn in the middle case, a growth rate no US company of similar size has kept up for nine years since 1980. In the middle case the builders' US business customers would pay about \$1.3tn for AI in 2035, so US corporate profits would have to grow 6.2\% a year after inflation for nine years, against their usual 3.3\%. Profits grew that fast in only 2 of the 70 nine-year stretches since 1947. To see whether customers are earning it yet, we used Spark and language models to label 109,419 pieces of AI text from 51,829 SEC filings and from earnings calls with a stage of AI use. The share of company-quarters where AI is in regular use rose from 12.0\% in 2022 to 28.3\% in 2025. Firms in AI-exposed industries show no clear gain after ChatGPT (operating margin +2.1 points, $p=0.16$), and the test cannot rule out a gain either. Firms that used AI in more quarters are ahead by 7.8\% on revenue per employee ($p=0.024$), which is a link and not proof of cause. Share, bond and credit default swap prices of 22 AI builders do not react to their spending more than analysts expected.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -123,7 +123,7 @@ No public dataset says which firms use AI quarter by quarter, so we build one fo
 \section{Data and preparation}
 % =====================================================================
 
-The data comes from three places, and Table~\ref{tab:data} lists each source, what it gives and where the paper uses it. Most of it comes through WRDS (Wharton Research Data Services), a licensed service Columbia gives access to. The text for the new AI-use labels comes from the SEC's public archive of company reports, and public statistics give jobs, profits and inflation.
+Table~\ref{tab:data} lists the data sources. Most of the data comes through WRDS (Wharton Research Data Services), a licensed service Columbia gives access to. The text for the new AI-use labels comes from the SEC's public archive of company reports, and public statistics give jobs, profits and inflation.
 
 \begin{table}[t]
 \caption{Data sources, with sizes measured in the full run}
@@ -178,7 +178,7 @@ The reverse DCF works in three steps, all in a Python script using SciPy.
 V(g, w) = \sum_{t=1}^{10} \frac{f S_0 (1+g)^t}{(1+w)^t} + \frac{f S_0 (1+g)^{10}(1.03)}{(w-0.03)(1+w)^{10}},
 \label{eq:dcf}
 \end{equation}
-where $S_0$ is sales, $f$ is the group's free cash flow over sales in fiscal 2020 to 2022, $g$ is growth and $w$ is the discount rate. First, $g_0$ is solved so that $V$ equals the EV at the end of 2022. Then the cash flows of that same sales path from 2027 onward are discounted to today, which gives the baseline value. The AI value is today's EV minus the baseline value. We try discount rates of 8\%, 9\% and 10\% for today (assumed), and the 2022 rate adds the change in the 10-year Treasury yield, so that a rise in value caused by cheaper money is not counted as AI. The AI value comes out at \$7.6tn to \$8.1tn across the three rates (computed from measured prices under the assumed rates).
+where $S_0$ is sales, $f$ is the group's free cash flow over sales in fiscal 2020 to 2022, $g$ is growth and $w$ is the discount rate. First, $g_0$ is solved so that $V$ equals the EV at the end of 2022. Then the cash flows of that same sales path from 2027 onward are discounted to today, which gives the baseline value. The AI value is today's EV minus the baseline value. We try discount rates of 8\%, 9\% and 10\% for today (assumed), and the 2022 rate adds the change in the 10-year Treasury yield, so that a rise in value caused by cheaper money is not counted as AI. The AI value comes out at \$7.6tn to \$8.1tn across the three rates.
 
 \textbf{Step 2, the required AI revenue.} AI revenue is assumed to grow at a constant rate from a 2026 starting point $A_{2026}$ to 2035, then at 3\% for ever, with an AI free cash flow margin $f_{AI}$ of 15\%, 25\% or 35\% (assumed). The growth $g$ is solved with Brent's method so that the present value of the AI cash flows equals the AI value. Only two of the five builders give a dollar AI revenue figure, so we use two starting points that bracket the true one. The low one is the reported AI run-rates of Microsoft and AWS (\$62bn), and the high one is the cloud revenue of Microsoft Azure, AWS, Google Cloud and Oracle's cloud infrastructure, latest quarter times four (\$469bn). Three rates, three margins and two starting points give 18 required paths, and the headline is their 2035 revenue.
 
@@ -200,7 +200,7 @@ where $g_{\text{trend}} = 3.3\%$ is the real growth of US corporate profits in t
 \subsection{Q2. Did AI-exposed firms pull ahead?}
 \label{sec:q2method}
 
-The main test compares the change in each outcome for high-AI firms, before and after ChatGPT, with the same change for low-AI firms. This is a difference-in-differences. A regression does the comparison for all firms and quarters at once (1,151 firms and up to 30 quarters for operating margin; revenue per employee is fitted on fiscal years), with each firm measured against its own normal level,
+The main test compares the change in each outcome for high-AI firms, before and after ChatGPT, with the same change for low-AI firms (a difference-in-differences). A regression does the comparison for all firms and quarters at once (1,151 firms and up to 30 quarters for operating margin; revenue per employee is fitted on fiscal years), with each firm measured against its own normal level,
 \begin{equation}
 y_{it} = \alpha_i + \lambda_t + \sum_{k \neq -1} \beta_k \, H_i \, \mathbf{1}[t - t_0 = k] + \varepsilon_{it}.
 \label{eq:es}
@@ -219,7 +219,7 @@ Nine or ten further versions per outcome (28 in all, Fig.~\ref{fig:rob}) change 
 
 \textbf{Firms that use AI.} Exposure says which firms could use AI, and the labels say which did. Exposure is fixed before ChatGPT, so we use it for the main test, while the labels show adoption but are chosen by the firms. For each firm, the change in each outcome (average after ChatGPT minus average before) is regressed on a use measure, with the exposure group as a control and errors clustered by industry. The use measure is either being at \using{} by 2024 Q4 (0 or 1) or the share of quarters from 2022 Q4 to 2024 Q4 at \using{} (0 to 1). We treat this as descriptive, since firms doing well have more money to adopt AI and more good news to report.
 
-\textbf{How uncertainty is reported.} The Q2 table marks each estimate with stars from its wild cluster bootstrap p-value. The 95\% confidence intervals in the text and charts come from industry-clustered standard errors with Student's $t$ critical values (clusters minus one degrees of freedom). Near a cut-off the stars and the interval can disagree slightly, and the bootstrap p-value is the test we rely on. Rates from counts (label accuracy, the share of firms reaching a growth rate) get exact or Wilson 95\% intervals, and kappa gets a bootstrap interval from 10,000 resamples of the 250 test snippets.
+\textbf{How uncertainty is reported.} Stars and p-values come from the wild cluster bootstrap, which is the test we rely on. Intervals in the text and charts come from industry-clustered standard errors with Student's $t$ (clusters minus one degrees of freedom), so near a cut-off the two can disagree, e.g. the margin's 90\% interval excludes zero while its p-value is 0.16. Rates from counts get exact or Wilson 95\% intervals, and kappa a bootstrap interval from 10,000 resamples of the 250 test snippets.
 
 \subsection{Q3. Do shareholders and lenders react?}
 
@@ -264,11 +264,11 @@ The errors have a direction. The model says \using{} for 49 snippets against 66 
 
 \subsection{Q1. What the share prices require}
 
-The 18 required paths need \$1.7tn to \$6.8tn of AI revenue in 2035, with a median of \$3.16tn. From the low starting point that is 46\% to 69\% nominal growth a year (43\% to 65\% after inflation); from the high one, 15\% to 33\% (13\% to 30\% after inflation). History says these rates are rare. Of the 506 companies with at least \$31bn of real sales in some year since 1980, 12 ever kept up 20\% real growth a year for nine years, i.e. 2.4\% of firms (exact 95\% interval 1.2\% to 4.1\%) and 0.5\% of the 6,256 firm-start-year cases. Of the 27 companies above \$234bn, none kept up even 10\%, which puts the true rate below 10.5\% with 95\% confidence. In 2025 dollars the median required revenue is \$2.4tn to \$2.7tn, close to the most the five largest US companies ever sold together in one year, \$3.05tn in 2012.
+The 18 required paths need \$1.7tn to \$6.8tn of AI revenue in 2035, with a median of \$3.16tn. From the low starting point that is 43\% to 65\% real growth a year (46\% to 69\% nominal), and from the high one 13\% to 30\% (15\% to 33\% nominal). Fig.~\ref{fig:base} compares these rates with history. Of the 506 companies with at least \$31bn of real sales in some year since 1980, none kept up 43\% real growth for nine years, and only 12 (2.4\%) kept up even 20\%. Of the 27 companies above \$234bn, none kept up even 10\%. Zero firms does not make it impossible, but it puts the true share below 0.6\% and 10.5\% with 95\% confidence. In 2025 dollars the median required revenue is \$2.4tn to \$2.7tn, close to the most the five largest US companies ever sold together in one year, \$3.05tn in 2012.
 
 Table~\ref{tab:payoff} turns that revenue into the customers' side. In the central case US businesses pay the builders \$1.34tn for AI in 2035, \$1.92 of every \$100 of their sales. At \$1.50 back per \$1 paid, profits must be 28\% higher in 2035 than without AI, i.e. 6.2\% real growth a year against the usual 3.3\%. Only 2 of the 70 nine-year stretches since 1947 reached that, and the best was 7.1\% (1958 to 1967). With every input at its mildest (customers only break even, and the lowest $R$, $u$ and $b$), the bar falls to 4.1\%, which 22 of the 70 stretches reached. With every input at its harshest, profits must double and grow 11.9\% a year, which never happened. In productivity terms the central case needs output per hour to grow 0.48 points a year faster, about a third of the 1.6 extra points of the 1995 to 2004 computer and internet boom.
 
-Fig.~\ref{fig:payoff} shows how much of that spread comes from the required revenue $R$ alone. Each row keeps $u$, $b$ and $m$ at their low, central or high values, and its line runs over the 18 values of $R$, with the dot at the middle one. Even with the mildest customer inputs, the middle $R$ needs 4.8\% a year, well above the usual 3.3\%.
+Much of that spread comes from $R$ alone. With the middle $R$, even the mildest customer inputs need 4.8\% a year, well above the usual 3.3\%.
 
 \begin{table}[t]
 \caption{What US businesses must earn to pay for AI in 2035}
@@ -296,9 +296,9 @@ Past 9-year stretches as fast & 22 of 70 & 2 of 70 & 0 of 70 \\
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.9\columnwidth]{q1_customer_payoff.pdf}
-\caption{Real profit growth needed a year to 2035, by customer assumptions}
-\label{fig:payoff}
+\includegraphics[width=\columnwidth]{q1_base_rate.pdf}
+\caption{Large US firms since 1980 that kept up each real sales growth rate for nine years, against the rate required (shaded, line at the middle case)}
+\label{fig:base}
 \end{figure}
 
 \subsection{Q2. AI-exposed firms against the least exposed}
@@ -307,7 +307,7 @@ Fig.~\ref{fig:es} shows $\beta_k$ from Eq.~\eqref{eq:es} for each outcome. The x
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.72\textwidth]{q2_event_study.pdf}
+\includegraphics[width=0.66\textwidth]{q2_event_study.pdf}
 \caption{High-AI minus low-AI firms, quarter by quarter around ChatGPT}
 \label{fig:es}
 \end{figure*}
@@ -338,24 +338,38 @@ Using AI in every quarter & $+3.2$ & $+7.8^{**}$ & $+6.7^{**}$ \\ \addlinespace[
 \tablenote{Stars give the wild cluster bootstrap p-value. $^{*}$ below 0.10, $^{**}$ below 0.05, $^{***}$ below 0.01. Units are percentage points of sales for margin, \% for revenue per employee, and analysts raising minus cutting per 100 analysts for forecast revisions. $^{\dagger}$ Per standard deviation of exposure.}
 \end{table}
 
-\textbf{Main test.} None of the three outcomes moves significantly. Operating margin rose 2.1 points more for high-AI firms (95\% interval $-0.3$ to 4.6, $p=0.16$), revenue per employee 0.0\% ($-4.6$ to 4.7, $p=0.99$) and forecast revisions 2.7 points ($-1.8$ to 7.3, $p=0.29$). The 90\% intervals, which the equivalence test uses, are 0.1 to 4.2 points and $-3.9\%$ to $+3.9\%$. None passes the equivalence test either (TOST p 0.81, 0.20 and 0.13), so the result is inconclusive. The data could detect a margin effect of 3.5 points or a revenue per employee effect of 6.6\%, against 7.8 points in the laptop trial, whose two groups held 70 firms, so the full run is more than twice as sharp but still too coarse for small effects. Revenue per employee was already drifting before ChatGPT (trend over the last two pre-ChatGPT years, $p=0.003$), so that measure is weak. Operating margin and forecast revisions show no pre-trend over the last two years ($p=0.30$ and $0.71$).
+\textbf{Main test.} None of the three outcomes moves significantly. Operating margin rose 2.1 points more for high-AI firms (95\% interval $-0.3$ to 4.6, $p=0.16$), revenue per employee 0.0\% ($-4.6$ to 4.7, $p=0.99$) and forecast revisions 2.7 points ($-1.8$ to 7.3, $p=0.29$). The 90\% intervals, which the equivalence test uses, are 0.1 to 4.2 points and $-3.9\%$ to $+3.9\%$. None passes the equivalence test either (TOST p 0.81, 0.20 and 0.13), so the result is inconclusive. The data could detect a margin effect of 3.5 points or a revenue per employee effect of 6.6\%, so it is too coarse for small effects. Revenue per employee was already drifting before ChatGPT (trend over the last two pre-ChatGPT years, $p=0.003$), so that measure is weak. Operating margin and forecast revisions show no pre-trend over the last two years ($p=0.30$ and $0.71$).
 
 Operating margin is measured after the AI bill is paid, so in Q2's terms the Q1 bar means that exposed firms' margins should not fall behind. They did not, and the +2.1 points, though not significant, give no sign yet of AI costs eating into margins.
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.75\textwidth]{q2_robustness.pdf}
+\includegraphics[width=0.7\textwidth]{q2_robustness.pdf}
 \caption{The main Q2 result (blue) and the versions that change one choice each. An arrow marks a range cut at the axis edge, with its true end printed beside it}
 \label{fig:rob}
 \end{figure*}
 
-\textbf{Other versions.} Fig.~\ref{fig:rob} shows each version's after-ChatGPT gap with its 95\% interval. The score row is per standard deviation of exposure, so its size cannot be compared with the other rows. Of the 28 other estimates, four have p below 0.10 and all four point up. These are the score for margin (+1.2 points, $p=0.083$) and for forecast revisions (+2.0 points, $p=0.095$), and both other exposure ratings for forecast revisions. Only one is below 0.05, forecast revisions under the score built from the abilities each job needs (Felten et al.), at +4.8 points ($p=0.044$). Margin effects shrink to +0.5 points without the technology sector ($p=0.61$) and to $-0.6$ with a separate linear trend per group ($p=0.53$). No version shows a clear gain on margin or revenue per employee.
+\textbf{Other versions.} Fig.~\ref{fig:rob} shows each version's after-ChatGPT gap with its 95\% interval. The score row is per standard deviation of exposure, so its size cannot be compared with the other rows. Of the 28 other estimates, four have p below 0.10 and all four point up. Only one is below 0.05, forecast revisions under the score built from the abilities each job needs (Felten et al.), at +4.8 points ($p=0.044$). Margin effects shrink to +0.5 points without the technology sector ($p=0.61$) and to $-0.6$ with a separate linear trend per group ($p=0.53$). No version shows a clear gain on margin or revenue per employee.
 
-\textbf{Who adopted.} The exposure score tracks real adoption. In 2022, 23.7\% of high-AI firm-quarters were at \using{} against 4.2\% of low-AI ones, and in 2025 51.9\% against 13.0\% (yearly averages of quarters). Firms at \using{} by 2024 Q4 did not clearly do better than the rest (margin +0.5 points, $p=0.59$). Heavier users did. A firm at \using{} in every quarter from 2022 Q4 to 2024 Q4, against one never at \using{}, grew revenue per employee 7.8\% more (95\% interval 2.3\% to 13.2\%, $p=0.024$) and had better forecast revisions (+6.7 points, 2.3 to 11.1, $p=0.015$). One worry was that a few chip makers drive this. Without the 157 makers of computers, chips and electronics (the hardware makers in Table~\ref{tab:q2}) the link gets stronger (+10.3\%, 5.2 to 15.5, $p=0.004$), and without each outcome's top and bottom 1\% of firms it holds (+9.1\%, 3.6 to 14.7, $p=0.012$). Medians tell the same story, e.g. high-AI users' revenue per employee rose 15.9 log points at the median against 12.6 for high-AI non-users. This is a link and does not show cause. The cautious SEC labels may understate it, while firms that do well adopting more may overstate it.
+\textbf{Who adopted.} The exposure score tracks real adoption (Fig.~\ref{fig:adopt}). Averaged over four quarters, 23.7\% of high-AI firms were at \using{} when ChatGPT came out against 4.2\% of low-AI firms, and 59.2\% against 18.0\% in the four quarters to 2026 Q2. A four-quarter average holds one of each quarter, so the first-quarter jump that makes 2026 alone not comparable cancels out. Firms at \using{} by 2024 Q4 did not clearly do better than the rest (margin +0.5 points, $p=0.59$). Heavier users did. A firm at \using{} in every quarter from 2022 Q4 to 2024 Q4, against one never at \using{}, grew revenue per employee 7.8\% more (95\% interval 2.3\% to 13.2\%, $p=0.024$) and had better forecast revisions (+6.7 points, 2.3 to 11.1, $p=0.015$). One worry was that a few chip makers drive this. Without the 157 makers of computers, chips and electronics (the hardware makers in Table~\ref{tab:q2}) the link gets stronger (+10.3\%, 5.2 to 15.5, $p=0.004$), and without each outcome's top and bottom 1\% of firms it holds (+9.1\%, 3.6 to 14.7, $p=0.012$). This is a link and does not show cause. The cautious SEC labels may understate it, while firms that do well adopting more may overstate it.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.88\columnwidth]{q2_adoption.pdf}
+\caption{Share of firms using AI, by AI exposure of their industry}
+\label{fig:adopt}
+\end{figure}
 
 \subsection{Q3. Shareholders and lenders}
 
-None of the 40 estimates has a clustered p-value below 0.05, and the smallest is 0.25. They cover 310 share-price events of 22 builders, 246 bond events of 18 and 195 CDS events of 16, for all events and for heavy against light borrowers, with the surprise clipped at its 5th and 95th percentiles (main), at its 1st and 99th, or as a rank. They also include the heavy-minus-light differences and the change in the logarithm of the CDS spread. So neither shareholders nor lenders of these 22 builders react measurably when the builders spend more than expected. With a few hundred events the intervals are wide, e.g. $-3.6$ to $+3.3$ percentage points of share return for a surprise of 100\% of the consensus, so moderate reactions cannot be ruled out.
+Fig.~\ref{fig:q3} shows the main estimates. None of the 40 estimates has a clustered p-value below 0.05, and the smallest is 0.25. They cover 310 share-price events of 22 builders, 246 bond events of 18 and 195 CDS events of 16, and they include two other ways of measuring the surprise and the change in the logarithm of the CDS spread. So neither shareholders nor lenders react measurably to surprise spending. With a few hundred events the intervals are wide, e.g. $-0.36$ to $+0.33$ percentage points of share return per 10 points of surprise, so moderate reactions cannot be ruled out.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.66\textwidth]{q3_reactions.pdf}
+\caption{Reaction over the two days around a capex announcement, per 10 points of spending above the consensus, with 95\% intervals}
+\label{fig:q3}
+\end{figure*}
 
 % =====================================================================
 \section{System overview}
@@ -408,7 +422,7 @@ The system turns the raw data into the result tables above and can re-run every 
 
 \subsection{Download and storage}
 
-The filings are downloaded once from the SEC and kept compressed in a private bucket. A Python downloader reads the SEC's 32 quarterly index files from 2019 Q1 to 2026 Q4, keeps the 10-K and 10-Q forms of the study firms, and streams each filing into the Cloud Storage bucket. The SEC blocks clients faster than 10 requests a second, so 8 threads share one rate limiter. Each download stops at the first \texttt{</DOCUMENT>} tag, which skips the exhibits. The 48,754 filings not already fetched in the trial took 1.7 hours (8.2 a second), and the 6 that failed worked on retry. The filings are stored as Parquet (a compressed column file format), 7.63 GB for 118.3 GB of HTML.
+The filings are downloaded once from the SEC and kept compressed in a private bucket. A Python downloader reads the SEC's quarterly index files for 2019 to 2026, keeps the study firms' 10-K and 10-Q forms, and streams each filing into the Cloud Storage bucket, with 8 threads sharing the SEC's limit of 10 requests a second. Each download stops before the exhibits. The 48,754 filings not already fetched in the trial took 1.7 hours, and the 6 that failed worked on retry. The filings are stored as Parquet (a compressed column file format), 7.63 GB for 118.3 GB of HTML.
 
 WRDS data takes the opposite route. The call transcript table is 65 GB, so the AI word search runs inside the WRDS database and only matching speaker turns come down, in 94 monthly files. Filings must come down whole because the SEC site cannot search inside them, which is why the filing search needs Spark.
 
@@ -416,11 +430,11 @@ WRDS data takes the opposite route. The call transcript table is 65 GB, so the A
 
 A Spark job~\cite{zaharia2016spark} finds the AI passages in the filings. It strips the HTML of each filing with regular expressions, splits it into paragraphs of at least 40 characters, and keeps every paragraph that mentions AI with one paragraph of context on each side. A case-sensitive pattern finds ``AI'', ``GenAI'', ``LLM'' and ``GPT'' so that words like ``said'' never match, and a case-insensitive list finds phrases such as ``machine learning''. The filings are repartitioned into 400 tasks so that large and small filings spread evenly over the executors. The job runs on Dataproc, Google's managed Spark service, with an \texttt{e2-standard-4} master and 8 \texttt{e2-standard-2} workers.
 
-On the full data the job turned 51,829 filings into 61,888 AI passages in 14.7 minutes. The Spark History Server shows where the time went. Reading the input took 2.3 minutes, the repartition moved 15.7 GiB between machines, and the cleaning and matching stage took 9.4 minutes. Dataproc's out-of-memory killer stopped 6 of 23 executors, and Spark re-ran their tasks, so the output is complete but the time includes redone work. The cause was memory that Spark's Java process uses outside its main memory pool (the heap). On a laptop set up like one executor, the Python worker and Java's non-heap memory together peaked at about 1,030 MB, while Dataproc reserves 384 MB for them by default, so two executors could outgrow an 8 GB worker. We then changed the settings to keep the same 3,277 MB per executor but split it as a 2,048 MB heap and 1,229 MB outside it.
+On the full data the job turned 51,829 filings into 61,888 AI passages in 14.7 minutes. In the Spark History Server, reading the input took 2.3 minutes, the repartition moved 15.7 GiB between machines, and the cleaning and matching stage took 9.4 minutes. Dataproc's out-of-memory killer stopped 6 of 23 executors, and Spark re-ran their tasks, so the output is complete but the time includes redone work. The cause was memory outside Java's main memory pool (the heap). On a laptop set up like one executor it peaked at about 1,030 MB, against the 384 MB Dataproc reserves by default, so we moved 1,229 MB of each executor's 3,277 MB outside the heap.
 
 \subsection{Spark scaling test}
 
-The same job ran on the 2024 filings (0.91 GB) on four cluster sizes, twice each (Table~\ref{tab:spark}, Fig.~\ref{fig:spark}). Costs are Google's list prices for us-east1 read on 26 Nov 2026. For the one-machine size we used an \texttt{e2-highmem-4} (4 CPUs, 32 GB) instead of the planned \texttt{e2-standard-4} (16 GB), because on one machine the driver, Hadoop's services and four 3.3 GB executors ran out of memory. It keeps the same 4 CPUs running tasks, so the speed-up still compares CPUs doing the work. The two runs of each size were within 0.5\% to 2.2\% of each other, far less than the gaps between sizes.
+The same job ran on the 2024 filings (0.91 GB) on four cluster sizes, twice each (Table~\ref{tab:spark}). Costs are Google's list prices for us-east1 read on 26 Nov 2026. The one-machine size is an \texttt{e2-highmem-4} (32 GB), since the planned 16 GB machine ran out of memory, and it has the same 4 CPUs, so the speed-up still compares CPUs doing the work. The two runs of each size were within 0.5\% to 2.2\% of each other, far less than the gaps between sizes.
 
 \begin{table}[t]
 \caption{Spark scaling on the 2024 filings}
@@ -440,14 +454,7 @@ One \texttt{e2-highmem-4} & 4 & 606 [604, 607] & 1.00 & 0.042 \\
 \tablenote{Seconds are the mean of two runs, with the faster and slower run in brackets. Cost is per GB of input at list prices.}
 \end{table}
 
-\begin{figure}[t]
-\centering
-\includegraphics[width=0.8\columnwidth]{sys_spark_scaling.pdf}
-\caption{Spark speed-up against the ideal}
-\label{fig:spark}
-\end{figure}
-
-Four times the CPUs made the job 2.03 times as fast, at almost twice the cost per GB. This is the limit Amdahl described~\cite{amdahl1967validity}. Part of each run does not get faster with more machines, namely listing and reading the same files from the bucket and starting the Spark job and handing out tasks. Solving $1/(s + (1-s)/4) = 2.03$ for the serial share $s$ gives about 0.32 (computed from Table~\ref{tab:spark}), so about a third of the 4-CPU run time does not shrink with more CPUs. On a 0.91 GB job that share is large, and it may be smaller on the full run, which has more parallel work for the same start-up. For a one-off job of this size the single large machine is the cheapest per GB.
+Four times the CPUs made the job 2.03 times as fast, against an ideal of 4, at almost twice the cost per GB. This is the limit Amdahl described~\cite{amdahl1967validity}. Part of each run does not get faster with more machines, namely listing and reading the same files from the bucket and starting the Spark job and handing out tasks. Solving $1/(s + (1-s)/4) = 2.03$ for the serial share $s$ gives about 0.32 (computed from Table~\ref{tab:spark}), so about a third of the 4-CPU run time does not shrink with more CPUs. That share may be smaller on the full run, which has more parallel work for the same start-up. For a one-off job of this size the single large machine is the cheapest per GB.
 
 \subsection{LLM labelling runs}
 
@@ -470,18 +477,18 @@ Qwen3-8B, vLLM, L4 (32 at once) & 52,012 & 8,748 & 5.9 & 0.03 \\
 \tablenote{Cost is per 1,000 snippets at list prices (Colab compute units for the GPU).}
 \end{table}
 
-\textbf{Batch against live API.} OpenAI's Batch API charges half the live price per token, so we started there. But the account may have only 20 million tokens waiting at once, and a batch of about 7,600 snippets held about 40 million (5,315 a snippet), so seven of the first eight batches failed. Batches small enough to fit ran one after another and took 4 to 10 hours each, so the rest would have taken more than a week. We switched to live requests at 7 at a time, which used about 75\% of the account's limit of 2 million tokens a minute (8 at a time had hit the limit). At list prices the tokens in the label files cost \$28.84 for the live run and \$1.63 for the batches. The bill for every OpenAI request in the project was only \$12.82 (usage page, 26 Nov 2026), because each request starts with the same labelling guide and 93\% of input tokens came from OpenAI's cheaper prompt cache.
+\textbf{Batch against live API.} OpenAI's Batch API charges half the live price, so we started there. But the account may have only 20 million tokens queued at once, and a batch of about 7,600 snippets held about 40 million, so seven of the first eight batches failed. Batches small enough to fit took 4 to 10 hours each, so we switched to live requests, 7 at a time, which used about 75\% of the account's 2 million tokens a minute. At list prices the tokens cost \$28.84 live and \$1.63 in batches, but the project's whole OpenAI bill was \$12.82 (usage page, 26 Nov 2026), because every request starts with the same guide and 93\% of input tokens came from OpenAI's cheaper prompt cache.
 
-\textbf{Why vLLM.} vLLM~\cite{kwon2023vllm} keeps many requests on one GPU at once. It stores the attention cache in pages, so memory is not wasted, and requests that start with the same text share that part of the cache. Every labelling request starts with the same guide and examples. The L4's 23 GB left room for only 26,112 tokens of request memory after the 16-bit weights, about 3 full requests, yet vLLM ran 32 at a time because the shared guide is stored once. We dropped the planned comparison of vLLM with Ollama on two GPU types because no A100 was available on Colab Pro, so the case for vLLM rests on this mechanism and not on a measured comparison. Our own GPU was also the cheapest per snippet (\$1.38 of Colab compute for the labelling hours).
+\textbf{Why vLLM.} vLLM~\cite{kwon2023vllm} stores the attention cache in pages and lets requests that start with the same text share that part of it. After the 16-bit weights, the L4's 23 GB left room for only 26,112 tokens of request memory, about 3 full requests, yet vLLM ran 32 at a time because the shared guide and examples are stored once. We dropped the planned comparison with Ollama because no A100 was available on Colab Pro, so the case for vLLM rests on this mechanism and not on a measured comparison. Our own GPU was also the cheapest per snippet (\$1.38 of Colab compute).
 
 \subsection{Orchestration with Airflow}
 \label{sec:airflow}
 
-An Airflow 2.10.5 pipeline runs the processing and analysis steps in order, with one Bash task per script, so they all re-run from one trigger. The BigQuery load, the label accuracy check and the Spark speed test are run by hand. Fig.~\ref{fig:airflow} shows the task graph of the cloud run of 26 Nov 2026, where each arrow means a task waits for the one before it. We skipped the 7 download tasks on purpose with a run setting, since downloading again could change the data under the frozen results, e.g. when WRDS revises past quarters. The other 16 tasks passed on the first try in 1 hour 22 minutes. Two took most of the time, the Spark job on Dataproc (19.3 minutes) and the Q2 event study (52.4 minutes, mostly the wild bootstrap). Every result CSV and PNG chart came out byte for byte the same as the committed version, so the pipeline reproduces the paper's numbers. Airflow cannot hold a Colab GPU session, so the Colab labelling step is run by hand, and a pipeline task waits until the call labels are in the bucket.
+An Airflow 2.10.5 pipeline runs the processing and analysis steps in order, with one Bash task per script, so they all re-run from one trigger. The BigQuery load, the label accuracy check and the Spark speed test are run by hand. Fig.~\ref{fig:airflow} shows the task graph of the cloud run of 26 Nov 2026. We skipped the 7 download tasks on purpose with a run setting, since downloading again could change the data under the frozen results, e.g. when WRDS revises past quarters. The other 16 tasks passed on the first try in 1 hour 22 minutes. Two took most of the time, the Spark job on Dataproc (19.3 minutes, which includes creating and deleting the cluster) and the Q2 event study (52.4 minutes, mostly the wild bootstrap). Every result CSV and PNG chart came out byte for byte the same as the committed version, so the pipeline reproduces the paper's numbers. Airflow cannot hold a Colab GPU session, so the Colab labelling step is run by hand, and a pipeline task waits until the call labels are in the bucket.
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.92\columnwidth]{airflow_cloud_run.png}
+\includegraphics[width=\columnwidth]{airflow_cloud_run.png}
 \caption{Airflow task graph of the full cloud run on 26 Nov 2026 (green ran, pink skipped)}
 \label{fig:airflow}
 \end{figure}
