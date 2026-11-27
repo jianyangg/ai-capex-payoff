@@ -105,7 +105,12 @@ This paper asks whether the AI spending of the five largest cloud and AI builder
 \item \textbf{Q3.} When an AI builder spends more than analysts expected, do its shareholders or its lenders react? Q3 uses 23 builders, the five plus chip, server, network and data-centre firms such as Nvidia, Broadcom and Equinix. Lenders' views come from bond prices and from credit default swap (CDS) spreads, i.e. the price of insurance against the firm not repaying its debt.
 \end{enumerate}
 
-No public dataset says which firms use AI quarter by quarter, so we build one for Q2. We download every annual and quarterly report (10-K and 10-Q) filed with the SEC from 2019 to 2026 by 1,764 US firms, pull out the passages that mention AI with Spark, and have language models label each passage with a stage of AI use. This is the big data part of the project, and Section~\ref{sec:system} describes the system and measures its speed and cost.
+The paper makes three contributions.
+\begin{itemize}
+\item It links the AI revenue the share prices require to the profits US customers must earn to pay for it, and checks both against history.
+\item It builds a quarterly dataset of each firm's stage of AI use, which no public source gives, from 51,829 SEC filings and earnings calls of 1,764 US firms, using Spark and two language models (Section~\ref{sec:system}).
+\item It finds no clear gain yet for AI-exposed firms, while the heaviest AI users lead on revenue per employee, a link and not proof of cause.
+\end{itemize}
 
 % =====================================================================
 \section{Related work}\label{sec:related}
@@ -349,9 +354,9 @@ Operating margin is measured after the AI bill is paid, so in Q2's terms the Q1 
 \label{fig:rob}
 \end{figure*}
 
-\textbf{Other versions.} Fig.~\ref{fig:rob} shows each version's after-ChatGPT gap with its 95\% interval. The score row is per standard deviation of exposure, so its size cannot be compared with the other rows. Of the 28 other estimates, four have p below 0.10 and all four point up. Only one is below 0.05, forecast revisions under the score built from the abilities each job needs (Felten et al.), at +4.8 points ($p=0.044$). Margin effects shrink to +0.5 points without the technology sector ($p=0.61$) and to $-0.6$ with a separate linear trend per group ($p=0.53$). No version shows a clear gain on margin or revenue per employee.
+\textbf{Other versions.} Fig.~\ref{fig:rob} shows each version's after-ChatGPT gap with its 95\% interval. Of the 28 other estimates, four have p below 0.10 and all four point up. Only one is below 0.05, forecast revisions under the score built from the abilities each job needs (Felten et al.), at +4.8 points ($p=0.044$). Margin effects shrink to +0.5 points without the technology sector ($p=0.61$) and to $-0.6$ with a separate linear trend per group ($p=0.53$). No version shows a clear gain on margin or revenue per employee.
 
-\textbf{Who adopted.} The exposure score tracks real adoption (Fig.~\ref{fig:adopt}). Averaged over four quarters, 23.7\% of high-AI firms were at \using{} when ChatGPT came out against 4.2\% of low-AI firms, and 59.2\% against 18.0\% in the four quarters to 2026 Q2. A four-quarter average holds one of each quarter, so the first-quarter jump that makes 2026 alone not comparable cancels out. Firms at \using{} by 2024 Q4 did not clearly do better than the rest (margin +0.5 points, $p=0.59$). Heavier users did. A firm at \using{} in every quarter from 2022 Q4 to 2024 Q4, against one never at \using{}, grew revenue per employee 7.8\% more (95\% interval 2.3\% to 13.2\%, $p=0.024$) and had better forecast revisions (+6.7 points, 2.3 to 11.1, $p=0.015$). One worry was that a few chip makers drive this. Without the 157 makers of computers, chips and electronics (the hardware makers in Table~\ref{tab:q2}) the link gets stronger (+10.3\%, 5.2 to 15.5, $p=0.004$), and without each outcome's top and bottom 1\% of firms it holds (+9.1\%, 3.6 to 14.7, $p=0.012$). This is a link and does not show cause. The cautious SEC labels may understate it, while firms that do well adopting more may overstate it.
+\textbf{Who adopted.} The exposure score tracks real adoption (Fig.~\ref{fig:adopt}). Averaged over four quarters, 23.7\% of high-AI firms were at \using{} when ChatGPT came out against 4.2\% of low-AI firms, and 59.2\% against 18.0\% in the four quarters to 2026 Q2. A four-quarter average holds one of each quarter, so the first-quarter jump that makes 2026 alone not comparable cancels out. Firms at \using{} by 2024 Q4 did not clearly do better than the rest (margin +0.5 points, $p=0.59$). Heavier users did. A firm at \using{} in every quarter from 2022 Q4 to 2024 Q4, against one never at \using{}, grew revenue per employee 7.8\% more (95\% interval 2.3\% to 13.2\%, $p=0.024$) and had better forecast revisions (+6.7 points, 2.3 to 11.1, $p=0.015$). Without the 157 makers of computers, chips and electronics (the hardware makers in Table~\ref{tab:q2}) the link gets stronger (+10.3\%, 5.2 to 15.5, $p=0.004$), and without each outcome's top and bottom 1\% of firms it holds (+9.1\%, 3.6 to 14.7, $p=0.012$). This is a link and does not show cause. The cautious SEC labels may understate it, while firms that do well adopting more may overstate it.
 
 \begin{figure}[t]
 \centering
@@ -376,7 +381,7 @@ Fig.~\ref{fig:q3} shows the main estimates. None of the 40 estimates has a clust
 \label{sec:system}
 % =====================================================================
 
-The system turns the raw data into the result tables above and can re-run every step in order. Fig.~\ref{fig:arch} shows each part with its tool, where it runs and its size. Grey boxes are data sources, blue boxes run on Google Cloud, orange boxes are the language models, and white boxes are Python scripts on a laptop.
+Fig.~\ref{fig:arch} shows each part of the system with its tool, where it runs and its size. Grey boxes are data sources, blue boxes run on Google Cloud, orange boxes are the language models, and white boxes are Python scripts on a laptop.
 
 \begin{figure*}[t]
 \centering
@@ -458,7 +463,7 @@ Four times the CPUs made the job 2.03 times as fast, against an ideal of 4, at a
 
 \subsection{LLM labelling runs}
 
-Table~\ref{tab:llm} gives the speed and cost of the three ways the labels were made, measured from the label files' token counts, request times and file write times. The rows use different models on different text, so they describe the setups as used and are not a ranking.
+Table~\ref{tab:llm} gives the speed and cost of the three ways the labels were made, measured from the label files. The rows use different models on different text, so they describe the setups as used and are not a ranking.
 
 \begin{table}[t]
 \caption{Speed and cost of the three labelling setups}
@@ -500,12 +505,16 @@ A loader script puts the 20 public result tables into a BigQuery dataset called 
 The same code runs as a laptop trial (106 firms) and as the full cloud run (1,764 firms), and only a settings file differs between the two. Unit tests with \texttt{pytest} run on made-up data, e.g. the reverse DCF test checks that plugging the solved growth back in reproduces the AI value to within 0.1\%.
 
 % =====================================================================
+\section{Limitations}
+% =====================================================================
+
+The label check's reference is a language model, not people, so the two models may share blind spots, and the call labels have no blind test. Q1 rests on assumed discount rates, margins and customer inputs, so it reports a range of cases. Only two of the five builders give a dollar AI revenue figure. The study misses consumers, private firms and foreign buyers of AI. Exposure is set per industry, not per firm. The 70 profit stretches overlap, so they hold about 8 independent ones, and corporate profits include foreign earnings. The WRDS data cannot be shared, so others need their own WRDS access to re-run the steps that use it.
+
+% =====================================================================
 \section{Conclusion}
 % =====================================================================
 
-AI spending has not visibly paid off yet, and it is too early to rule out that it will. The builders' share prices ask their customers for profit growth close to the best nine years US companies have ever had, kept up to 2035. The customers are adopting AI quickly, but their results show no clear gain so far, and investors and lenders do not react when the builders spend more than expected.
-
-The study covers only US listed firms with analyst coverage, so the gains measure misses consumers, private firms and foreign buyers of AI. The builders define AI revenue in different ways, and only two of the five give a dollar figure. The 70 profit stretches overlap, so they hold about 8 independent ones. Corporate profits include foreign earnings and leave out non-corporate firms. Exposure is set for whole industries rather than for each firm. The most useful next step is for us to re-run Q2 each quarter as more post-ChatGPT data arrives. The smallest margin effect the data can detect (3.5 points) is still larger than the margin rise of about 1 point that the central case implies after the AI bill is paid, so the present data cannot yet tell whether customers are on track.
+AI spending has not visibly paid off yet, and it is too early to rule out that it will. The builders' share prices ask their customers for profit growth close to the best nine years US companies have ever had, kept up to 2035. The customers are adopting AI quickly, but their results show no clear gain so far, and investors and lenders do not react when the builders spend more than expected. The most useful next step is for us to re-run Q2 each quarter as more post-ChatGPT data arrives. The smallest margin effect the data can detect (3.5 points) is still larger than the margin rise of about 1 point that the central case implies after the AI bill is paid, so the present data cannot yet tell whether customers are on track.
 
 Every number comes from the repository's result tables, and the intervals and tests from \texttt{src/analysis/paper\_stats.py}. The code is at \href{https://github.com/jianyangg/ai-capex-payoff}{github.com/jianyangg/ai-capex-payoff} \todo{make the repository public before submission}, and the video is at \todo{YouTube link}.
 

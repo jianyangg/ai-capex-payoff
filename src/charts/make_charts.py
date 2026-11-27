@@ -78,8 +78,8 @@ PAPER_FOREST_ASPECT = 0.44
 # The paper prints the base-rate and adoption charts one column wide (3.4
 # inches), so they are drawn taller than the screen versions, which keeps two
 # stacked panels and the line labels from running into each other.
-PAPER_BASE_RATE_ASPECT = 0.8
-PAPER_ADOPTION_ASPECT = 0.62
+PAPER_BASE_RATE_ASPECT = 0.7
+PAPER_ADOPTION_ASPECT = 0.55
 # One column has room for a tick every second year, not every year.
 PAPER_YEAR_TICK_STEP = 2
 # Height over width of the paper's Q3 chart: four rows in three side-by-side panels.
