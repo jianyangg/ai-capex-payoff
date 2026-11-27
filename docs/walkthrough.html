@@ -266,7 +266,7 @@
   <tr><td>Keyword rule</td><td class="num">58.4%</td><td class="num">0.076</td></tr>
 </table>
 <p>The model is far better than the keyword rule, but the plan's bar was a kappa of 0.7, and even the top of the model's interval falls just short of it. The model is cautious. It calls 49 test snippets "using" where the reference has 66, and 43 of its 49 are right, so it rarely claims use that is not there but misses about a third of real users. Those missed users sit among the non-users in Q2, which makes the gaps between users and non-users below a lower bound.</p>
-<div class="note"><strong>Limits of the check.</strong> The reference is itself a language model, so it may share blind spots with the model it checks, and no person-to-person agreement was measured. Call labels have no blind test at all, so false "using" labels from calls are not measured.</div>
+<div class="note"><strong>Limits of the check.</strong> The reference is a language model, chosen because language models have matched expert labels better than paid human coders (Gilardi et al. 2023, Bermejo et al. 2025). It may still share blind spots with the model it checks, and no person-to-person agreement was measured. Call labels have no blind test at all, so false "using" labels from calls are not measured.</div>
 
 <!-- ============================================================ -->
 <h2 id="q1">Q1. What do share prices require?</h2>

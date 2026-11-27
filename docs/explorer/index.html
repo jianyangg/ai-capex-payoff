@@ -98,6 +98,7 @@
     /* A disclosure opening: unhurried, landing softly (a strong ease-out). */
     --reveal: 350ms cubic-bezier(0.23, 1, 0.32, 1);
     --index-height: 48px;       /* the sticky index of parts at the top of the window */
+    --part-head-height: 60px;   /* a part's sticky question: one 36 px line plus 12 px above and below */
   }
 
   * { box-sizing: border-box; }
@@ -126,7 +127,9 @@
   .site a:hover { color: var(--text); background: var(--fill); }
   .site a[aria-current="page"] { color: var(--text); background: var(--fill); font-weight: var(--weight-strong); }
   .site a:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
-  .page-what { color: var(--text-secondary); margin-top: var(--space-2); max-width: 62ch; }
+  /* The study's answer is its main finding, so it is the largest line after
+     the question it answers, in the same weight, directly under it. */
+  .answer { font-size: clamp(30px, 1.5rem + 2vw, var(--type-page)); line-height: 1.15; letter-spacing: -0.02em; font-weight: var(--weight-strong); color: var(--accent); margin-top: var(--space-4); }
   .intro { margin-top: var(--space-2); max-width: 70ch; color: var(--text-secondary); }
   .caption { color: var(--text-secondary); font-size: var(--type-small); line-height: 1.45; max-width: 76ch; }
 
@@ -202,10 +205,25 @@
        on its own, so no control is ever out of reach. The 6px of padding
        and the matching negative margin leave room for the focus ring, which
        a scrolling box would otherwise cut off. */
+    /* Each part's question sticks just below the index while the reader is
+       inside that part, and the next part's question pushes it away. So the
+       question a chart answers never scrolls out of sight. The padding and
+       the matching negative margin give it a solid band to sit on without
+       moving the layout. */
+    .part-head {
+      position: sticky; top: var(--index-height); z-index: 4;
+      background: var(--surface);
+      padding-block: var(--space-3); margin-block: calc(-1 * var(--space-3));
+    }
     .side {
-      position: sticky; top: calc(var(--index-height) + var(--space-4));
-      max-height: calc(100vh - var(--index-height) - 2 * var(--space-4)); overflow-y: auto;
+      position: sticky; top: calc(var(--index-height) + var(--part-head-height) + var(--space-4));
+      max-height: calc(100vh - var(--index-height) - var(--part-head-height) - 2 * var(--space-4)); overflow-y: auto;
       padding: 6px; margin: -6px;
+      /* The disclosure buttons reach 16px left of the text, so their hover
+         fill lines up with the column edge. A scrolling box clips
+         anything past its edge, so the left side gets those 16px of room
+         too, with a matching negative margin so nothing moves. */
+      padding-left: var(--space-4); margin-left: calc(-1 * var(--space-4));
     }
     .controls { grid-template-columns: minmax(0, 1fr); margin-bottom: 0; }
   }
@@ -275,15 +293,25 @@
      Each panel's result is one large figure with one sentence beside it.
      Digits are tabular (all the same width) so the figure does not jiggle
      sideways when a choice changes it. */
-  /* The figure and its sentence share a first baseline, so the figure always
-     starts at the top of the block, level with the section's heading in the
-     other column, however many lines the sentence runs to. */
-  .figure { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-5); }
+  /* The sentence's first line starts level with the top of the figure's
+     digits. text-box trims each box to the top of its capital letters, so
+     "top of the box" means "top of the letters" on both sides and plain
+     flex-start alignment lines them up, whatever the two font sizes. When
+     the column is too narrow, the sentence wraps under the figure. */
+  .figure { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-4) var(--space-5); }
+  .figure-value { display: flex; align-items: baseline; }
+  .figure-main { text-box: trim-both cap alphabetic; }
+  .figure-text { text-box: trim-start cap alphabetic; }
   .figure-value {
     font-size: clamp(44px, 2rem + 3vw, var(--type-figure)); line-height: 1; font-weight: var(--weight-strong);
     letter-spacing: -0.025em; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap;
   }
-  .figure-text { flex: 1 1 280px; max-width: 48ch; font-size: var(--type-lead); line-height: 1.35; }
+  /* The number itself is the section's one focal point, so it is drawn half
+     as large again as the figure's base size; the words after it stay small
+     and sit on its baseline. */
+  .figure-main { font-size: 1.5em; }
+  .figure-rest { font-size: 0.4em; font-weight: 500; letter-spacing: 0; margin-left: 0.3em; color: var(--text-secondary); }
+  .figure-text { flex: 1 1 320px; max-width: 52ch; font-size: var(--type-lead); line-height: 1.35; }
 
   /* Smaller figures that support the large one. */
   .facts { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-6); margin: var(--space-5) 0 0; }
@@ -388,8 +416,8 @@
     <a href="../explorer/index.html" aria-current="page">Results explorer</a>
   </nav>
   <h1>Is Big Tech's AI spending paying off?</h1>
-  <p class="page-what">What the study found, in five parts. The pipeline demo shows how the numbers were made.</p>
-  <p class="lead">Not visibly yet. To pay off at today's share prices, US profits must grow almost as fast as in their best nine years on record.</p>
+  <p class="answer">Not visibly yet.</p>
+  <p class="lead">To pay off at today's share prices, US profits must grow almost as fast as in their best nine years on record.</p>
   <dl class="facts" id="facts-answer"></dl>
   <p id="load-error"></p>
 </header>
@@ -416,7 +444,6 @@
   <div class="panel">
     <div class="side">
     <h3>The AI revenue the prices assume</h3>
-    <p class="intro">The answer starts with the AI revenue that would make the five builders' share prices of <span id="valuation-date"></span> reasonable.</p>
     <div class="controls">
       <div class="field">
         <div class="field-head">
@@ -476,7 +503,6 @@
   <div class="panel">
     <div class="side">
     <h3>How often companies grew that fast</h3>
-    <p class="intro">This adds whether that revenue is within reach, against every large US listed company since <span id="base-first-year"></span>.</p>
     <div class="controls">
       <details class="more">
         <summary>Assumptions</summary>
@@ -607,7 +633,7 @@
   <div class="panel">
     <div class="side">
     <h3>Who is adopting AI</h3>
-    <p class="intro">Customers can gain from AI only once they use it, so this adds how many do.</p>
+    <p class="intro">Customers gain from AI only once they use it.</p>
     <div class="controls">
       <div class="field">
         <div class="field-head">
@@ -661,7 +687,6 @@
   <div class="panel">
     <div class="side">
     <h3>Talking about AI against using it</h3>
-    <p class="intro">This adds how much interest in AI has not yet become use.</p>
     <div class="controls">
       <div class="field">
         <div class="field-head">
@@ -797,7 +822,6 @@
   <div class="panel">
     <div class="side">
     <h3>How markets reacted to the spending</h3>
-    <p class="intro">This adds whether investors see extra AI spending as good news or bad.</p>
     <div class="controls">
       <details class="more">
         <summary>More settings</summary>

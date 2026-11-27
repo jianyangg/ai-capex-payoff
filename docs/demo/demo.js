@@ -181,13 +181,8 @@ const keywordWord = () => {
 };
 
 // The project's one question, in the README's and the paper's words. It is
-// on screen on every step, and each beat's `why` says in one short line why
-// that beat matters for it.
+// on screen on every step.
 const QUESTION = "Is Big Tech's AI spending paying off?";
-// Each "why" line says in a few words why the beat matters for the question.
-// Beats that share a reason share one string, so the line stays still between them.
-const WHY_LABEL = "A label says how far a company has got with AI.";
-const WHY_RERUN = "An answer only counts if anyone can rerun it.";
 
 // `paper` describes what the shared report scene shows on that beat (see showPaper).
 // `bigQuestion` marks the two beats that print the question large in the
@@ -198,56 +193,56 @@ const WHY_RERUN = "An answer only counts if anyone can rerun it.";
 // playBuilds). Each entry is [CSS selector, delay in ms, gap in ms between
 // the matched elements]. With reduced motion they are simply there at once.
 const BEATS = [
-  { id: "map", why: () => "No public dataset says which companies really use AI.", step: 0, box: null, scene: "map", bigQuestion: true,
+  { id: "map", step: 0, box: null, scene: "map", bigQuestion: true,
     builds: [["#scene-map .source-well", 500, 140]],
-    caption: () => `Three kinds of data go in. We follow one paragraph through all ${DATA.stages.length} stages.` },
-  { id: "in", why: () => "To judge the payoff, we read what companies say they do with AI.", step: 1, box: "download", scene: "paper", paper: { left: "filing", middle: "counter" },
+    caption: () => `No public dataset says which companies use AI, so we built our own from three sources. We follow one example through all ${DATA.stages.length} stages.` },
+  { id: "in", step: 1, box: "download", scene: "paper", paper: { left: "filing", middle: "counter" },
     builds: [["#counter .sizes", 600, 0]],
-    caption: () => "We downloaded every annual and quarterly report from the SEC. On the left is part of one." },
-  { id: "spark", why: () => "Most of a report is not about AI.", step: 2, box: "spark", scene: "paper", paper: { left: "filing", middle: "passage", right: "spark-facts", example: "main", found: true, neighbours: true, live: true },
-    caption: () => `On ${FACTS.spark_workers} workers, Spark read every report in ${stageOf("spark").minutes} minutes and kept each AI paragraph with its two neighbours.` },
-  { id: "snippet", why: () => "Each snippet is evidence about one company in one quarter.", step: 3, box: "snippets", scene: "paper", paper: { middle: "passage", right: "snippet-facts", example: "main", card: true },
+    caption: () => "A Python script downloaded every annual and quarterly report from the SEC. Here is part of one." },
+  { id: "spark", step: 2, box: "spark", scene: "paper", paper: { left: "filing", middle: "passage", right: "spark-facts", example: "main", found: true, neighbours: true, live: true },
+    caption: () => `Spark, on ${FACTS.spark_workers} workers, read every report in ${stageOf("spark").minutes} minutes and kept each paragraph that mentions AI, with the paragraph before and after it.` },
+  { id: "snippet", step: 3, box: "snippets", scene: "paper", paper: { middle: "passage", right: "snippet-facts", example: "main", card: true },
     builds: [["#snippet-facts", 450, 0]],
-    caption: () => "Each kept paragraph becomes a snippet for a language model to read." },
-  { id: "label", why: () => WHY_LABEL, step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "main", card: true, verdict: true },
+    caption: () => "Each kept paragraph becomes a snippet, i.e. one company's evidence for one quarter." },
+  { id: "label", step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "main", card: true, verdict: true },
     builds: [["#verdict-model", 500, 0]],
-    caption: () => "The model picks one of four stages and underlines its evidence." },
-  { id: "talks", why: () => WHY_LABEL, step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "talks", card: true, verdict: true },
+    caption: () => "A language model labels each snippet with one of four AI stages and underlines its evidence." },
+  { id: "talks", step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "talks", card: true, verdict: true },
     builds: [["#verdict-model", 500, 0]],
-    caption: () => "A risk about AI as a trend is only talk." },
-  { id: "none", why: () => WHY_LABEL, step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "none", card: true, verdict: true },
+    caption: () => "This snippet only mentions AI as a risk, so the label is talks." },
+  { id: "none", step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "none", card: true, verdict: true },
     builds: [["#verdict-model", 500, 0]],
-    caption: () => "Here generative describes cash flow, so the model finds no AI." },
-  { id: "testing", why: () => WHY_LABEL, step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "testing", card: true, verdict: true },
+    caption: () => "Here \"generative\" describes cash flow, not AI, so the label is no AI." },
+  { id: "testing", step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "testing", card: true, verdict: true },
     builds: [["#verdict-model", 500, 0]],
-    caption: () => "An experiment is testing, which is not yet use." },
-  { id: "keyword", why: () => "A crude rule counts companies as AI users when they are not.", step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "testing", card: true, verdict: true, rule: true },
+    caption: () => "A trial is labelled testing, because the company does not use AI yet." },
+  { id: "keyword", step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "testing", card: true, verdict: true, rule: true },
     builds: [["#verdict-rule", 450, 0]],
-    caption: () => `A keyword rule sees ${keywordWord()}, which is about a browser, and says using.` },
-  { id: "score", why: () => "The answer is only as good as these labels.", step: 3, box: "label_sec", scene: "score",
+    caption: () => `A simple keyword rule sees ${keywordWord()} and says using, but here the word is about a browser.` },
+  { id: "score", step: 3, box: "label_sec", scene: "score",
     builds: [["#scene-score .honest > *", 700, 500]],
-    caption: () => `The model got ${percent(DATA.accuracy.model.accuracy)} right against the rule's ${percent(DATA.accuracy.keyword_rule.accuracy)}, but fell short of our own bar.` },
-  { id: "lane", why: () => "Calls are where managers say what AI does for them.", step: 4, box: "label_calls", scene: "lane",
+    caption: () => `On the test set the model got ${percent(DATA.accuracy.model.accuracy)} right and the keyword rule ${percent(DATA.accuracy.keyword_rule.accuracy)}. The model still missed the bar we set in advance.` },
+  { id: "lane", step: 4, box: "label_calls", scene: "lane",
     builds: [["#scene-lane > :nth-child(n+3)", 400, 220]],
-    caption: () => "Calls are licensed, so we labelled them on our own GPU and never show their text." },
-  { id: "crowd", why: () => "If AI pays off, customers must be adopting it.", step: 5, box: "stage_table", scene: "crowd",
-    caption: () => `Joined by company and quarter, AI in regular use rose from ${percent(FACTS.share_using_2022)} in 2022 to ${percent(FACTS.share_using_2025)} in ${DATA.adoption.last_year}.` },
-  { id: "gap", why: () => "If AI pays off, the companies it helps most should pull ahead.", step: 6, box: "analysis", scene: "gap",
+    caption: () => "Earnings calls are licensed data, so a model on our own GPU labelled them, and their text is never shown." },
+  { id: "crowd", step: 5, box: "stage_table", scene: "crowd",
+    caption: () => `After joining the labels by company and quarter, the share of companies using AI went from ${percent(FACTS.share_using_2022)} in 2022 to ${percent(FACTS.share_using_2025)} in ${DATA.adoption.last_year}.` },
+  { id: "gap", step: 6, box: "analysis", scene: "gap",
     builds: [["#scene-gap .side", 700, 0]],
-    caption: () => `After ChatGPT, AI-exposed companies gained ${oneDecimal(DATA.margin.main.effect * 100)} points of margin on the least exposed, too uncertain to call.` },
-  { id: "payoff", why: () => "If AI pays off, customers' profits must grow enough to pay for it.", step: 6, box: "analysis", scene: "payoff",
+    caption: () => `After ChatGPT, the companies most exposed to AI gained ${oneDecimal(DATA.margin.main.effect * 100)} points of margin over the least exposed. That is too uncertain to call a payoff.` },
+  { id: "payoff", step: 6, box: "analysis", scene: "payoff",
     builds: [["#scene-payoff .side", 700, 0]],
-    caption: () => `To justify the AI builders' share prices, US company profits must grow ${percent(DATA.payoff.needed)} a year, against the usual ${percent(DATA.payoff.usual)}.` },
-  { id: "proof", why: () => WHY_RERUN, step: 7, box: null, scene: "proof", proof: true,
+    caption: () => `To justify the builders' share prices, US company profits must grow ${percent(DATA.payoff.needed)} a year. They usually grow ${percent(DATA.payoff.usual)}.` },
+  { id: "proof", step: 7, box: null, scene: "proof", proof: true,
     builds: [["#proof-list li", 600, 160]],
-    caption: () => "The whole pipeline ran again from one Airflow trigger, and every result came out byte for byte the same." },
-  { id: "shot", why: () => WHY_RERUN, step: 7, box: null, scene: "proof", proof: true, shot: true,
-    caption: () => "Airflow's own picture of that run." },
+    caption: () => "Airflow reran the whole pipeline from one trigger, and every result came out byte for byte the same." },
+  { id: "shot", step: 7, box: null, scene: "proof", proof: true, shot: true,
+    caption: () => "This is Airflow's own graph of that run." },
   // The replay ends on the paper's one-line answer (its Conclusion). No "why"
   // line and no caption here: the question sits right above the answer, and
   // the two figures under it already say the rest, so nothing competes with
   // "Not visibly yet".
-  { id: "answer", step: 7, box: null, scene: "answer", proof: true, bigQuestion: true, why: () => "",
+  { id: "answer", step: 7, box: null, scene: "answer", proof: true, bigQuestion: true,
     caption: () => "" },
 ];
 if (!FACTS.results_identical) fail("data.js does not say the rerun reproduced the results, so the proof step cannot claim it");
@@ -262,7 +257,11 @@ for (const stage of DATA.stages) {
   const item = element("li");
   const box = element("button", "box");
   box.type = "button";
-  box.append(element("span", "box-name", stage.name), element("span", "box-tool", stage.tool));
+  // data-name lets the CSS reserve the bold width of the name in every box,
+  // so the bold current name never changes a box's width (see .box-name::after).
+  const name = element("span", "box-name", stage.name);
+  name.dataset.name = stage.name;
+  box.append(name);
   // The state line of the last step: a shape and a word, from the Airflow run.
   const state = element("span", "box-state");
   const skipped = stage.airflow.state === "skipped";
@@ -983,17 +982,14 @@ function show(forward) {
   $("shot").classList.toggle("show", Boolean(beat.shot));
   settleCrowd();
 
-  // The caption is swapped in place with a short fade. It never slides.
-  // The "why" line fades only when its words change, so a run of beats that
-  // share one reason keeps it perfectly still.
-  const why = $("why");
-  const whyChanged = why.textContent !== beat.why();
-  why.textContent = beat.why();
-  caption.textContent = beat.caption();
-  for (const line of whyChanged ? [why, caption] : [caption]) {
-    line.classList.remove("swap");
-    if (!calm.matches) { void line.offsetWidth; line.classList.add("swap"); }
-  }
+  // The caption is the slide's title, swapped in place with a short fade. It
+  // never slides. On the two beats that print the question large, the title
+  // row gives its room to the scene, and step 0's text sits under the question.
+  caption.textContent = beat.bigQuestion ? "" : beat.caption();
+  $("page").classList.toggle("big-question", Boolean(beat.bigQuestion));
+  if (beat.id === "map") $("map-lead").textContent = beat.caption();
+  caption.classList.remove("swap");
+  if (!calm.matches) { void caption.offsetWidth; caption.classList.add("swap"); }
 
   // The small copy of the question in the header steps aside on the two
   // beats that print it large, so it is never on screen twice.

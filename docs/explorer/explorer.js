@@ -350,8 +350,17 @@ function syncControls() {
 }
 
 // Write a panel's result: one large figure and the sentence that says what it measures.
+// The figure is split at its first space, so the number itself ("0", "$3.2tn",
+// "+2.1") is drawn large and the rest ("of 506", "a year", "points") smaller on
+// the same baseline. The eye lands on the number first, and the figure takes
+// less width.
 function setFigure(id, value, sentence) {
-  d3.select(`${id} .figure-value`).text(value);
+  const split = value.indexOf(" ");
+  const main = split === -1 ? value : value.slice(0, split);
+  const rest = split === -1 ? "" : value.slice(split + 1);
+  const figure = d3.select(`${id} .figure-value`).text("");
+  figure.append("span").attr("class", "figure-main").text(main);
+  if (rest) figure.append("span").attr("class", "figure-rest").text(rest);
   d3.select(`${id} .figure-text`).text(sentence);
 }
 
@@ -1899,9 +1908,7 @@ function queueIndexCheck() {
 // ----------------------------------------------------------------- the page
 // The parts that never change with the viewer's choices.
 function fillFixedText() {
-  d3.select("#valuation-date").text(longDate(DATA.valuation_date));
   d3.select("#min-firms").text(DATA.min_firms);
-  d3.select("#base-first-year").text(BASE.first_year);
   // The key lists the stages in the order they are stacked in the chart, top band first.
   d3.select("#legend-stages").selectAll("li").data(DATA.stages).join("li")
     .html((stage) => `<span class="swatch" style="background:${STAGE_STYLE[stage].colour}"></span>` +

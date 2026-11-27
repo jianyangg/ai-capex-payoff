@@ -65,7 +65,6 @@
     --type-body: 1.125rem;      /* 18 px: text inside the stage */
     --type-read: 1.1875rem;     /* 19 px: the passage, which the room reads */
     --type-lead: 1.375rem;
-    --type-why: 1.25rem;        /* 20 px: the quiet line over the caption */
     --type-caption: 1.75rem;    /* 28 px: the one sentence under each step */
     --type-figure: 4.5rem;
     --weight-strong: 650;
@@ -99,13 +98,13 @@
   .num { font-variant-numeric: tabular-nums lining-nums; }
 
   /* ----------------------------------------------------------- the page grid
-     Five rows: the title line with the replay badge, the 7 stage boxes, the
-     stage area, the caption, and the foot line with the clock. */
+     Five rows: the title line with the replay badge, the 7 stage names, the
+     slide's title (the caption), the drawing, and the foot line with the clock. */
   #page {
     /* clip: the closed notes drawer waits off the right edge, and without
        this the window could still be scrolled sideways to it. */
     position: relative; width: 80rem; height: 45rem; padding: 0 1.75rem; overflow: clip;
-    display: grid; grid-template-rows: 2.75rem 5.25rem minmax(0, 1fr) 6.5rem 2.25rem;
+    display: grid; grid-template-rows: 2.75rem 4.75rem 4.75rem minmax(0, 1fr) 2.25rem;
   }
   .top { display: flex; align-items: center; justify-content: space-between; font-size: var(--type-small); }
   /* The project's one question stays here on every step, small and quiet. */
@@ -127,7 +126,6 @@
   .site a:hover { color: var(--text); background: var(--fill); }
   .site a[aria-current="page"] { color: var(--text); background: var(--fill); font-weight: var(--weight-strong); }
   .site a:focus-visible { outline: 0.1875rem solid var(--accent); outline-offset: 0.125rem; }
-  #scene-map .page-what { font-size: var(--type-lead); color: var(--text-secondary); margin-top: 0.6rem; max-width: 60rem; }
 
   /* ---------------------------------------------------------- the stage boxes
      Seven plain boxes, the paper's architecture figure without its side
@@ -139,6 +137,10 @@
   /* Each box is as wide as its own words plus an equal share of the spare
      room, so the gaps (and the arrows in them) are all the same and no
      name or tool is ever cut short. */
+  /* Each box gets an equal share of the spare room and centres its name, so
+     the space from one name to the next is the same all along the rail, and
+     each arrow sits halfway between two names. No fills and no hover: the
+     current stage is the one bold, dark name (the lit copy below). */
   .rail { list-style: none; display: flex; gap: 1.25rem; align-items: flex-start; }
   .rail li { position: relative; flex: 1 1 auto; min-width: 0; }
   /* The arrow between two boxes, centred in the 1.25rem gap: the chevron's
@@ -149,54 +151,37 @@
     transform: rotate(45deg);
   }
   .box {
-    display: flex; flex-direction: column; justify-content: center; width: 100%; height: 4.25rem; padding: 0 0.75rem; border: 0; text-align: left; cursor: pointer;
-    background: var(--fill); border-radius: var(--radius-control); color: var(--text-secondary);
-    transition: background-color var(--t-fade) var(--ease-out), color var(--t-fade) var(--ease-out);
+    display: flex; flex-direction: column; justify-content: center; align-items: center; width: 100%; height: 4.25rem; padding: 0; border: 0; text-align: center; cursor: pointer;
+    background: transparent; color: var(--text-secondary);
   }
-  .box:hover { background: var(--fill-strong); }
-  .box:focus-visible { outline: 0.1875rem solid var(--accent); outline-offset: 0.125rem; }
-  .box-name { display: block; font-size: 1.0625rem; line-height: 1.25; font-weight: var(--weight-strong); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .box-tool { display: block; font-size: var(--type-note); line-height: 1.3; margin-top: 0.2rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* The tool line is printed only in the lit box (the white-on-dark copy
-     below), so the rail reads as seven names and the one tool shown is the
-     one the presenter is talking about. It keeps its space in every box, so
-     the boxes keep their widths and the slide of the lit box stays exact. */
-  .rail:not(.rail-lit) .box-tool { visibility: hidden; }
-  /* With its tool line hidden, a plain box's name is moved down by half that
-     line, so it sits in the middle of the box. The lit copy keeps the name
-     at the top above its tool line; the swap happens under the moving edge
-     of the dark shape, so it is not seen as a jump. On the last step the
-     state line fills the bottom of every box, so the names go back up. */
-  .rail:not(.rail-lit):not(.proof) .box-name { transform: translateY(0.71rem); }
+  .box:focus-visible { outline: 0.1875rem solid var(--accent); outline-offset: 0.125rem; border-radius: var(--radius-control); }
+  .box-name { display: block; font-size: 1.0625rem; line-height: 1.25; font-weight: 500; color: var(--text-muted); white-space: nowrap; }
+  /* An invisible bold copy of the name gives every box the width of its bold
+     name, so the current name turning bold never moves anything. */
+  .box-name::after { content: attr(data-name); display: block; height: 0; overflow: hidden; visibility: hidden; font-weight: var(--weight-strong); }
+  /* On the last step, names move up to make room for each stage's state line. */
+  .rail.proof .box { justify-content: flex-start; padding-top: 0.8rem; }
   /* The state line of the last step takes the tool line's place. It is laid
      over the tool line rather than replacing it, so each box keeps the width
      its tool name gave it and the rail does not reflow on the last step. */
   .box { position: relative; }
-  .box-state { display: none; position: absolute; left: 0.75rem; bottom: 0.7rem; align-items: center; gap: 0.35rem; font-size: var(--type-small); line-height: 1.3; font-weight: var(--weight-strong); color: var(--text); white-space: nowrap; }
+  .box-state { display: none; position: absolute; left: 50%; transform: translateX(-50%); bottom: 0.7rem; align-items: center; gap: 0.35rem; font-size: var(--type-small); line-height: 1.3; font-weight: var(--weight-strong); color: var(--text); white-space: nowrap; }
   .box-state svg { width: 1.05rem; height: 1.05rem; flex: none; }
-  /* The lit box is one dark shape that slides from box to box, so the room
-     sees the replay move one stage along the pipeline. It is drawn as a
-     second copy of the rail in white on dark (#rail-lit), laid exactly over
-     the first and cut down by a clip to the lit box and its pointer. Moving
-     the clip moves the dark shape, and each letter turns white exactly where
-     the shape's edge passes, so no text is ever white on a light box.
-     clip-path is a transition, so a key pressed mid-slide retargets it from
-     where it is. */
+  /* The current stage is a second copy of the rail (#rail-lit) with bold,
+     dark names, laid exactly over the first and cut down by a clip to the
+     one current box. Changing the clip swaps which name is bold, at once. */
   .rail-lit {
     position: absolute; inset: 0; pointer-events: none; opacity: 0;
     clip-path: inset(0 100% 0 0 round var(--radius-control));
-    transition: clip-path var(--t-travel) var(--ease-travel), opacity var(--t-fade) var(--ease-out);
   }
   .rail-lit.on { opacity: 1; }
   .rail-lit li::before { display: none; }
-  .rail-lit .box { background: var(--stage-using); color: #ffffff; }
-  .rail-lit .box-name { color: #ffffff; }
-  .rail-lit li::after {
-    content: ""; position: absolute; left: 50%; top: 4.25rem; margin-left: -0.5rem;
-    border: 0.5rem solid transparent; border-top-color: var(--stage-using); border-bottom: 0;
-  }
-  .rail.proof .box-tool { visibility: hidden; }
-  .rail.proof .box-state { display: flex; }
+  /* The lit copy has the page's own white behind it, so it covers the quiet
+     name underneath, and the current name shows bold and dark with its tool
+     line. Bold plus the extra line marks it, not colour alone. */
+  .rail-lit .box { background: var(--surface); color: var(--text-secondary); }
+  .rail-lit .box-name { color: var(--text); font-weight: var(--weight-strong); }
+    .rail.proof .box-state { display: flex; }
   /* A skipped stage loses its fill: an empty box next to six filled ones,
      with the dashed mark and the word "skipped", so it reads by shape and
      word, not by an outline. */
@@ -300,6 +285,11 @@
   .size-bar { height: 1.5rem; border-radius: var(--radius-swatch); background: var(--context); }
   .size-bar.stored { background: var(--stage-using); }
 
+  /* Words quoted from a company's report are set in a book face inside a thin
+     page frame, so the room never mistakes the report's words for the
+     slide's own. Everything the slide says itself stays in the sans. */
+  .excerpt { border-radius: var(--radius-control); box-shadow: inset 0 0 0 0.0625rem var(--context); padding: 0.4rem 0; }
+  .excerpt .neighbour, .excerpt .passage-text { font-family: "Iowan Old Style", Charter, Georgia, serif; }
   .passage-head { font-size: var(--type-small); line-height: 1.3; min-height: 2.6rem; color: var(--text-secondary); }
   .passage-head strong { font-weight: var(--weight-strong); }
   .passage-head a { color: var(--text); font-weight: var(--weight-strong); text-decoration: none; }
@@ -321,7 +311,7 @@
   /* The word the keyword rule reacted to: white on black, unlike any other mark. */
   .passage-text .kw { border-radius: 0.2em; }
   .keyword-on .passage-text .kw { background: var(--text); color: #ffffff; padding: 0.05em 0.25em; font-weight: var(--weight-strong); }
-  .live { font-size: var(--type-small); line-height: 1.35; color: var(--text-secondary); padding: 0 1rem; }
+  .live { font-size: var(--type-small); line-height: 1.35; color: var(--text-secondary); padding: 0 1rem; margin-top: 0.6rem; }
   .live b { color: var(--text); font-weight: var(--weight-strong); }
 
   .verdict + .verdict { margin-top: 1.5rem; }
@@ -477,23 +467,25 @@
   .shot-key .skipped { background: #ffd6e6; box-shadow: inset 0 0 0 0.125rem #e86aa0; }
 
   /* ---------------------------------------------------------------- caption
-     One sentence per beat, 28 pixels at 1280 wide. It is swapped, not moved:
-     text the room is reading never slides. */
-  /* Anchored to the top of its row, so the "why" line and the caption's
-     first line stay in the same place whether the caption takes one line
-     or two: the room's eyes go back to the same spot on every beat. */
-  .says { align-self: start; padding-top: 0.25rem; }
-  /* The quiet line over the caption: why this step matters for the question. */
-  #why { font-size: var(--type-why); line-height: 1.3; color: var(--text-secondary); margin-bottom: 0.25rem; min-height: 1.3em; }
+     The caption is the slide's title: one or two plain sentences at the top
+     of the slide, between the stage names and the drawing, with no box
+     around it. It is swapped with a short fade, never moved. On the two
+     big-question steps the title row is hidden and the drawing takes its
+     room. */
+  .says { grid-row: 3; align-self: start; }
+  #stage { grid-row: 4; }
+  #page.big-question .says { display: none; }
+  #page.big-question #stage { grid-row: 3 / 5; }
   #caption {
-    font-size: var(--type-caption); line-height: 1.24; font-weight: 500; letter-spacing: -0.01em;
-    max-width: 74rem; text-wrap: balance;
+    font-size: var(--type-caption); line-height: 1.24; font-weight: var(--weight-strong); letter-spacing: -0.015em;
+    max-width: 70rem; text-wrap: pretty;
   }
-  #caption.swap, #why.swap { animation: caption-in 260ms var(--ease-out); }
+  #caption.swap { animation: caption-in 260ms var(--ease-out); }
   @keyframes caption-in { from { opacity: 0; } to { opacity: 1; } }
+  #map-lead { font-size: var(--type-lead); line-height: 1.4; color: var(--text-secondary); margin-top: 0.75rem; max-width: 56rem; }
 
   /* ------------------------------------------------------------------- foot */
-  .foot { display: flex; align-items: center; justify-content: space-between; font-size: var(--type-note); color: var(--text-muted); }
+  .foot { grid-row: 5; display: flex; align-items: center; justify-content: space-between; font-size: var(--type-note); color: var(--text-muted); }
   .foot-left { display: flex; align-items: center; gap: 0.75rem; }
   .nav { width: 2rem; height: 2rem; border: 0; border-radius: var(--radius-inner); background: transparent; color: var(--text-secondary); cursor: pointer; display: grid; place-items: center; }
   .nav:hover { background: var(--fill); color: var(--text); }
@@ -569,7 +561,7 @@
     <!-- Step 0: where the data comes from -->
     <section class="scene" id="scene-map">
       <h1 class="question-text"></h1>
-      <p class="page-what">This page replays how the pipeline reached its answer. The results explorer shows the answer.</p>
+      <p id="map-lead"></p>
       <!-- Three sources, each a name and one line. The lock and the word
            "Licensed" mark the one source whose text is never shown (step 4);
            the other two are public, which needs no label. -->
@@ -614,9 +606,11 @@
         </div>
         <div class="part" id="passage">
           <div class="passage-head part" id="passage-head"></div>
-          <p class="neighbour part" id="before"></p>
-          <p class="passage-text" id="passage-text"></p>
-          <p class="neighbour part" id="after"></p>
+          <div class="excerpt">
+            <p class="neighbour part" id="before"></p>
+            <p class="passage-text" id="passage-text"></p>
+            <p class="neighbour part" id="after"></p>
+          </div>
           <p class="live" id="live"></p>
         </div>
       </div>
@@ -642,7 +636,7 @@
           <div class="kappa-scale" id="kappa-scale"></div>
           <p class="verdict-check miss"><svg><use href="#i-cross"/></svg><span id="kappa-text"></span></p>
         </div>
-        <p>The reference labels came from another model, Claude Fable 5.2, not from people, so the two may share blind spots.</p>
+        <p>The reference labels came from another model, Claude Fable 5.2, because language models have matched expert labels better than paid human coders. The two models may still share blind spots.</p>
       </div>
     </section>
 
@@ -739,7 +733,6 @@
   </main>
 
   <div class="says" aria-live="polite">
-    <p id="why"></p>
     <p id="caption"></p>
   </div>
 
