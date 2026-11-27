@@ -8,7 +8,7 @@ Is Big Tech's AI spending paying off? This is the final project for EECS E6893 B
 
 **Not visibly yet, and the bar it has to clear is close to the best decade US companies have ever had.**
 
-- **What the share prices require (Q1).** The share prices of Microsoft, Alphabet, Amazon, Meta and Oracle on 23 Nov 2026 only make sense if AI brings them $1.7tn to $6.8tn of revenue a year by 2035, $3.2tn in the middle case. No US company of similar size has kept up that growth for nine years since 1980. In the middle case, US businesses would pay about $1.3tn for AI in 2035, so their profits would have to grow 6.2% a year after inflation for nine years, against the usual 3.3%. That happened in only 2 of the 70 nine-year stretches since 1947.
+- **What the share prices require (Q1).** The share prices of Microsoft, Alphabet, Amazon, Meta and Oracle on 23 Nov 2026 only make sense if AI brings them $1.7tn to $6.8tn of revenue a year by 2035, $3.2tn in the middle case. No US company of similar size has kept up that growth for nine years since 1980. In the middle case, US businesses would pay about $1.3tn for AI in 2035, so their profits would have to grow 6.2% a year after inflation for nine years, against the usual 3.3%. That happened in only 2 of the 70 nine-year stretches since 1947, 1958 to 1967 (7.1%) and 2001 to 2010 (6.9%), and both began in a recession year (1958 and 2001), so part of their growth may be a rebound.
 - **Whether customers are gaining (Q2).** Companies are adopting AI fast. The share of company-quarters where filings or calls show AI in regular use rose from 12.0% in 2022 to 28.3% in 2025. But firms in AI-exposed industries show no clear gain since ChatGPT (operating margin +2.1 points, p 0.16). The heaviest users are ahead by 7.8% on revenue per employee, a link rather than proof.
 - **Whether investors react (Q3).** Shareholders and lenders have not reacted to the builders spending more than analysts expected.
 
@@ -52,7 +52,7 @@ The required revenue is at the level of the five largest firms' all-time record 
 | Central | $1.34tn | $1.92 | 28% | 6.2% | 3% (2 of 70) |
 | High | $3.77tn | $5.42 | 105% | 11.9% | None |
 
-The best nine-year stretch on record managed 7.1% (1958 to 1967). In the high case profits would have to double, which has never happened.
+The two stretches that reached the central case's 6.2% are 1958 to 1967 (7.1%, the best on record) and 2001 to 2010 (6.9%). Both began in a recession year, 1958 and 2001, so part of their growth may be a rebound from a low. In the high case profits would have to double, which has never happened.
 
 The profit figures count the gain before the AI bill is paid, i.e. the extra cash flow AI must create. Profits are BEA corporate profits (FRED `A051RC1A027NBEA`), projected to 2035 at their own 1995 to 2025 growth. As a cross-check in productivity terms, the central case needs output per hour worked to grow about 0.5 points a year faster, about a third of the extra growth of the 1995 to 2004 computer and internet boom. The chart is [`q1_customer_payoff`](results/figures/q1_customer_payoff.png), and the tables are [`q1_customer_payoff.csv`](results/q1_customer_payoff.csv), [`q1_profit_growth_history.csv`](results/q1_profit_growth_history.csv) and [`q1_productivity_history.csv`](results/q1_productivity_history.csv). The Q1 charts are [`q1_required_path`](results/figures/q1_required_path.png), [`q1_base_rate`](results/figures/q1_base_rate.png) and [`q1_level_check`](results/figures/q1_level_check.png).
 

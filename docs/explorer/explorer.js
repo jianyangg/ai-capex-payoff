@@ -647,12 +647,40 @@ function payoffVerdict(row) {
     : "Customers could pay if profits grow as fast as they have done before.";
 }
 
+// The past nine-year stretches at least as fast as `growth`, fastest first.
+// A reader wants to know WHICH years matched the bar, not only how many, so
+// they are named whenever there are few enough to read in one sentence.
+const MAX_NAMED_STRETCHES = 3;
+function fastStretches(growth) {
+  return DATA.profit_history.filter((stretch) => stretch.real_growth >= growth)
+    .sort((a, b) => b.real_growth - a.real_growth);
+}
+function stretchYears(stretch) {
+  return `${stretch.start_year} to ${stretch.end_year}`;
+}
+// e.g. "1958 to 1967 (7.1%) and 2001 to 2010 (6.9%)".
+function listStretches(stretches, withGrowth) {
+  const names = stretches.map((stretch) =>
+    stretchYears(stretch) + (withGrowth ? ` (${percent1(stretch.real_growth)})` : ""));
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
+// " (1958 to 1967 and 2001 to 2010)", or nothing when there are none or too many to list.
+function namedYears(stretches) {
+  return stretches.length > 0 && stretches.length <= MAX_NAMED_STRETCHES ? ` (${listStretches(stretches, false)})` : "";
+}
+
 // The sentence beside the large "2 of 70" figure.
 function payoffSentence(row) {
   // The usual pace is not repeated here: the chart marks it.
+  const fast = fastStretches(row.needed_real_profit_growth);
+  const which = fast.length === 0 ? ""
+    : fast.length <= MAX_NAMED_STRETCHES
+      ? `${fast.length === 1 ? "It was" : "They were"} ${listStretches(fast, true)}. `
+      : `The fastest was ${listStretches(fast.slice(0, 1), true)}. `;
   return `nine-year stretches since ${DATA.profit_history[0].start_year} saw US profits grow the ` +
     `${percent1(row.needed_real_profit_growth)} a year after inflation that customers would need. ` +
-    payoffVerdict(row);
+    which + payoffVerdict(row);
 }
 
 // The three smaller figures that lead to the needed growth rate.
@@ -1822,7 +1850,8 @@ function answerFacts() {
     {
       value: `${stretchesReaching(payoff)} of ${DATA.profit_history.length}`,
       meaning: `nine-year stretches since ${DATA.profit_history[0].start_year} saw the ` +
-        `${percent1(payoff.needed_real_profit_growth)} a year profit growth that customers would need`,
+        `${percent1(payoff.needed_real_profit_growth)} a year profit growth that customers would need` +
+        namedYears(fastStretches(payoff.needed_real_profit_growth)),
     },
     {
       value: effectText(MARGIN_OUTCOME, margin.effect),

@@ -324,7 +324,7 @@ $("question").textContent = QUESTION;
 for (const place of document.querySelectorAll(".question-text")) place.textContent = QUESTION;
 // The two figures behind the answer, one from each result of step 6.
 $("answer-facts").append(
-  fact(percent(DATA.payoff.needed) + " a year", "profit growth the share prices need, close to the best nine years on record"),
+  fact(percent(DATA.payoff.needed) + " a year", "profit growth the share prices need, reached only in " + fastStretchYears()),
   fact(signed(DATA.margin.main.effect * 100) + " points", "margin gain of AI-exposed companies so far, too uncertain to call"));
 $("badge-text").textContent = `Replay of the ${runDate} run`;
 
@@ -687,6 +687,16 @@ const crowd = (function buildCrowd() {
   $("gap-check").textContent = `Not significant, p = ${d3.format(".2f")(gap.main.p_wild)}`;
 })();
 
+// The past nine-year stretches at least as fast as the profit growth needed,
+// fastest first, named by their years (e.g. "1958 to 1967 and 2001 to 2010"),
+// so the audience hears which years matched the bar, not only how many.
+function fastStretchYears() {
+  const names = DATA.payoff.stretches.filter((stretch) => stretch.real_growth >= DATA.payoff.needed)
+    .sort((a, b) => b.real_growth - a.real_growth)
+    .map((stretch) => `${stretch.start_year} to ${stretch.end_year}`);
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
 // ------------------------------------------------ building: the payoff chart
 (function buildPayoff() {
   const margin = { top: 10, right: 80, bottom: 34, left: 190 };
@@ -728,8 +738,11 @@ const crowd = (function buildCrowd() {
   svg.append("line").attr("x1", x.range()[0]).attr("x2", x.range()[1]).attr("y1", floor + radius + 5).attr("y2", floor + radius + 5).attr("stroke", token("--grid"));
   svg.append("g").attr("class", "axis bare").attr("transform", `translate(0,${floor + radius + 10})`)
     .call(d3.axisBottom(x).ticks(6).tickSize(0).tickFormat((value) => (value < 0 ? "−" : "") + Math.abs(value) + "%"));
-  svg.append("text").attr("class", "mark-label").attr("x", needX + 10).attr("y", floor - 78).text(`${payoff.n_reaching} of ${payoff.n_stretches} were`);
-  svg.append("text").attr("class", "mark-label").attr("x", needX + 10).attr("y", floor - 58).text("this fast");
+  // The count, then one line per fast stretch, so the audience reads which years they were.
+  const labelLines = [`${payoff.n_reaching} of ${payoff.n_stretches} were this fast`,
+    ...fastStretchYears().split(" and ").map((years, i) => (i === 0 ? years : `and ${years}`))];
+  labelLines.forEach((line, i) => svg.append("text").attr("class", "mark-label").attr("x", needX + 10)
+    .attr("y", floor - 58 - (labelLines.length - 1 - i) * 20).text(line));
 
   $("payoff-sub").textContent = `Each dot is a nine-year stretch since ${payoff.stretches[0].start_year}`;
   $("payoff-figure").textContent = percent(payoff.needed);
