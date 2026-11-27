@@ -2,52 +2,25 @@
 
 Is Big Tech's AI spending paying off? This is the final project for EECS E6893 Big Data Analytics (Columbia, Fall 2026) by Jian Yang Lim, Vy Dang and William Deng.
 
-The project reads SEC filings, earnings calls and market data for 1,764 US companies. A Spark job pulls the passages that mention AI out of the filings. Language models then label how far each company has got with AI, from only talking about it to using it in regular work. The analysis uses those labels and the companies' results to answer three questions:
-
-1. **Q1.** How much AI revenue do the share prices of Microsoft, Alphabet, Amazon, Meta and Oracle require, and has any large company ever grown that fast?
-2. **Q2.** Did companies in AI-exposed industries pull ahead after ChatGPT's release on 30 Nov 2022, and do the companies that actually use AI do better than the ones that don't?
-3. **Q3.** Do shareholders and lenders react when these companies spend more than analysts expected?
-
-The same code ran twice. The laptop trial (14 to 23 Nov 2026) used 106 companies, i.e. the 6 Big Tech firms plus 100 drawn at random. The full run on Google Cloud (24 to 26 Nov 2026) used all 1,764 study firms. Only a settings file differs between the two.
-
-To set the project up and run it yourself, follow [SETUP.md](SETUP.md).
+**Start here:** [the paper](paper/main.pdf), [the results explorer](docs/explorer/index.html), [the live demo](docs/demo/index.html) and [the walkthrough](docs/walkthrough.html). The three pages open from a clone by double-clicking, because GitHub shows HTML files as source code.
 
 ## The answer
 
 **Not visibly yet, and the bar it has to clear is close to the best decade US companies have ever had.**
 
-The share prices of Microsoft, Alphabet, Amazon, Meta and Oracle on 23 Nov 2026 only make sense if AI brings them $1.7tn to $6.8tn of revenue a year by 2035, $3.2tn in the middle case (Q1). That revenue is a cost to their customers, and customers keep paying only if AI earns them more than it costs. In the middle case, US businesses would pay the five builders about $1.3tn for AI in 2035, i.e. about $1.92 of every $100 of their sales. If each $1 spent on AI has to bring back $1.50 of extra cash flow, AI must make US corporate profits 28% higher in 2035 than they would otherwise be. That means profits growing 6.2% a year after inflation for nine years, instead of their usual 3.3%. US corporate profits have grown that fast in only 2 of the 70 nine-year stretches since 1947, and the best stretch on record managed 7.1% (1958 to 1967). With milder assumptions, where customers only break even, the bar drops to 4.1% a year, a pace reached in 22 of the 70 stretches. With demanding ones, profits would have to double, which has never happened.
-
-The companies that buy AI have started to adopt it fast. The share of company-quarters where filings or calls show AI in regular use rose from 12.0% in 2022 to 28.3% in 2025. Their results do not yet show a clear gain (Q2). Operating margin is measured after the AI bill is paid, so it tells us whether AI is paying for itself. Firms in AI-exposed industries moved +2.1 points against the least exposed since ChatGPT, which is not statistically significant but shows no sign of AI costs eating into margins. The heaviest users are ahead by 7.8% on revenue per employee, a link rather than proof. Shareholders and lenders have not reacted to the builders spending more than expected (Q3).
+- **What the share prices require (Q1).** The share prices of Microsoft, Alphabet, Amazon, Meta and Oracle on 23 Nov 2026 only make sense if AI brings them $1.7tn to $6.8tn of revenue a year by 2035, $3.2tn in the middle case. No US company of similar size has kept up that growth for nine years since 1980. In the middle case, US businesses would pay about $1.3tn for AI in 2035, so their profits would have to grow 6.2% a year after inflation for nine years, against the usual 3.3%. That happened in only 2 of the 70 nine-year stretches since 1947.
+- **Whether customers are gaining (Q2).** Companies are adopting AI fast. The share of company-quarters where filings or calls show AI in regular use rose from 12.0% in 2022 to 28.3% in 2025. But firms in AI-exposed industries show no clear gain since ChatGPT (operating margin +2.1 points, p 0.16). The heaviest users are ahead by 7.8% on revenue per employee, a link rather than proof.
+- **Whether investors react (Q3).** Shareholders and lenders have not reacted to the builders spending more than analysts expected.
 
 So AI spending has not visibly paid off yet, and it is too early to rule out that it will. For it to pay off at the size today's share prices assume, AI has to make US companies roughly as profitable as in their best nine years on record, and keep it up to 2035.
 
-## How to understand this repository
+## How we answered it
 
-Read the files in this order. Each one goes deeper than the one before it.
+The project reads SEC filings, earnings calls and market data for 1,764 US companies. A Spark job pulls the passages that mention AI out of the filings. Language models then label how far each company has got with AI, from only talking about it to using it in regular work. The analysis uses those labels and the companies' results to answer three questions:
 
-1. This README gives the question, the answer, the main numbers and a map of the folders. Everything in the repository serves one question, "Is Big Tech's AI spending paying off?", which the project splits into Q1 to Q3 (listed at the top).
-2. [`paper/main.pdf`](paper/main.pdf) is the 9-page report and the fullest account of the methods, results and limits. GitHub shows it in the browser. Its LaTeX source is [`paper/main.tex`](paper/main.tex).
-3. [`docs/demo/index.html`](docs/demo/index.html) is the live demo for the class presentation. It shows how we got the answer. It is a guided, 3-minute replay of the recorded full run that follows one paragraph of one SEC report through each stage of the pipeline (download, Spark, the language-model label, the adoption timeline) and ends on the answer. The presenter moves through it with the arrow keys, and only one thing is on screen at a time. Press `d` for the notes behind each step.
-4. [`docs/explorer/index.html`](docs/explorer/index.html) is the results explorer. It shows what we found, and lets you test it. It opens with the question and the short answer, then lays out the 10 result sections under the five questions that build the answer (what the share prices require, whether customers could pay, whether customers are gaining, whether investors react, and how we know), and closes with the answer so far. Every control can be changed, e.g. the discount rate or the sector, so a reader can check how much the answer depends on our choices.
-
-   Both pages keep the main question, "Is Big Tech's AI spending paying off?", in view, and each part says what it adds to the answer. Both open from a clone by double-clicking, with no server and no internet, and both show the full run. GitHub only shows HTML files as source code.
-5. [`docs/walkthrough.html`](docs/walkthrough.html) is an illustrated tour of the project from the data to the results. Open it from a clone in the same way.
-6. [SETUP.md](SETUP.md) says how to install the code and run every step, on a laptop or on Google Cloud.
-7. For depth, three documents explain the choices behind each step.
-   - [`docs/execution-plan.md`](docs/execution-plan.md) says why each step is done the way it is, step by step.
-   - The progress dashboard, [`docs/progress-dashboard/index.html?run=cloud`](docs/progress-dashboard/index.html), gives each step's status, result and the decisions made on the way. Open the file in a browser and add `?run=cloud` to the address for the full run. Without it, the page shows the laptop trial.
-   - [`labeling/labeling_guide.md`](labeling/labeling_guide.md) says how a passage gets its AI stage.
-8. For the code, start at [`dags/capex_pipeline.py`](dags/capex_pipeline.py), the Airflow pipeline. It lists the pipeline's 23 tasks, and its last lines give the order they run in. Most tasks run one script in `src/` as `python -m src.<folder>.<script>`. Two differ. `spark_extract` runs the Spark job on the laptop in the trial, and through [`scripts/run_spark_on_dataproc.sh`](scripts/run_spark_on_dataproc.sh) on Dataproc in the full run. `wait_for_call_labels` only waits until the Colab notebook has labelled every call passage. A few steps are run by hand and are not in the pipeline. These are the accuracy check (`src/llm/draw_test_set.py` and `src/llm/score_accuracy.py`), the BigQuery load, the explorer and demo builds, the paper's statistics (`src/analysis/paper_stats.py`) and the Spark speed test. [SETUP.md](SETUP.md) gives the command for each.
-
-Other places to look:
-
-| To see | Open |
-|---|---|
-| What is left to do, with deadlines | [`TODO.md`](TODO.md) |
-| The full run's result tables and charts | [`results/`](results/) and [`results/figures/`](results/figures/) |
-| The trial's result tables and charts, kept for comparison | [`results/trial/`](results/trial/) and [`results/trial/figures/`](results/trial/figures/) |
-| The Airflow screenshots of the trial run and the cloud run | [`docs/screenshots/`](docs/screenshots/) |
+1. **Q1.** How much AI revenue do the share prices of Microsoft, Alphabet, Amazon, Meta and Oracle require, and has any large company ever grown that fast?
+2. **Q2.** Did companies in AI-exposed industries pull ahead after ChatGPT's release on 30 Nov 2022, and do the companies that actually use AI do better than the ones that don't?
+3. **Q3.** Do shareholders and lenders react when these companies spend more than analysts expected?
 
 ## What the full run found
 
@@ -78,6 +51,8 @@ The required revenue is at the level of the five largest firms' all-time record 
 | Low | $0.52tn | $0.75 | 7% | 4.1% | 31% (22 of 70) |
 | Central | $1.34tn | $1.92 | 28% | 6.2% | 3% (2 of 70) |
 | High | $3.77tn | $5.42 | 105% | 11.9% | None |
+
+The best nine-year stretch on record managed 7.1% (1958 to 1967). In the high case profits would have to double, which has never happened.
 
 The profit figures count the gain before the AI bill is paid, i.e. the extra cash flow AI must create. Profits are BEA corporate profits (FRED `A051RC1A027NBEA`), projected to 2035 at their own 1995 to 2025 growth. As a cross-check in productivity terms, the central case needs output per hour worked to grow about 0.5 points a year faster, about a third of the extra growth of the 1995 to 2004 computer and internet boom. The chart is [`q1_customer_payoff`](results/figures/q1_customer_payoff.png), and the tables are [`q1_customer_payoff.csv`](results/q1_customer_payoff.csv), [`q1_profit_growth_history.csv`](results/q1_profit_growth_history.csv) and [`q1_productivity_history.csv`](results/q1_productivity_history.csv). The Q1 charts are [`q1_required_path`](results/figures/q1_required_path.png), [`q1_base_rate`](results/figures/q1_base_rate.png) and [`q1_level_check`](results/figures/q1_level_check.png).
 
@@ -134,6 +109,37 @@ The Spark speed test (Step 21) ran the same job on the 2024 filings (0.91 GB) on
 
 Four times the CPUs made the job twice as fast, at almost twice the cost per GB. Two things do not get faster with more machines. Every run lists and reads the same files from the bucket, and Spark spends time starting the job and handing out tasks. On a job this small those parts are a large share of the run time. The chart is [`sys_spark_scaling`](results/figures/sys_spark_scaling.png), and the table is [`spark_scaling.csv`](results/spark_scaling.csv).
 
+## Run it yourself
+
+Follow [SETUP.md](SETUP.md) to install the code and run every step, on a laptop or on Google Cloud. The same code ran twice. The laptop trial (14 to 23 Nov 2026) used 106 companies, i.e. the 6 Big Tech firms plus 100 drawn at random. The full run on Google Cloud (24 to 26 Nov 2026) used all 1,764 study firms. Only a settings file differs between the two. The WRDS steps need your own WRDS account.
+
+## How to read this repository
+
+Read the files in this order. Each one goes deeper than the one before it.
+
+1. This README gives the question, the answer, the main numbers, how the system is built and a map of the folders. Everything in the repository serves one question, "Is Big Tech's AI spending paying off?", which the project splits into Q1 to Q3 (listed under "How we answered it").
+2. [`paper/main.pdf`](paper/main.pdf) is the 9-page report and the fullest account of the methods, results and limits. GitHub shows it in the browser. Its LaTeX source is [`paper/main.tex`](paper/main.tex).
+3. [`docs/demo/index.html`](docs/demo/index.html) is the live demo for the class presentation. It shows how we got the answer. It is a guided, 3-minute replay of the recorded full run that follows one paragraph of one SEC report through each stage of the pipeline (download, Spark, the language-model label, the adoption timeline) and ends on the answer. The presenter moves through it with the arrow keys, and only one thing is on screen at a time. Press `d` for the notes behind each step.
+4. [`docs/explorer/index.html`](docs/explorer/index.html) is the results explorer. It shows what we found, and lets you test it. It opens with the question and the short answer, then lays out the 10 result sections under the five questions that build the answer (what the share prices require, whether customers could pay, whether customers are gaining, whether investors react, and how we know), and closes with the answer so far. Every control can be changed, e.g. the discount rate or the sector, so a reader can check how much the answer depends on our choices.
+
+   Both pages keep the main question, "Is Big Tech's AI spending paying off?", in view, and each part says what it adds to the answer. Both open from a clone by double-clicking, with no server and no internet, and both show the full run. GitHub only shows HTML files as source code.
+5. [`docs/walkthrough.html`](docs/walkthrough.html) is an illustrated tour of the project from the data to the results. Open it from a clone in the same way.
+6. [SETUP.md](SETUP.md) says how to install the code and run every step, on a laptop or on Google Cloud.
+7. For depth, three documents explain the choices behind each step.
+   - [`docs/execution-plan.md`](docs/execution-plan.md) says why each step is done the way it is, step by step.
+   - The progress dashboard, [`docs/progress-dashboard/index.html?run=cloud`](docs/progress-dashboard/index.html), gives each step's status, result and the decisions made on the way. Open the file in a browser and add `?run=cloud` to the address for the full run. Without it, the page shows the laptop trial.
+   - [`labeling/labeling_guide.md`](labeling/labeling_guide.md) says how a passage gets its AI stage.
+8. For the code, start at [`dags/capex_pipeline.py`](dags/capex_pipeline.py), the Airflow pipeline. It lists the pipeline's 23 tasks, and its last lines give the order they run in. Most tasks run one script in `src/` as `python -m src.<folder>.<script>`. Two differ. `spark_extract` runs the Spark job on the laptop in the trial, and through [`scripts/run_spark_on_dataproc.sh`](scripts/run_spark_on_dataproc.sh) on Dataproc in the full run. `wait_for_call_labels` only waits until the Colab notebook has labelled every call passage. A few steps are run by hand and are not in the pipeline. These are the accuracy check (`src/llm/draw_test_set.py` and `src/llm/score_accuracy.py`), the BigQuery load, the explorer and demo builds, the paper's statistics (`src/analysis/paper_stats.py`) and the Spark speed test. [SETUP.md](SETUP.md) gives the command for each.
+
+Other places to look:
+
+| To see | Open |
+|---|---|
+| What is left to do, with deadlines | [`TODO.md`](TODO.md) |
+| The full run's result tables and charts | [`results/`](results/) and [`results/figures/`](results/figures/) |
+| The trial's result tables and charts, kept for comparison | [`results/trial/`](results/trial/) and [`results/trial/figures/`](results/trial/figures/) |
+| The Airflow screenshots of the trial run and the cloud run | [`docs/screenshots/`](docs/screenshots/) |
+
 ## What is in this repository
 
 | Path | What it holds |
@@ -176,7 +182,7 @@ No WRDS data went to an AI service we do not run ourselves. Claude never saw a W
 ## What is not done yet
 
 - The paper is drafted in [`paper/main.tex`](paper/main.tex) (9 pages, built as [`paper/main.pdf`](paper/main.pdf)). It still needs the three authors' UNIs and the video link, and the repository its link points to is not public yet.
-- The slides and demo, the YouTube video, and making the code public.
+- The live demo page is built ([`docs/demo/index.html`](docs/demo/index.html)). The slides, the YouTube video and making the code public are not.
 
 | Date | Milestone | Status |
 |---|---|---|
@@ -185,5 +191,5 @@ No WRDS data went to an AI service we do not run ourselves. Claude never saw a W
 | 24 to 26 Nov 2026 | Full cloud run of every step | Done |
 | 1 Dec 2026 | Our own deadline for the full paper draft (nothing is submitted) | Done (26 Nov) |
 | 7 Dec 2026 | Results frozen | Every result final since 26 Nov |
-| 11 Dec 2026 | Oral presentation and working demo | Not started |
-| 18 Dec 2026 | Paper (under 10 pages), code, YouTube video of at most 10 minutes | Paper drafted, code and video not started |
+| 11 Dec 2026 | Oral presentation and working demo | Demo page built, slides not started |
+| 18 Dec 2026 | Paper (under 10 pages), code, YouTube video of at most 10 minutes | Paper drafted, code written but not public, video not started |
