@@ -184,51 +184,74 @@ const keywordWord = () => {
 // on screen on every step, and each beat's `why` says in one short line why
 // that beat matters for it.
 const QUESTION = "Is Big Tech's AI spending paying off?";
+// Each "why" line says in a few words why the beat matters for the question.
+// Beats that share a reason share one string, so the line stays still between them.
 const WHY_LABEL = "A label says how far a company has got with AI.";
-const WHY_RERUN = "An answer only counts if anyone can run it again and get the same numbers.";
+const WHY_RERUN = "An answer only counts if anyone can rerun it.";
 
 // `paper` describes what the shared report scene shows on that beat (see showPaper).
+// `bigQuestion` marks the two beats that print the question large in the
+// scene itself, so the small copy in the header is hidden there rather than
+// shown twice. The question is on screen on every beat either way.
+// `builds` lists the secondary parts of a beat that arrive a moment after
+// the scene, so the eye lands on the beat's one main element first (see
+// playBuilds). Each entry is [CSS selector, delay in ms, gap in ms between
+// the matched elements]. With reduced motion they are simply there at once.
 const BEATS = [
-  { id: "map", why: () => "To answer it we must know which companies really use AI, and no public dataset says.", step: 0, box: null, scene: "map",
-    caption: () => `This replay follows one paragraph of one company report through ${DATA.stages.length} pipeline stages to one answer.` },
-  { id: "in", why: () => `To know if the spending pays off, we read what ${whole(FACTS.study_firms)} companies say they do with AI.`, step: 1, box: "download", scene: "paper", paper: { left: "filing", middle: "counter" },
-    caption: () => `We downloaded ${whole(stageOf("download").rows_out)} annual and quarterly reports from the SEC, and this is a page of one of them.` },
-  { id: "spark", why: () => "Most of a report is not about AI, so we first find the few paragraphs that are.", step: 2, box: "spark", scene: "paper", paper: { left: "filing", middle: "passage", right: "spark-facts", example: "main", found: true, neighbours: true },
-    caption: () => `Spark read every report on ${FACTS.spark_workers} workers in ${stageOf("spark").minutes} minutes and kept each paragraph that mentions AI, with a neighbour on each side.` },
-  { id: "snippet", why: () => "Each snippet is one piece of evidence about one company in one quarter.", step: 3, box: "snippets", scene: "paper", paper: { left: "ladder", middle: "passage", right: "snippet-facts", example: "main", card: true },
-    caption: () => `Each kept paragraph becomes a snippet for a language model to read, ${whole(stageOf("snippets").rows_out)} snippets in all.` },
+  { id: "map", why: () => "No public dataset says which companies really use AI.", step: 0, box: null, scene: "map", bigQuestion: true,
+    builds: [["#scene-map .source-well", 500, 140]],
+    caption: () => `Three kinds of data go in. We follow one paragraph through all ${DATA.stages.length} stages.` },
+  { id: "in", why: () => "To judge the payoff, we read what companies say they do with AI.", step: 1, box: "download", scene: "paper", paper: { left: "filing", middle: "counter" },
+    builds: [["#counter .sizes", 600, 0]],
+    caption: () => "We downloaded every annual and quarterly report from the SEC. On the left is part of one." },
+  { id: "spark", why: () => "Most of a report is not about AI.", step: 2, box: "spark", scene: "paper", paper: { left: "filing", middle: "passage", right: "spark-facts", example: "main", found: true, neighbours: true, live: true },
+    caption: () => `On ${FACTS.spark_workers} workers, Spark read every report in ${stageOf("spark").minutes} minutes and kept each AI paragraph with its two neighbours.` },
+  { id: "snippet", why: () => "Each snippet is evidence about one company in one quarter.", step: 3, box: "snippets", scene: "paper", paper: { middle: "passage", right: "snippet-facts", example: "main", card: true },
+    builds: [["#snippet-facts", 450, 0]],
+    caption: () => "Each kept paragraph becomes a snippet for a language model to read." },
   { id: "label", why: () => WHY_LABEL, step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "main", card: true, verdict: true },
-    caption: () => "The model reads the snippet, picks one of four stages and quotes the sentence that is its evidence." },
+    builds: [["#verdict-model", 500, 0]],
+    caption: () => "The model picks one of four stages and underlines its evidence." },
   { id: "talks", why: () => WHY_LABEL, step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "talks", card: true, verdict: true },
+    builds: [["#verdict-model", 500, 0]],
     caption: () => "A risk about AI as a trend is only talk." },
   { id: "none", why: () => WHY_LABEL, step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "none", card: true, verdict: true },
-    caption: () => "Here the word generative describes cash flow, so the model finds no AI at all." },
+    builds: [["#verdict-model", 500, 0]],
+    caption: () => "Here generative describes cash flow, so the model finds no AI." },
   { id: "testing", why: () => WHY_LABEL, step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "testing", card: true, verdict: true },
+    builds: [["#verdict-model", 500, 0]],
     caption: () => "An experiment is testing, which is not yet use." },
-  { id: "keyword", why: () => "A crude rule would count companies as users of AI when they are not.", step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "testing", card: true, verdict: true, rule: true },
-    caption: () => `A simple keyword rule reads the same snippet, sees the word ${keywordWord()} and says using, although that word is about a web browser.` },
-  { id: "score", why: () => "The answer is only as good as these labels, so we tested them.", step: 3, box: "label_sec", scene: "score",
-    caption: () => `The model got ${percent(DATA.accuracy.model.accuracy)} of stages right against the rule's ${percent(DATA.accuracy.keyword_rule.accuracy)}, and it still fell short of the bar we had set ourselves.` },
-  { id: "lane", why: () => "Calls are where managers say what AI does for them, so the answer needs them too.", step: 4, box: "label_calls", scene: "lane",
-    caption: () => `Earnings calls are licensed, so their ${whole(stageOf("label_calls").rows_out)} snippets were labelled on our own GPU, and their text is never shown.` },
-  { id: "crowd", why: () => "If AI pays off, customers must be adopting it. Are they?", step: 5, box: "stage_table", scene: "crowd",
-    caption: () => `Joined up by company and quarter, the share with AI in regular use rose from ${percent(FACTS.share_using_2022)} in 2022 to ${percent(FACTS.share_using_2025)} in ${DATA.adoption.last_year}.` },
-  { id: "gap", why: () => "If AI pays off, the companies it can help most should pull ahead.", step: 6, box: "analysis", scene: "gap",
-    caption: () => `After ChatGPT, companies in AI-exposed industries gained ${oneDecimal(DATA.margin.main.effect * 100)} points of profit margin on the least exposed, a gap too uncertain to call.` },
-  { id: "payoff", why: () => "What the share prices need, against what customers' results show.", step: 6, box: "analysis", scene: "payoff",
-    caption: () => `For the AI builders' share prices to make sense, US company profits must grow ${percent(DATA.payoff.needed)} a year, against the usual ${percent(DATA.payoff.usual)}.` },
+  { id: "keyword", why: () => "A crude rule counts companies as AI users when they are not.", step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "testing", card: true, verdict: true, rule: true },
+    builds: [["#verdict-rule", 450, 0]],
+    caption: () => `A keyword rule sees ${keywordWord()}, which is about a browser, and says using.` },
+  { id: "score", why: () => "The answer is only as good as these labels.", step: 3, box: "label_sec", scene: "score",
+    builds: [["#scene-score .honest > *", 700, 500]],
+    caption: () => `The model got ${percent(DATA.accuracy.model.accuracy)} right against the rule's ${percent(DATA.accuracy.keyword_rule.accuracy)}, but fell short of our own bar.` },
+  { id: "lane", why: () => "Calls are where managers say what AI does for them.", step: 4, box: "label_calls", scene: "lane",
+    builds: [["#scene-lane > :nth-child(n+3)", 400, 220]],
+    caption: () => "Calls are licensed, so we labelled them on our own GPU and never show their text." },
+  { id: "crowd", why: () => "If AI pays off, customers must be adopting it.", step: 5, box: "stage_table", scene: "crowd",
+    caption: () => `Joined by company and quarter, AI in regular use rose from ${percent(FACTS.share_using_2022)} in 2022 to ${percent(FACTS.share_using_2025)} in ${DATA.adoption.last_year}.` },
+  { id: "gap", why: () => "If AI pays off, the companies it helps most should pull ahead.", step: 6, box: "analysis", scene: "gap",
+    builds: [["#scene-gap .side", 700, 0]],
+    caption: () => `After ChatGPT, AI-exposed companies gained ${oneDecimal(DATA.margin.main.effect * 100)} points of margin on the least exposed, too uncertain to call.` },
+  { id: "payoff", why: () => "If AI pays off, customers' profits must grow enough to pay for it.", step: 6, box: "analysis", scene: "payoff",
+    builds: [["#scene-payoff .side", 700, 0]],
+    caption: () => `To justify the AI builders' share prices, US company profits must grow ${percent(DATA.payoff.needed)} a year, against the usual ${percent(DATA.payoff.usual)}.` },
   { id: "proof", why: () => WHY_RERUN, step: 7, box: null, scene: "proof", proof: true,
-    caption: () => `The whole pipeline ran again from one Airflow trigger, and every result came out byte for byte the same.` },
+    builds: [["#proof-list li", 600, 160]],
+    caption: () => "The whole pipeline ran again from one Airflow trigger, and every result came out byte for byte the same." },
   { id: "shot", why: () => WHY_RERUN, step: 7, box: null, scene: "proof", proof: true, shot: true,
-    caption: () => "This is Airflow's own picture of that run, where the pink boxes are the downloads we skipped on purpose." },
-  // The replay ends on the paper's one-line answer (its Conclusion).
-  // No "why" line here: the question is already written large above the answer.
-  { id: "answer", step: 7, box: null, scene: "answer", proof: true, why: () => "",
-    caption: () => "Not visibly yet, and the bar is close to the best nine years US companies have ever had." },
+    caption: () => "Airflow's own picture of that run." },
+  // The replay ends on the paper's one-line answer (its Conclusion). No "why"
+  // line and no caption here: the question sits right above the answer, and
+  // the two figures under it already say the rest, so nothing competes with
+  // "Not visibly yet".
+  { id: "answer", step: 7, box: null, scene: "answer", proof: true, bigQuestion: true, why: () => "",
+    caption: () => "" },
 ];
 if (!FACTS.results_identical) fail("data.js does not say the rerun reproduced the results, so the proof step cannot claim it");
 const firstBeatOfStep = (step) => BEATS.findIndex((beat) => beat.step === step);
-const beatsInStep = (step) => BEATS.filter((beat) => beat.step === step);
 
 // ------------------------------------------------------- building: the rail
 const rail = $("rail");
@@ -302,9 +325,9 @@ $("question").textContent = QUESTION;
 for (const place of document.querySelectorAll(".question-text")) place.textContent = QUESTION;
 // The two figures behind the answer, one from each result of step 6.
 $("answer-facts").append(
-  fact(percent(DATA.payoff.needed) + " a year", "is the profit growth the share prices need from customers, close to the best nine years on record."),
-  fact(signed(DATA.margin.main.effect * 100) + " points", "is the margin gain of AI-exposed companies so far, too uncertain to call a gain."));
-$("badge-text").textContent = `Replay of the recorded full run of ${runDate}`;
+  fact(percent(DATA.payoff.needed) + " a year", "profit growth the share prices need, close to the best nine years on record"),
+  fact(signed(DATA.margin.main.effect * 100) + " points", "margin gain of AI-exposed companies so far, too uncertain to call"));
+$("badge-text").textContent = `Replay of the ${runDate} run`;
 
 // ------------------------------------------------- building: the report scene
 // The report as a column of paragraphs. Each block's height follows the real
@@ -316,9 +339,9 @@ const MIN_BAR_REM = 0.2;
 (function buildFiling() {
   $("filing-company").textContent = MAIN.company;
   $("filing-form").textContent = `${MAIN.form}, filed ${plainDate(MAIN.filed)}`;
-  const link = $("filing-link");
-  link.href = MAIN.edgar_url;
-  link.textContent = MAIN.edgar_url.replace("https://www.", "");
+  // The company's name is the link to the full report on sec.gov. The address
+  // itself is not printed: it is too long to read from the back of a room.
+  $("filing-link").href = MAIN.edgar_url;
   const total = d3.sum(FILING.chars);
   const room = BARS_HEIGHT_REM - BAR_GAP_REM * (FILING.chars.length - 1);
   const bars = $("filing-bars");
@@ -331,7 +354,7 @@ const MIN_BAR_REM = 0.2;
     bars.append(bar);
   });
   const first = FILING.first_shown + 1; // people count paragraphs from 1
-  $("filing-foot").textContent = `Paragraphs ${whole(first)} to ${whole(first + FILING.chars.length - 1)} of ${whole(FILING.n_paragraphs_in_report)}, at their real lengths`;
+  $("filing-foot").textContent = `Paragraphs ${whole(first)} to ${whole(first + FILING.chars.length - 1)} of ${whole(FILING.n_paragraphs_in_report)}`;
 })();
 
 (function buildLadder() {
@@ -343,7 +366,7 @@ const MIN_BAR_REM = 0.2;
     const swatch = element("i");
     swatch.style.background = words.colour;
     name.append(swatch, document.createTextNode(words.name));
-    item.append(name, element("div", "ladder-what", words.what));
+    item.append(name);
     $("ladder").append(item);
   }
 })();
@@ -351,7 +374,7 @@ const MIN_BAR_REM = 0.2;
 (function buildCounter() {
   const download = stageOf("download");
   $("counter-figure").textContent = whole(download.rows_out);
-  $("counter-what").textContent = `annual and quarterly reports of ${whole(FACTS.study_firms)} US companies, 2019 to 2026`;
+  $("counter-what").textContent = `reports from ${whole(FACTS.study_firms)} US companies, 2019 to 2026`;
   $("size-html").textContent = `${FACTS.sec_html_gb} GB`;
   $("size-stored").textContent = `${FACTS.sec_stored_gb} GB`;
   $("size-stored-bar").style.width = (FACTS.sec_stored_gb / FACTS.sec_html_gb) * 100 + "%";
@@ -364,15 +387,12 @@ function fact(value, text) {
 }
 (function buildFacts() {
   const spark = stageOf("spark");
-  $("spark-facts").append(
-    fact(whole(spark.rows_out), "AI passages kept"),
-    fact(String(FACTS.spark_workers), "Spark workers on Dataproc"),
-    fact(`${spark.minutes} min`, "for the Spark job alone"));
+  // One figure per beat. The workers and minutes are in the caption, so
+  // they are not printed a second time here.
+  $("spark-facts").append(fact(whole(spark.rows_out), "AI passages kept"));
   const snippets = stageOf("snippets");
-  $("snippet-facts").append(
-    fact(whole(snippets.rows_out), "snippets, each read once by a model"),
-    fact(whole(stageOf("label_sec").rows_in), "from SEC reports like this one"),
-    fact(whole(stageOf("label_calls").rows_in), "from earnings calls"));
+  $("snippet-facts").append(fact(whole(snippets.rows_out),
+    `snippets, ${whole(stageOf("label_sec").rows_in)} from reports and ${whole(stageOf("label_calls").rows_in)} from calls`));
 })();
 
 // Write a passage into the page with three kinds of mark around its words:
@@ -438,47 +458,54 @@ function showPaper(config) {
   show("before", config.neighbours);
   show("after", config.neighbours);
   // Once it is a snippet, its card says which public report it came from.
+  // The company's name links to the report; the address is not printed.
   const head = $("passage-head");
-  const link = element("a", "", example.edgar_url.replace("https://www.", ""));
+  const link = element("a", "", example.company);
   link.href = example.edgar_url;
-  head.replaceChildren(element("strong", "", example.company), document.createTextNode(`, ${example.form} filed ${plainDate(example.filed)}`), link);
+  head.replaceChildren(link, document.createTextNode(`, ${example.form} filed ${plainDate(example.filed)}`));
   show("passage-head", config.card);
 
+  // The line under the passage. It says that a rule ran live only on the
+  // beat where that rule is the point (the Spark pattern on step 2; the
+  // keyword rule says so in its own verdict), and otherwise carries only a
+  // passage's note, such as what MUM is.
   const liveLine = $("live");
-  if (config.rule) {
-    liveLine.replaceChildren(document.createTextNode("The keyword rule, run live in this browser, found "),
-      element("b", "", live.words.map((word) => word.text).join(", ")), document.createTextNode("."));
-  } else {
+  liveLine.replaceChildren();
+  if (config.live) {
     const count = live.ai.length;
-    liveLine.replaceChildren(document.createTextNode(`The Spark job's own pattern, run live in this browser, found ${count} AI ${count === 1 ? "term" : "terms"} here.`));
+    liveLine.append(document.createTextNode(`The Spark job's pattern, run live here, finds ${count} AI ${count === 1 ? "term" : "terms"}.`));
   }
-  if (example.note) liveLine.append(document.createTextNode(" " + example.note));
+  if (example.note) liveLine.append(document.createTextNode((config.live ? " " : "") + example.note));
 
   if (!config.verdict) return;
+  // The model's verdict is its stage in large type and, when it names one,
+  // the kind of use. The evidence is underlined in the snippet itself, and
+  // the caption says so, so it is not described a third time here.
   const use = USE_WORDS[example.model_use_type];
   const lines = [];
   if (use) lines.push(element("div", "verdict-use", use));
-  const quote = element("p", "verdict-quote");
-  // The evidence is underlined in the snippet itself, so it is pointed at
-  // rather than printed a second time: one place on screen to read it.
-  if (example.evidence) quote.textContent = "Its evidence is the sentence underlined in the snippet.";
-  else quote.textContent = "It quotes no evidence, because nothing here is about AI.";
-  lines.push(quote);
-  const guide = STAGE_WORDS[example.guide_stage].name.toLowerCase();
-  if (config.rule) lines.push(checkLine(true, `Our labelling guide says ${guide} too.`));
-  writeVerdict($("verdict-model"), "The language model says", example.model_stage, lines);
+  if (config.rule) lines.push(checkLine(true, "Matches our labelling guide"));
+  writeVerdict($("verdict-model"), "The model says", example.model_stage, lines);
   show("verdict-model", true);
 }
 
 // Mark the stage the model picked in the list of four stages (or none of them).
+// The picked stage's meaning is printed once under the list; it fades in
+// only when it changes, so a run of beats on one stage keeps it still.
 function pickStage(stage) {
   for (const item of $("ladder").children) item.classList.toggle("picked", item.dataset.stage === stage);
+  const what = $("ladder-what");
+  const text = stage ? STAGE_WORDS[stage].what : "";
+  if (what.textContent === text) return;
+  what.textContent = text;
+  what.classList.remove("swap");
+  if (!calm.matches) { void what.offsetWidth; what.classList.add("swap"); }
 }
 
 // ------------------------------------------------------ building: the score
 (function buildScore() {
   const accuracy = DATA.accuracy;
-  $("score-title").textContent = `Stages labelled like the reference, on ${whole(accuracy.n_snippets)} test snippets from SEC reports`;
+  $("score-title").textContent = `Stages that match the reference, on ${whole(accuracy.n_snippets)} test snippets`;
   const rows = [
     { name: `Language model, ${MAIN.model}`, score: accuracy.model, className: "model" },
     { name: "Keyword rule", score: accuracy.keyword_rule, className: "" },
@@ -509,13 +536,14 @@ function pickStage(stage) {
   svg.append("circle").attr("cx", x(accuracy.keyword_rule.kappa)).attr("cy", y).attr("r", 8).attr("fill", token("--surface")).attr("stroke", CONTEXT_STRONG).attr("stroke-width", 3);
   svg.append("text").attr("x", x(accuracy.keyword_rule.kappa) - 8).attr("y", y - 20).attr("text-anchor", "start").text(`Rule ${d3.format(".3f")(accuracy.keyword_rule.kappa)}`);
   if (accuracy.passes) fail("data.js says the model met the bar, but this step is written for a bar that was missed; rewrite it");
-  $("kappa-text").textContent = `The model scored ${d3.format(".3f")(accuracy.model.kappa)} and our bar was ${accuracy.kappa_bar}, so the bar is not met.`;
+  // The two numbers are already on the scale above, so this line only gives the verdict.
+  $("kappa-text").textContent = "Our bar is not met";
 })();
 
 // ------------------------------------------------------- building: the lane
 (function buildLane() {
   const calls = stageOf("label_calls");
-  $("lane-gpu").textContent = `${calls.tool.replace(" on our GPU", "")}, an open model we run ourselves on one rented GPU.`;
+  $("lane-gpu").textContent = `${calls.tool.replace(" on our GPU", "")}, an open model on one rented GPU`;
   $("lane-count").textContent = whole(calls.rows_out);
 })();
 
@@ -581,7 +609,8 @@ const crowd = (function buildCrowd() {
     labels.data(places).interrupt("move").transition("move").duration(duration).ease(d3.easeCubicOut).attr("y", (place) => place);
     const latest = series.quarters[series.quarters.length - 1];
     $("crowd-title").textContent = "Share of companies at each AI stage, by quarter";
-    $("crowd-sub").textContent = `${series.name}. ${whole(latest.n_firms)} companies in ${spacedQuarter(latest.quarter)}. Sectors under ${DATA.min_firms} companies in a quarter are left out.`;
+    // Which sectors are left out for being too small is in the step's notes (key d).
+    $("crowd-sub").textContent = `${series.name}, ${whole(latest.n_firms)} companies in ${spacedQuarter(latest.quarter)}`;
     // The dot is drawn on the all-sectors view only: the public data does not
     // say which sector a single company is in.
     const row = series.code === ADOPTION.series[0].code ? series.quarters.find((quarter) => quarter.quarter === dotQuarter) : null;
@@ -603,9 +632,9 @@ const crowd = (function buildCrowd() {
     select.blur();
   });
   draw(select.value, false);
+  // The join's output only. Its input, the 109,419 snippets, was step 3's figure.
   $("crowd-facts").append(
-    fact(whole(stageOf("stage_table").rows_in), "labelled snippets"),
-    fact(whole(stageOf("stage_table").rows_out), `company-quarters of ${whole(FACTS.stage_table_firms)} companies`));
+    fact(whole(stageOf("stage_table").rows_out), `quarters of data on ${whole(FACTS.stage_table_firms)} companies`));
   // The flying card: the main snippet as the room saw it in step 3, its
   // company line, its first lines and the stage the model gave it.
   const head = element("p", "fly-head");
@@ -653,9 +682,9 @@ const crowd = (function buildCrowd() {
     .text(`Average, ${signed(effect)}`);
   svg.append("text").attr("x", margin.left + 6).attr("y", y(d3.min(points, (p) => p.ci_low)) - 4).text("Shaded, the 95% range");
 
-  $("gap-sub").textContent = `Percentage points of sales, by quarter. ${whole(gap.main.n_firms_high)} companies against ${whole(gap.main.n_firms_low)}.`;
+  $("gap-sub").textContent = `Points of sales, ${whole(gap.main.n_firms_high)} companies against ${whole(gap.main.n_firms_low)}`;
   $("gap-figure").textContent = signed(effect);
-  $("gap-text").textContent = `points of operating margin after ChatGPT. The 95% range runs from ${signed(gap.main.ci_low * 100)} to ${signed(gap.main.ci_high * 100)}, so it includes zero.`;
+  $("gap-text").textContent = `points of margin after ChatGPT. The 95% range, ${signed(gap.main.ci_low * 100)} to ${signed(gap.main.ci_high * 100)}, includes zero.`;
   $("gap-check").textContent = `Not significant, p = ${d3.format(".2f")(gap.main.p_wild)}`;
 })();
 
@@ -703,20 +732,24 @@ const crowd = (function buildCrowd() {
   svg.append("text").attr("class", "mark-label").attr("x", needX + 10).attr("y", floor - 78).text(`${payoff.n_reaching} of ${payoff.n_stretches} were`);
   svg.append("text").attr("class", "mark-label").attr("x", needX + 10).attr("y", floor - 58).text("this fast");
 
-  $("payoff-sub").textContent = `Each dot is one nine-year stretch since ${payoff.stretches[0].start_year}, ${payoff.n_stretches} in all. Filled dots grew as fast as needed.`;
+  $("payoff-sub").textContent = `Each dot is a nine-year stretch since ${payoff.stretches[0].start_year}`;
   $("payoff-figure").textContent = percent(payoff.needed);
-  $("payoff-text").textContent = `a year is what profits must grow to pay for the AI revenue the builders' share prices assume. Profits grew that fast in ${payoff.n_reaching} of the ${payoff.n_stretches} nine-year stretches since ${payoff.stretches[0].start_year}.`;
+  // How many stretches were that fast is written in the chart, next to the
+  // filled dots, so this line does not repeat it.
+  $("payoff-text").textContent = "a year, to pay for the AI revenue the builders' share prices assume";
 })();
 
 // ------------------------------------------------------ building: the proof
 (function buildProof() {
   $("proof-figure").textContent = hoursMinutes(RUN.wall_seconds);
-  $("proof-text").textContent = `for ${RUN.n_done} tasks, started by one Airflow trigger on ${runDate}.`;
+  $("proof-text").textContent = `for ${RUN.n_done} tasks, all passing on the first try`;
+  // Two lines, each giving the reason behind a mark the stage boxes show on
+  // this step: why the downloads say "skipped", and why the two labelling
+  // boxes give hours "earlier" rather than the rerun's seconds. The time of
+  // each stage is in its box, so no separate timeline repeats it.
   const lines = [
-    ["i-tick", "Every result table and chart came out byte for byte the same as the committed one."],
-    ["i-tick", `All ${RUN.n_done} tasks passed on the first try.`],
-    ["i-skip", `The ${RUN.n_skipped} download tasks were skipped on purpose, so the data under the results stayed frozen.`],
-    ["i-tick", "The two labelling runs took hours on their own beforehand, and the rerun reused their labels."],
+    ["i-skip", `The ${RUN.n_skipped} downloads were skipped on purpose, to keep the data frozen.`],
+    ["i-tick", "Labelling took hours beforehand. The rerun reused its labels."],
   ];
   for (const [name, text] of lines) {
     const item = element("li");
@@ -725,36 +758,11 @@ const crowd = (function buildCrowd() {
     item.append(mark, element("span", "", text));
     $("proof-list").append(item);
   }
-  // Where the time went: one bar, one piece per stage that ran, as wide as its task time.
-  const ran = DATA.stages.filter((stage) => stage.airflow.state === "done");
-  const total = d3.sum(ran, (stage) => stage.airflow.seconds);
-  const width = 720, height = 210, top = 78, barHeight = 64;
-  const x = d3.scaleLinear().domain([0, total]).range([0, width]);
-  const svg = d3.select("#timeline-chart").append("svg").attr("class", "plot").attr("viewBox", `0 0 ${width} ${height}`)
-    .attr("role", "img").attr("aria-label", "One bar split by stage, as wide as each stage's task time");
-  let start = 0;
-  const shades = [NAVY, token("--stage-testing")];
-  let big = 0;
-  for (const stage of ran) {
-    const span = x(stage.airflow.seconds);
-    const wide = span > 90; // room for a label above the piece
-    svg.append("rect").attr("x", x(start) + 1).attr("y", top).attr("width", Math.max(1.5, span - 2)).attr("height", barHeight).attr("rx", 3)
-      .attr("fill", wide ? shades[big % shades.length] : CONTEXT_STRONG);
-    if (wide) {
-      svg.append("text").attr("class", "mark-label").attr("x", x(start) + 2).attr("y", top - 34).text(stage.name);
-      svg.append("text").attr("class", "mark-label").attr("x", x(start) + 2).attr("y", top - 12).style("font-size", "20px").text(taskTime(stage.airflow.seconds));
-      big++;
-    }
-    start += stage.airflow.seconds;
-  }
-  svg.append("text").attr("x", 0).attr("y", top + barHeight + 26).text("The thin grey pieces are the other stages. Their times are in the boxes above.");
-  $("timeline-title").textContent = "Where the time went, by stage";
-  $("timeline-sub").textContent = "Task time in the Airflow run. The labels were already made, so the two labelling tasks only had to find them.";
   const image = $("shot-img");
   image.src = "../screenshots/airflow_cloud_run.png";
   image.alt = `Airflow's task graph of the cloud run: ${RUN.n_done} green boxes that ran and ${RUN.n_skipped} pink boxes that were skipped`;
   // The key under the picture: a swatch in Airflow's own two colours, each with its word.
-  for (const [className, text] of [["ran", `Green ran, ${RUN.n_done} tasks`], ["skipped", `Pink was skipped, the ${RUN.n_skipped} downloads`]]) {
+  for (const [className, text] of [["ran", `Ran, ${RUN.n_done} tasks`], ["skipped", `Skipped, ${RUN.n_skipped} downloads`]]) {
     const entry = element("span");
     entry.append(element("i", className), document.createTextNode(text));
     document.querySelector(".shot-key").append(entry);
@@ -937,6 +945,20 @@ function playAnswer() {
     { duration: 400, delay: SCENE_IN_MS + 1500, easing: EASE_OUT, fill: "backwards" });
 }
 
+// A beat's secondary parts (its `builds`) arrive after the main element, so
+// the room reads one thing first. Each part fades up from slightly below.
+// Like the other replays, this only plays the way into a state that show()
+// has already put in place: the animation holds no end state, so cancelling
+// it (cancelMotion) leaves the part fully shown.
+function playBuilds(beat) {
+  for (const [selector, delay, gap] of beat.builds || []) {
+    document.querySelectorAll(selector).forEach((node, index) => {
+      animate(node, [{ opacity: 0, transform: "translateY(0.5rem)" }, { opacity: 1, transform: "none" }],
+        { duration: 380, delay: SCENE_IN_MS + delay + index * gap, easing: EASE_OUT, fill: "backwards" });
+    });
+  }
+}
+
 // --------------------------------------------------------------- navigation
 let current = -1;
 const caption = $("caption");
@@ -973,9 +995,13 @@ function show(forward) {
     if (!calm.matches) { void line.offsetWidth; line.classList.add("swap"); }
   }
 
-  const inStep = beatsInStep(beat.step);
-  const part = inStep.length > 1 ? `, part ${inStep.indexOf(beat) + 1} of ${inStep.length}` : "";
-  $("where").textContent = `Step ${beat.step} of ${lastStep}, ${STEP_TITLES[beat.step]}${part}`;
+  // The small copy of the question in the header steps aside on the two
+  // beats that print it large, so it is never on screen twice.
+  $("question").classList.toggle("aside", Boolean(beat.bigQuestion));
+
+  // The foot says only where the replay is. The stage's name is already in
+  // the lit box above, so it is not repeated down here.
+  $("where").textContent = `Step ${beat.step} of ${lastStep}`;
   $("drawer-step").textContent = `Step ${beat.step}, ${STEP_TITLES[beat.step]}`;
   $("drawer-notes").replaceChildren(...(DATA.notes[String(beat.step)] || []).map((note) => element("li", "", note)));
   $("back").disabled = current === 0;
@@ -987,6 +1013,7 @@ function show(forward) {
     if (beat.id === "spark") playScan();
     if (beat.id === "crowd") playCrowd();
     if (beat.id === "answer") playAnswer();
+    playBuilds(beat);
   }
 }
 
@@ -999,8 +1026,8 @@ function showRule(config) {
   const live = LIVE[example.id];
   const guide = STAGE_WORDS[example.guide_stage].name.toLowerCase();
   const right = live.stage === example.guide_stage;
-  writeVerdict(target, "The keyword rule says", live.stage,
-    [checkLine(right, right ? `Our labelling guide says ${guide} too.` : `Our labelling guide says ${guide}.`)]);
+  writeVerdict(target, "The keyword rule, run live here, says", live.stage,
+    [checkLine(right, right ? "Matches our labelling guide" : `Our labelling guide says ${guide}`)]);
 }
 
 function go(target) {
