@@ -48,6 +48,8 @@ We used an AI coding assistant (Claude) as a pair programmer. It drafted much of
 
 Before the project started we asked WRDS support whether its data may be used with AI tools. WRDS replied that S&P data, which includes the call transcripts, may be used with AI tools if the work stays in a secure and private environment, preferably one licensed through the university, and that Google Colab and Google Cloud are acceptable. WRDS also said it was concerned about open-source models not protecting the data from being used for training, and it did not say yes or no to our open-weights model. We went ahead with Qwen3-8B run on our own GPU with no training on the text, and nothing in the project claims that WRDS approved the model.
 
+Each passage id starts with the company's gvkey, the company number that Compustat (an S&P database on WRDS) gives every firm. For example, `160329_2024Q1_sec_3` is a passage from the 10-K that Alphabet filed on 31 January 2024. So gvkeys appear in the labelling files in this repository, were seen by the AI coding assistant, and went to OpenAI as the reference tag on each SEC request, which is not part of the text the model reads. A gvkey is only an identifier and carries no financial data. No WRDS rows, values or call text went to any of these places.
+
 ---
 
 ## 0. Overview

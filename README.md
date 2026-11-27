@@ -167,9 +167,11 @@ Most of the data comes from WRDS (Wharton Research Data Services) under Columbia
 
 ## AI assistance
 
-We used an AI coding assistant (Claude) as a pair programmer. We chose the question, the data and the methods, and we made the design decisions. Claude drafted much of the code and the documentation. We discussed the approach with it, then reviewed, questioned, edited and ran what it wrote ourselves. Every number in the paper and on the pages comes from our own runs.
+The research question, the direction of the study and the methods are ours, and we made every design decision. We used an AI coding assistant (Claude) as a pair programmer to turn those ideas into working code, mostly the syntax-heavy parts such as the Spark jobs, the Airflow pipeline and the D3 pages. Claude drafted much of the code and the documentation. We discussed the approach with it, then reviewed, questioned, edited and ran what it wrote ourselves. Every number in the paper and on the pages comes from our own runs.
 
-The assistant never saw WRDS data. [`docs/execution-plan.md`](docs/execution-plan.md) lists the rules that kept it out. Claude Fable 5.2 also appears in the paper as the reference labeller for SEC text, which is part of the method and separate from the help with code.
+We wrote the research question, the argument and the findings in the paper. Claude helped turn our drafts into the IEEE LaTeX template and edited the text with us. We read and approved every change.
+
+No WRDS data went to an AI service we do not run ourselves. Claude never saw a WRDS row, because every script that reads WRDS data prints only counts and group averages. Earnings-call text, the most sensitive WRDS data, was labelled only by Qwen3-8B on a Colab GPU we rented, and the text was never used to train a model. The hosted OpenAI model received only passages from public SEC filings. [`docs/execution-plan.md`](docs/execution-plan.md) lists the rules in full. Claude Fable 5.2 also appears in the paper as the reference labeller for SEC text, which is part of the method and separate from the help with code.
 
 ## What is not done yet
 

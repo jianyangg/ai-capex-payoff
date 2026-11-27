@@ -35,11 +35,11 @@ The steps run one after another on one connection, never side by side:
 every connection is a sign-in with a Duo push (see src/common/wrds.py). The
 same holds in the cloud, so the loops carry over unchanged.
 
-Licence rule: this script prints counts and coverage only. The builders'
-names and tickers are public (they are in git), and so is Markit's list of
-entity names, so those may be printed. Spreads, prices, forecasts and gvkeys
-go to the Parquet files and never to the terminal, because terminal output
-can end up in logs or tools outside the WRDS licence.
+Licence rule: this script prints counts and coverage only. The builders' names
+and tickers are public (they are in git), and so is Markit's list of entity
+names, so those may be printed. Spreads, prices, forecasts and gvkeys go to the
+Parquet files and never to the terminal, because the AI coding assistant that
+runs our scripts sees their terminal output, and WRDS data must never reach it.
 """
 
 import argparse

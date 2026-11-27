@@ -17,8 +17,9 @@ All queries share one WRDS connection, because each sign-in needs a Duo
 approval on a phone (see src/common/wrds.py).
 
 Licence rule: this script prints counts only. WRDS rows, company names and
-values go to the Parquet files and never to the terminal, because terminal
-output can end up in logs or tools outside the WRDS licence.
+values go to the Parquet files and never to the terminal, because the AI coding
+assistant that runs our scripts sees their terminal output, and WRDS data must
+never reach it.
 """
 
 from collections.abc import Iterable

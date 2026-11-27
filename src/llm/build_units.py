@@ -46,9 +46,10 @@ It writes, under <data_root>/derived/:
 - firm_quarters.parquet  one row per (gvkey, quarter, source) with a filing
                          or call: n_units and stage_prefilled.
 
-Licence rule: call text comes from WRDS, so this script prints counts and
-sizes only. No text, and no single firm's row, reaches the terminal, because
-terminal output can end up in logs or tools outside the WRDS licence.
+Licence rule: call text comes from WRDS, so this script prints counts and sizes
+only. No text, and no single firm's row, reaches the terminal, because the AI
+coding assistant that runs our scripts sees their terminal output, and WRDS
+data must never reach it.
 """
 
 import re

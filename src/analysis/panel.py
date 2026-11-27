@@ -19,9 +19,10 @@ It also carries capex_q, the quarter's own capital spending, for later steps.
 It reads four WRDS pulls and the exposure file, and writes
 <data_root>/derived/panel.parquet.
 
-Licence rule: this script prints counts and group averages only. No row,
-firm or single firm's value may reach the terminal, because terminal output
-can end up in logs or tools outside the WRDS licence.
+Licence rule: this script prints counts and group averages only. No row, firm
+or single firm's value may reach the terminal, because the AI coding assistant
+that runs our scripts sees their terminal output, and WRDS data must never
+reach it.
 """
 
 import pandas as pd
