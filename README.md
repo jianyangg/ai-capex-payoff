@@ -165,6 +165,12 @@ Most of the data comes from WRDS (Wharton Research Data Services) under Columbia
 - Earnings-call text is WRDS data, so it is only ever read by a model we run ourselves (Qwen3-8B in Colab). Text from SEC filings is public and goes to a hosted model.
 - Quotes come from SEC filings and company investor pages only, never from earnings calls.
 
+## AI assistance
+
+We used an AI coding assistant (Claude) as a pair programmer. We chose the question, the data and the methods, and we made the design decisions. Claude drafted much of the code and the documentation. We discussed the approach with it, then reviewed, questioned, edited and ran what it wrote ourselves. Every number in the paper and on the pages comes from our own runs.
+
+The assistant never saw WRDS data. [`docs/execution-plan.md`](docs/execution-plan.md) lists the rules that kept it out. Claude Fable 5.2 also appears in the paper as the reference labeller for SEC text, which is part of the method and separate from the help with code.
+
 ## What is not done yet
 
 - The paper is drafted in [`paper/main.tex`](paper/main.tex) (9 pages, built as [`paper/main.pdf`](paper/main.pdf)). It still needs the three authors' UNIs and the video link, and the repository its link points to is not public yet.

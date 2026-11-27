@@ -35,12 +35,12 @@ Appendix A lists the size and coverage of the larger tables.
 5. **Queries run on the WRDS server.** Every query filters by date, company list or keyword inside the WRDS database and downloads only the rows needed. The call-transcript table is 65 GB, so this also saves hours of transfer and keeps text we never use out of our storage.
 6. **No credentials in any file.** WRDS passwords stay in each person's own PostgreSQL password file in their home folder, outside the repository. API keys are read from environment variables. [`SETUP.md`](../SETUP.md) explains the setup.
 
-### AI coding assistants
+### AI assistance and WRDS data
 
-The code was written with the help of AI coding assistants, and whatever such an assistant sees is sent to the company that runs it. So the assistants wrote and ran scripts but never saw a row of WRDS data.
+We used an AI coding assistant (Claude) as a pair programmer. It drafted much of the code, and we discussed, reviewed, edited and ran that code ourselves. Whatever such an assistant sees is sent to the company that runs it, so the assistant wrote and ran scripts but never saw a row of WRDS data.
 
 - Every script that reads WRDS data prints only counts, column names, timings and group averages, never a row, a company or a sample in an error message.
-- The assistants may read the database's table and column names, which are not licensed content, and anything public, i.e. SEC filings, BLS job counts, the exposure ratings and the result tables after the 5-company check.
+- The assistant may read the database's table and column names, which are not licensed content, and anything public, i.e. SEC filings, BLS job counts, the exposure ratings and the result tables after the 5-company check.
 - When a WRDS script failed, a person read the error and passed on only the error type and line number.
 - The labelling prompt was tuned on SEC text only (Step 15) and then applied to call text unseen. No person and no hosted model read call text.
 
