@@ -690,6 +690,16 @@ const crowd = (function buildCrowd() {
 // The past nine-year stretches at least as fast as the profit growth needed,
 // fastest first, named by their years (e.g. "1958 to 1967 and 2001 to 2010"),
 // so the audience hears which years matched the bar, not only how many.
+// Yearly US corporate profits (BEA, US$ billions), to show that each fast
+// stretch started the year profits fell, while the AI case starts from the
+// latest year, a record when it is the highest in the table.
+const PROFITS = new Map(DATA.payoff.levels.map((row) => [row.year, row.profits_busd]));
+const LATEST_PROFIT_YEAR = d3.max(DATA.payoff.levels, (row) => row.year);
+const LATEST_IS_RECORD = PROFITS.get(LATEST_PROFIT_YEAR) === d3.max(DATA.payoff.levels, (row) => row.profits_busd);
+function startChange(stretch) {
+  return PROFITS.get(stretch.start_year) / PROFITS.get(stretch.start_year - 1) - 1;
+}
+
 function fastStretchYears() {
   const names = DATA.payoff.stretches.filter((stretch) => stretch.real_growth >= DATA.payoff.needed)
     .sort((a, b) => b.real_growth - a.real_growth)
@@ -739,8 +749,15 @@ function fastStretchYears() {
   svg.append("g").attr("class", "axis bare").attr("transform", `translate(0,${floor + radius + 10})`)
     .call(d3.axisBottom(x).ticks(6).tickSize(0).tickFormat((value) => (value < 0 ? "−" : "") + Math.abs(value) + "%"));
   // The count, then one line per fast stretch, so the audience reads which years they were.
+  const fast = payoff.stretches.filter((stretch) => stretch.real_growth >= payoff.needed)
+    .sort((a, b) => b.real_growth - a.real_growth);
+  // Each fast stretch with the fall in profits it started from, if any.
   const labelLines = [`${payoff.n_reaching} of ${payoff.n_stretches} were this fast`,
-    ...fastStretchYears().split(" and ").map((years, i) => (i === 0 ? years : `and ${years}`))];
+    ...fast.map((stretch, i) => {
+      const change = startChange(stretch);
+      const years = `${i === 0 ? "" : "and "}${stretch.start_year} to ${stretch.end_year}`;
+      return change < 0 ? `${years}, after profits fell ${Math.round(-change * 100)}%` : years;
+    })];
   labelLines.forEach((line, i) => svg.append("text").attr("class", "mark-label").attr("x", needX + 10)
     .attr("y", floor - 58 - (labelLines.length - 1 - i) * 20).text(line));
 
@@ -748,7 +765,8 @@ function fastStretchYears() {
   $("payoff-figure").textContent = percent(payoff.needed);
   // How many stretches were that fast is written in the chart, next to the
   // filled dots, so this line does not repeat it.
-  $("payoff-text").textContent = "a year, to pay for the AI revenue the builders' share prices assume";
+  $("payoff-text").textContent = "a year, to pay for the AI revenue the builders' share prices assume" +
+    (LATEST_IS_RECORD ? `, starting from record profits in ${LATEST_PROFIT_YEAR}` : "");
 })();
 
 // ------------------------------------------------------ building: the proof

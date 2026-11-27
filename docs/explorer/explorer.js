@@ -55,6 +55,7 @@ const CONTEXT = token("--context"); // marks that are background, not the point
 const CONTEXT_STRONG = token("--context-strong"); // a comparison line that still has to be read
 const MUTED = token("--text-muted");
 const SURFACE = token("--surface");
+const FILL = token("--fill"); // a faint band behind chart marks
 // The four stages are ordered (none < talks < testing < using), so they get
 // one hue from light to dark, and "none" gets grey because it is an absence.
 const STAGE_STYLE = {
@@ -665,6 +666,29 @@ function listStretches(stretches, withGrowth) {
   return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
+// Yearly US corporate profits (BEA, US$ billions). A fast stretch that
+// starts the year profits fell partly measures a rebound, while the AI case
+// starts from the latest year, so the page says both when that is so.
+const PROFITS = new Map(DATA.profit_levels.map((row) => [row.year, row.profits_busd]));
+const LATEST_PROFIT_YEAR = d3.max(DATA.profit_levels, (row) => row.year);
+const LATEST_IS_RECORD = PROFITS.get(LATEST_PROFIT_YEAR) === d3.max(DATA.profit_levels, (row) => row.profits_busd);
+// The change in profits from the year before a stretch to its first year.
+function startChange(stretch) {
+  return PROFITS.get(stretch.start_year) / PROFITS.get(stretch.start_year - 1) - 1;
+}
+// e.g. "Both started the year profits fell (11% in 1958, 5% in 2001), so part
+// of their growth may be a rebound. The AI case starts from 2025, when profits
+// were the highest on record." Empty unless every named stretch started with a fall.
+function reboundSentence(stretches) {
+  if (stretches.length === 0 || stretches.length > MAX_NAMED_STRETCHES) return "";
+  if (!stretches.every((stretch) => startChange(stretch) < 0)) return "";
+  const subject = stretches.length === 1 ? "It" : stretches.length === 2 ? "Both" : "All";
+  const falls = stretches.map((stretch) => `${percent0(-startChange(stretch))} in ${stretch.start_year}`).join(", ");
+  return `${subject} started the year profits fell (${falls}), so part of ${stretches.length === 1 ? "its" : "their"} ` +
+    "growth may be a rebound. " +
+    (LATEST_IS_RECORD ? `The AI case starts from ${LATEST_PROFIT_YEAR}, when profits were the highest on record. ` : "");
+}
+
 // " (1958 to 1967 and 2001 to 2010)", or nothing when there are none or too many to list.
 function namedYears(stretches) {
   return stretches.length > 0 && stretches.length <= MAX_NAMED_STRETCHES ? ` (${listStretches(stretches, false)})` : "";
@@ -680,7 +704,7 @@ function payoffSentence(row) {
       : `The fastest was ${listStretches(fast.slice(0, 1), true)}. `;
   return `nine-year stretches since ${DATA.profit_history[0].start_year} saw US profits grow the ` +
     `${percent1(row.needed_real_profit_growth)} a year after inflation that customers would need. ` +
-    which + payoffVerdict(row);
+    which + reboundSentence(fast) + payoffVerdict(row);
 }
 
 // The three smaller figures that lead to the needed growth rate.
@@ -704,6 +728,82 @@ function headlineNote() {
     "The stretches overlap, so the dots hold only about 8 fully separate periods.";
 }
 
+// ------------------------- profits beside share prices (Shiller's S&P 500)
+// Both lines are 100 in 1947 and drawn on a log scale, where the same
+// slope means the same growth a year wherever the line sits. On an ordinary
+// scale the early years would be squashed flat at the bottom.
+const PRICES = new Map(DATA.profits_and_prices.map((row) => [row.year, row]));
+const PRICE_LINES = [
+  { key: "real_profits_index", name: "Profits", colour: ACCENT },
+  { key: "real_stock_price_index", name: "Share prices", colour: CONTEXT_STRONG },
+];
+const LOG_TICKS = [100, 200, 500, 1000, 2000, 5000, 10000];
+
+// Growth a year of one column over a stretch, from its first year to its last.
+function growthOver(stretch, key) {
+  const years = stretch.end_year - stretch.start_year;
+  return (PRICES.get(stretch.end_year)[key] / PRICES.get(stretch.start_year)[key]) ** (1 / years) - 1;
+}
+
+// e.g. "In the shaded stretches profits grew as fast as AI needs. Share prices
+// grew 6.2% a year after inflation in 1958 to 1967, but fell 2.8% a year in
+// 2001 to 2010." Empty when no stretch reached the bar or too many did to list.
+function pricesSentence(stretches) {
+  if (stretches.length === 0 || stretches.length > MAX_NAMED_STRETCHES) return "";
+  const growths = stretches.map((stretch) => growthOver(stretch, "real_stock_price_index"));
+  const parts = stretches.map((stretch, i) =>
+    `${growths[i] >= 0 ? "grew" : "fell"} ${percent1(Math.abs(growths[i]))} a year` +
+    `${i === 0 ? " after inflation" : ""} in ${stretchYears(stretch)}`);
+  // "but" only when prices went different ways in the stretches.
+  const mixed = growths.some((g) => g >= 0) && growths.some((g) => g < 0);
+  const joined = parts.length < 2 ? parts[0]
+    : `${parts.slice(0, -1).join(", ")}${mixed ? ", but" : " and"} ${parts.at(-1)}`;
+  return `In the shaded ${stretches.length === 1 ? "stretch" : "stretches"} profits grew as fast as AI needs. ` +
+    `Share prices ${joined}.`;
+}
+
+function drawPricesChart(row, animate) {
+  // The right margin holds each line's name beside its last point.
+  const area = frame("#chart-prices", chartHeight(), { top: 24, right: 100, bottom: 36, left: 52 });
+  const years = DATA.profits_and_prices.map((one) => one.year);
+  const x = d3.scaleLinear().domain(d3.extent(years)).range([0, area.width]);
+  const values = DATA.profits_and_prices.flatMap((one) => PRICE_LINES.map((series) => one[series.key]));
+  // No .nice() here: on a log scale it would round the ends out to whole
+  // powers of ten and leave most of the chart empty.
+  const y = d3.scaleLog().domain(d3.extent(values)).range([area.height, 0]);
+  const ticks = LOG_TICKS.filter((tick) => tick >= y.domain()[0] && tick <= y.domain()[1]);
+
+  // The stretches that reached the viewer's needed rate are shaded, so the
+  // reader can see what share prices did while profits grew that fast.
+  const fast = fastStretches(row.needed_real_profit_growth);
+  area.layer("bands").selectAll("rect").data(fast, (stretch) => stretch.start_year).join("rect")
+    .attr("x", (stretch) => x(stretch.start_year)).attr("width", (stretch) => x(stretch.end_year) - x(stretch.start_year))
+    .attr("y", 0).attr("height", area.height).attr("fill", FILL);
+
+  const grid = area.layer("grid").classed("grid", true);
+  grid.call(d3.axisLeft(y).tickValues(ticks).tickSize(-area.width).tickFormat(d3.format(",")).tickPadding(10));
+  drawXAxis(area, d3.axisBottom(x).ticks(area.narrow ? 5 : 8).tickFormat(d3.format("d")), false);
+
+  const line = (key) => d3.line().x((one) => x(one.year)).y((one) => y(one[key]))(DATA.profits_and_prices);
+  area.layer("lines").selectAll("path").data(PRICE_LINES, (series) => series.key).join("path")
+    .attr("d", (series) => line(series.key)).attr("fill", "none").attr("stroke", (series) => series.colour)
+    .attr("stroke-width", 2.5).attr("stroke-linejoin", "round").attr("stroke-linecap", "round");
+
+  // Each line is named just right of its last point, so the chart needs no colour key.
+  const last = DATA.profits_and_prices.at(-1);
+  outlined(area.layer("names").selectAll("text").data(PRICE_LINES, (series) => series.key).join("text"))
+    .attr("class", "series-label").attr("x", area.width + 8).attr("y", (series) => y(last[series.key]) + 5)
+    .style("fill", (series) => series.colour).text((series) => series.name);
+
+  addCrosshair(area, x, years, (year) => {
+    const one = PRICES.get(year);
+    return `<b>${year}</b>` + PRICE_LINES.map((series) =>
+      `${series.name}: ${d3.format(",.0f")(one[series.key])}`).join("<br>");
+  });
+  d3.select("#caption-prices").text(
+    `Both are 100 in ${years[0]}. Equal steps up the scale mean equal growth. ${pricesSentence(fast)}`.trim());
+}
+
 function renderPayoff(animate) {
   // The middle case has its own rows, one per choice of US share, new-value share and cash back.
   const row = state.middle_case ? chosenRow(MIDDLE.payoff_grid, PAYOFF_CHOICE_KEYS) : chosenRow(DATA.payoff_grid, PAYOFF_KEYS);
@@ -718,6 +818,7 @@ function renderPayoff(animate) {
   facts.select("dt").text((fact) => fact.value);
   facts.select("dd").text((fact) => fact.meaning);
   d3.select("#note-payoff").text(headlineNote());
+  drawPricesChart(row, animate);
   renderProductivity(row, animate);
 }
 

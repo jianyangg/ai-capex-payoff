@@ -5998,6 +5998,328 @@ window.DEMO_DATA = {
     "end_year": 2025,
     "real_growth": 0.03803037546303045
    }
+  ],
+  "levels": [
+   {
+    "year": 1946,
+    "profits_busd": 18.243
+   },
+   {
+    "year": 1947,
+    "profits_busd": 24.164
+   },
+   {
+    "year": 1948,
+    "profits_busd": 31.393
+   },
+   {
+    "year": 1949,
+    "profits_busd": 29.058
+   },
+   {
+    "year": 1950,
+    "profits_busd": 36.059
+   },
+   {
+    "year": 1951,
+    "profits_busd": 41.198
+   },
+   {
+    "year": 1952,
+    "profits_busd": 39.665
+   },
+   {
+    "year": 1953,
+    "profits_busd": 40.294
+   },
+   {
+    "year": 1954,
+    "profits_busd": 39.46
+   },
+   {
+    "year": 1955,
+    "profits_busd": 50.168
+   },
+   {
+    "year": 1956,
+    "profits_busd": 49.646
+   },
+   {
+    "year": 1957,
+    "profits_busd": 49.14
+   },
+   {
+    "year": 1958,
+    "profits_busd": 43.857
+   },
+   {
+    "year": 1959,
+    "profits_busd": 55.514
+   },
+   {
+    "year": 1960,
+    "profits_busd": 54.68
+   },
+   {
+    "year": 1961,
+    "profits_busd": 55.945
+   },
+   {
+    "year": 1962,
+    "profits_busd": 64.043
+   },
+   {
+    "year": 1963,
+    "profits_busd": 70.508
+   },
+   {
+    "year": 1964,
+    "profits_busd": 77.708
+   },
+   {
+    "year": 1965,
+    "profits_busd": 89.289
+   },
+   {
+    "year": 1966,
+    "profits_busd": 96.122
+   },
+   {
+    "year": 1967,
+    "profits_busd": 93.866
+   },
+   {
+    "year": 1968,
+    "profits_busd": 101.747
+   },
+   {
+    "year": 1969,
+    "profits_busd": 98.416
+   },
+   {
+    "year": 1970,
+    "profits_busd": 86.244
+   },
+   {
+    "year": 1971,
+    "profits_busd": 100.647
+   },
+   {
+    "year": 1972,
+    "profits_busd": 117.212
+   },
+   {
+    "year": 1973,
+    "profits_busd": 133.39
+   },
+   {
+    "year": 1974,
+    "profits_busd": 125.705
+   },
+   {
+    "year": 1975,
+    "profits_busd": 138.859
+   },
+   {
+    "year": 1976,
+    "profits_busd": 174.338
+   },
+   {
+    "year": 1977,
+    "profits_busd": 205.783
+   },
+   {
+    "year": 1978,
+    "profits_busd": 238.569
+   },
+   {
+    "year": 1979,
+    "profits_busd": 249.216
+   },
+   {
+    "year": 1980,
+    "profits_busd": 223.126
+   },
+   {
+    "year": 1981,
+    "profits_busd": 245.894
+   },
+   {
+    "year": 1982,
+    "profits_busd": 227.756
+   },
+   {
+    "year": 1983,
+    "profits_busd": 277.903
+   },
+   {
+    "year": 1984,
+    "profits_busd": 337.268
+   },
+   {
+    "year": 1985,
+    "profits_busd": 353.078
+   },
+   {
+    "year": 1986,
+    "profits_busd": 323.565
+   },
+   {
+    "year": 1987,
+    "profits_busd": 370.812
+   },
+   {
+    "year": 1988,
+    "profits_busd": 416.243
+   },
+   {
+    "year": 1989,
+    "profits_busd": 418.718
+   },
+   {
+    "year": 1990,
+    "profits_busd": 419.33
+   },
+   {
+    "year": 1991,
+    "profits_busd": 448.742
+   },
+   {
+    "year": 1992,
+    "profits_busd": 481.29
+   },
+   {
+    "year": 1993,
+    "profits_busd": 530.717
+   },
+   {
+    "year": 1994,
+    "profits_busd": 634.091
+   },
+   {
+    "year": 1995,
+    "profits_busd": 716.678
+   },
+   {
+    "year": 1996,
+    "profits_busd": 803.572
+   },
+   {
+    "year": 1997,
+    "profits_busd": 889.866
+   },
+   {
+    "year": 1998,
+    "profits_busd": 835.167
+   },
+   {
+    "year": 1999,
+    "profits_busd": 866.758
+   },
+   {
+    "year": 2000,
+    "profits_busd": 826.41
+   },
+   {
+    "year": 2001,
+    "profits_busd": 787.191
+   },
+   {
+    "year": 2002,
+    "profits_busd": 930.366
+   },
+   {
+    "year": 2003,
+    "profits_busd": 1077.068
+   },
+   {
+    "year": 2004,
+    "profits_busd": 1320.544
+   },
+   {
+    "year": 2005,
+    "profits_busd": 1530.044
+   },
+   {
+    "year": 2006,
+    "profits_busd": 1696.104
+   },
+   {
+    "year": 2007,
+    "profits_busd": 1595.804
+   },
+   {
+    "year": 2008,
+    "profits_busd": 1345.62
+   },
+   {
+    "year": 2009,
+    "profits_busd": 1425.652
+   },
+   {
+    "year": 2010,
+    "profits_busd": 1774.475
+   },
+   {
+    "year": 2011,
+    "profits_busd": 1862.428
+   },
+   {
+    "year": 2012,
+    "profits_busd": 2057.733
+   },
+   {
+    "year": 2013,
+    "profits_busd": 2081.14
+   },
+   {
+    "year": 2014,
+    "profits_busd": 2212.833
+   },
+   {
+    "year": 2015,
+    "profits_busd": 2173.128
+   },
+   {
+    "year": 2016,
+    "profits_busd": 2144.311
+   },
+   {
+    "year": 2017,
+    "profits_busd": 2225.241
+   },
+   {
+    "year": 2018,
+    "profits_busd": 2365.167
+   },
+   {
+    "year": 2019,
+    "profits_busd": 2471.321
+   },
+   {
+    "year": 2020,
+    "profits_busd": 2411.521
+   },
+   {
+    "year": 2021,
+    "profits_busd": 3099.628
+   },
+   {
+    "year": 2022,
+    "profits_busd": 3364.658
+   },
+   {
+    "year": 2023,
+    "profits_busd": 3580.523
+   },
+   {
+    "year": 2024,
+    "profits_busd": 3736.001
+   },
+   {
+    "year": 2025,
+    "profits_busd": 4024.962
+   }
   ]
  }
 };

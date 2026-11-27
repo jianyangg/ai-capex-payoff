@@ -105,6 +105,14 @@ grid (each of the 18 R rows with each of the 27 u, b, m combinations).
                                 effect, as proportional changes
 q1_profit_growth_history.csv: one row per 9-year stretch (start_year,
   end_year, real_growth).
+q1_profit_levels.csv: one row per year (year, profits_busd), nominal US
+  corporate profits in US$ billions from the year before the first stretch.
+  The pages use it to say whether a fast stretch started from a dip (part of
+  its growth is then a rebound) and whether the base year is a record.
+q1_profits_and_prices.csv: one row per year from 1947 to 2025 (year,
+  real_profits_index, real_stock_price_index), US corporate profits and the
+  S&P 500 price after inflation, both 100 in 1947. The explorer draws them
+  together to show whether share prices rose in the fast-profit stretches.
 q1_productivity_history.csv: one row per period (period, start_quarter,
   end_quarter, years, growth).
 
@@ -117,7 +125,8 @@ other firms up to today, while the needed figures are for the whole economy
 in 2035.
 
 Licence rule: nothing here comes from WRDS. Every input is a public filing,
-a public statistic, or a results table that is already public.
+a public statistic (including Shiller's free stock market file), or a
+results table that is already public.
 """
 
 from dataclasses import dataclass
@@ -131,7 +140,7 @@ from src.common.config import PROJECT_ROOT, load_config
 from src.common.paths import data_path, results_path
 from src.ingest.public_download import (
     CPI_FILE, GDP_FILE, GDP_SERIES, GROSS_OUTPUT_FILE, GROSS_OUTPUT_SERIES, POTENTIAL_GDP_FILE,
-    POTENTIAL_GDP_SERIES, PRODUCTIVITY_FILE, PRODUCTIVITY_SERIES, PROFITS_FILE, PROFITS_SERIES,
+    POTENTIAL_GDP_SERIES, PRODUCTIVITY_FILE, PRODUCTIVITY_SERIES, PROFITS_FILE, PROFITS_SERIES, SHILLER_FILE,
 )
 
 # ------------------------------------------------------------------ the inputs
@@ -144,6 +153,18 @@ US_REVENUE_PATH = PROJECT_ROOT / "data_public" / "builders_us_revenue_share.csv"
 CPI_SERIES = "CPIAUCSL"
 
 # Step 24's two outcomes used here, and its main comparison, as named in q2_main.csv.
+# Shiller's stock market file: the sheet, the row that holds the column
+# names (counting from 0; the rows above are titles), and the two columns
+# used. "Date" is written as year.month, e.g. 1871.01 for January and
+# 1871.1 for October, and "P" is the S&P 500 price averaged over that month,
+# not adjusted for inflation.
+SHILLER_SHEET, SHILLER_HEADER_ROW = "Data", 7
+SHILLER_DATE, SHILLER_PRICE = "Date", "P"
+MONTHS_PER_YEAR = 12
+# Both lines in the explorer's profits-and-prices chart start at this value
+# in HISTORY_FIRST_YEAR, so they show growth since then on one scale.
+INDEX_START = 100
+
 Q2_MARGIN, Q2_REVENUE_PER_EMPLOYEE, Q2_MAIN_VARIANT = "operating_margin_bounded", "log_revenue_per_employee", "main"
 
 # ------------------------------------------------------------------ the time spans
@@ -309,6 +330,55 @@ def rolling_growth(levels: pd.Series, window: int = WINDOW_YEARS) -> pd.DataFram
         for year in levels.index if year + window in levels.index
     ]
     return pd.DataFrame(rows)
+
+
+def profit_levels(profits: pd.DataFrame) -> pd.DataFrame:
+    """Nominal US corporate profits each year, in US$ billions, as a small public table.
+
+    It starts one year before HISTORY_FIRST_YEAR, so even the first stretch
+    has the year before its start: a stretch that starts right after profits
+    fell partly measures a rebound, which the growth rate alone hides.
+    """
+    nominal = yearly_values(profits, PROFITS_SERIES)
+    nominal = nominal[nominal.index >= HISTORY_FIRST_YEAR - 1]
+    return pd.DataFrame({"year": nominal.index, "profits_busd": nominal.to_numpy()})
+
+
+def yearly_stock_prices(monthly: pd.DataFrame) -> pd.Series:
+    """The S&P 500's average price in each calendar year that has all 12 months.
+
+    The current year is dropped until December is in, since an average of
+    January to November is not comparable with a full year's average.
+    """
+    dates = monthly.dropna(subset=[SHILLER_DATE, SHILLER_PRICE])
+    year = np.floor(dates[SHILLER_DATE]).astype(int)
+    # 1871.1 is October: the two digits after the point are the month.
+    month = ((dates[SHILLER_DATE] - year) * 100).round().astype(int)
+    assert month.between(1, MONTHS_PER_YEAR).all(), "Shiller's Date column must be written as year.month"
+    by_year = dates.groupby(year)
+    complete = by_year[SHILLER_PRICE].count() == MONTHS_PER_YEAR
+    return by_year[SHILLER_PRICE].mean()[complete]
+
+
+def profits_and_prices(profits: pd.DataFrame, cpi: pd.DataFrame, monthly_stock: pd.DataFrame) -> pd.DataFrame:
+    """Real US corporate profits and real S&P 500 prices each year, both set to 100 in HISTORY_FIRST_YEAR.
+
+    Both are divided by the same yearly CPI, so the two lines differ only
+    in what happened to profits and to prices, not in how inflation was
+    taken out. Setting both to 100 in the first year puts growth since then
+    on one scale, since profits are in billions and the index in points.
+    """
+    years = range(HISTORY_FIRST_YEAR, BASE_YEAR + 1)
+    stock = yearly_stock_prices(monthly_stock)
+    missing = sorted(set(years) - set(stock.index))
+    assert not missing, f"Shiller's file has no complete year for {missing}"
+    real_profits = real_values(yearly_values(profits, PROFITS_SERIES)[list(years)], cpi)
+    real_stock = real_values(stock[list(years)], cpi)
+    return pd.DataFrame({
+        "year": list(years),
+        "real_profits_index": (INDEX_START * real_profits / real_profits[HISTORY_FIRST_YEAR]).to_numpy(),
+        "real_stock_price_index": (INDEX_START * real_stock / real_stock[HISTORY_FIRST_YEAR]).to_numpy(),
+    })
 
 
 def share_reaching(windows: pd.DataFrame, needed: float) -> float:
@@ -511,14 +581,21 @@ def read_fred(cfg, file_name: str) -> pd.DataFrame:
     return pd.read_csv(data_path(cfg, "raw", "public", file_name), parse_dates=["observation_date"])
 
 
+def read_shiller(cfg) -> pd.DataFrame:
+    """Read the date and price columns of Shiller's file, saved by public_download.py."""
+    return pd.read_excel(data_path(cfg, "raw", "public", SHILLER_FILE), sheet_name=SHILLER_SHEET,
+                         header=SHILLER_HEADER_ROW, usecols=[SHILLER_DATE, SHILLER_PRICE])
+
+
 def main() -> None:
     cfg = load_config()
     results = results_path(cfg)
     required = builders_required(pd.read_csv(results / "q1_required_path.csv"))
     q2 = q2_estimates(pd.read_csv(results / "q2_main.csv"))
     reported = read_us_revenue()
+    profits = read_fred(cfg, PROFITS_FILE)
     economy, productivity, checks = economy_from(
-        read_fred(cfg, PROFITS_FILE), read_fred(cfg, CPI_FILE), read_fred(cfg, GROSS_OUTPUT_FILE),
+        profits, read_fred(cfg, CPI_FILE), read_fred(cfg, GROSS_OUTPUT_FILE),
         read_fred(cfg, GDP_FILE), read_fred(cfg, POTENTIAL_GDP_FILE), read_fred(cfg, PRODUCTIVITY_FILE),
     )
     us_share = us_share_range(reported)
@@ -528,6 +605,9 @@ def main() -> None:
 
     table.to_csv(results / "q1_customer_payoff.csv", index=False)
     economy.profit_windows.to_csv(results / "q1_profit_growth_history.csv", index=False)
+    profit_levels(profits).to_csv(results / "q1_profit_levels.csv", index=False)
+    profits_and_prices(profits, read_fred(cfg, CPI_FILE), read_shiller(cfg)).to_csv(
+        results / "q1_profits_and_prices.csv", index=False)
     productivity.to_csv(results / "q1_productivity_history.csv", index=False)
 
     shares = (reported.set_index("ticker")["us_revenue_musd"] / reported.set_index("ticker")["total_revenue_musd"])

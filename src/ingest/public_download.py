@@ -110,6 +110,19 @@ PRODUCTIVITY_SERIES = "OPHNFB"
 PRODUCTIVITY_FILE = f"{PRODUCTIVITY_SERIES}.csv"
 PRODUCTIVITY_URL = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={PRODUCTIVITY_SERIES}"
 
+# Robert Shiller's monthly US stock market data (shillerdata.com): the S&P
+# 500 price, earnings and dividends from 1871, plus the same price in today's
+# dollars. The explorer sets real share prices beside real profits, to show
+# whether investors paid more in the stretches when profits grew fast. The
+# file is updated every month, so it grows like DGS10. Shiller's old Yale page
+# still links an older copy that stopped at October 2023, so this is the
+# address his current site links to.
+SHILLER_FILE = "ie_data.xls"
+SHILLER_URL = (
+    "https://img1.wsimg.com/blobby/go/e5e77e0b-59d1-44d9-ab25-4763ac982e53/"
+    "downloads/249997aa-1eef-4237-93ec-2d319f7881ab/ie_data.xls"
+)
+
 PUBLIC_FILES = {
     ELOUNDOU_FILE: ELOUNDOU_URL,
     FELTEN_FILE: FELTEN_URL,
@@ -122,6 +135,7 @@ PUBLIC_FILES = {
     GDP_FILE: GDP_URL,
     POTENTIAL_GDP_FILE: POTENTIAL_GDP_URL,
     PRODUCTIVITY_FILE: PRODUCTIVITY_URL,
+    SHILLER_FILE: SHILLER_URL,
 }
 
 # Give up if the server sends nothing for this long, so a stuck connection

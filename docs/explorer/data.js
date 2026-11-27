@@ -9912,6 +9912,725 @@ window.EXPLORER_DATA = {
    "real_growth": 0.03803037546303045
   }
  ],
+ "profit_levels": [
+  {
+   "year": 1946,
+   "profits_busd": 18.243
+  },
+  {
+   "year": 1947,
+   "profits_busd": 24.164
+  },
+  {
+   "year": 1948,
+   "profits_busd": 31.393
+  },
+  {
+   "year": 1949,
+   "profits_busd": 29.058
+  },
+  {
+   "year": 1950,
+   "profits_busd": 36.059
+  },
+  {
+   "year": 1951,
+   "profits_busd": 41.198
+  },
+  {
+   "year": 1952,
+   "profits_busd": 39.665
+  },
+  {
+   "year": 1953,
+   "profits_busd": 40.294
+  },
+  {
+   "year": 1954,
+   "profits_busd": 39.46
+  },
+  {
+   "year": 1955,
+   "profits_busd": 50.168
+  },
+  {
+   "year": 1956,
+   "profits_busd": 49.646
+  },
+  {
+   "year": 1957,
+   "profits_busd": 49.14
+  },
+  {
+   "year": 1958,
+   "profits_busd": 43.857
+  },
+  {
+   "year": 1959,
+   "profits_busd": 55.514
+  },
+  {
+   "year": 1960,
+   "profits_busd": 54.68
+  },
+  {
+   "year": 1961,
+   "profits_busd": 55.945
+  },
+  {
+   "year": 1962,
+   "profits_busd": 64.043
+  },
+  {
+   "year": 1963,
+   "profits_busd": 70.508
+  },
+  {
+   "year": 1964,
+   "profits_busd": 77.708
+  },
+  {
+   "year": 1965,
+   "profits_busd": 89.289
+  },
+  {
+   "year": 1966,
+   "profits_busd": 96.122
+  },
+  {
+   "year": 1967,
+   "profits_busd": 93.866
+  },
+  {
+   "year": 1968,
+   "profits_busd": 101.747
+  },
+  {
+   "year": 1969,
+   "profits_busd": 98.416
+  },
+  {
+   "year": 1970,
+   "profits_busd": 86.244
+  },
+  {
+   "year": 1971,
+   "profits_busd": 100.647
+  },
+  {
+   "year": 1972,
+   "profits_busd": 117.212
+  },
+  {
+   "year": 1973,
+   "profits_busd": 133.39
+  },
+  {
+   "year": 1974,
+   "profits_busd": 125.705
+  },
+  {
+   "year": 1975,
+   "profits_busd": 138.859
+  },
+  {
+   "year": 1976,
+   "profits_busd": 174.338
+  },
+  {
+   "year": 1977,
+   "profits_busd": 205.783
+  },
+  {
+   "year": 1978,
+   "profits_busd": 238.569
+  },
+  {
+   "year": 1979,
+   "profits_busd": 249.216
+  },
+  {
+   "year": 1980,
+   "profits_busd": 223.126
+  },
+  {
+   "year": 1981,
+   "profits_busd": 245.894
+  },
+  {
+   "year": 1982,
+   "profits_busd": 227.756
+  },
+  {
+   "year": 1983,
+   "profits_busd": 277.903
+  },
+  {
+   "year": 1984,
+   "profits_busd": 337.268
+  },
+  {
+   "year": 1985,
+   "profits_busd": 353.078
+  },
+  {
+   "year": 1986,
+   "profits_busd": 323.565
+  },
+  {
+   "year": 1987,
+   "profits_busd": 370.812
+  },
+  {
+   "year": 1988,
+   "profits_busd": 416.243
+  },
+  {
+   "year": 1989,
+   "profits_busd": 418.718
+  },
+  {
+   "year": 1990,
+   "profits_busd": 419.33
+  },
+  {
+   "year": 1991,
+   "profits_busd": 448.742
+  },
+  {
+   "year": 1992,
+   "profits_busd": 481.29
+  },
+  {
+   "year": 1993,
+   "profits_busd": 530.717
+  },
+  {
+   "year": 1994,
+   "profits_busd": 634.091
+  },
+  {
+   "year": 1995,
+   "profits_busd": 716.678
+  },
+  {
+   "year": 1996,
+   "profits_busd": 803.572
+  },
+  {
+   "year": 1997,
+   "profits_busd": 889.866
+  },
+  {
+   "year": 1998,
+   "profits_busd": 835.167
+  },
+  {
+   "year": 1999,
+   "profits_busd": 866.758
+  },
+  {
+   "year": 2000,
+   "profits_busd": 826.41
+  },
+  {
+   "year": 2001,
+   "profits_busd": 787.191
+  },
+  {
+   "year": 2002,
+   "profits_busd": 930.366
+  },
+  {
+   "year": 2003,
+   "profits_busd": 1077.068
+  },
+  {
+   "year": 2004,
+   "profits_busd": 1320.544
+  },
+  {
+   "year": 2005,
+   "profits_busd": 1530.044
+  },
+  {
+   "year": 2006,
+   "profits_busd": 1696.104
+  },
+  {
+   "year": 2007,
+   "profits_busd": 1595.804
+  },
+  {
+   "year": 2008,
+   "profits_busd": 1345.62
+  },
+  {
+   "year": 2009,
+   "profits_busd": 1425.652
+  },
+  {
+   "year": 2010,
+   "profits_busd": 1774.475
+  },
+  {
+   "year": 2011,
+   "profits_busd": 1862.428
+  },
+  {
+   "year": 2012,
+   "profits_busd": 2057.733
+  },
+  {
+   "year": 2013,
+   "profits_busd": 2081.14
+  },
+  {
+   "year": 2014,
+   "profits_busd": 2212.833
+  },
+  {
+   "year": 2015,
+   "profits_busd": 2173.128
+  },
+  {
+   "year": 2016,
+   "profits_busd": 2144.311
+  },
+  {
+   "year": 2017,
+   "profits_busd": 2225.241
+  },
+  {
+   "year": 2018,
+   "profits_busd": 2365.167
+  },
+  {
+   "year": 2019,
+   "profits_busd": 2471.321
+  },
+  {
+   "year": 2020,
+   "profits_busd": 2411.521
+  },
+  {
+   "year": 2021,
+   "profits_busd": 3099.628
+  },
+  {
+   "year": 2022,
+   "profits_busd": 3364.658
+  },
+  {
+   "year": 2023,
+   "profits_busd": 3580.523
+  },
+  {
+   "year": 2024,
+   "profits_busd": 3736.001
+  },
+  {
+   "year": 2025,
+   "profits_busd": 4024.962
+  }
+ ],
+ "profits_and_prices": [
+  {
+   "year": 1947,
+   "real_profits_index": 100.0,
+   "real_stock_price_index": 100.0
+  },
+  {
+   "year": 1948,
+   "real_profits_index": 120.65917410529447,
+   "real_stock_price_index": 95.11991174578326
+  },
+  {
+   "year": 1949,
+   "real_profits_index": 112.79084076180031,
+   "real_stock_price_index": 94.19125121153428
+  },
+  {
+   "year": 1950,
+   "real_profits_index": 138.49217676325767,
+   "real_stock_price_index": 112.59832601049149
+  },
+  {
+   "year": 1951,
+   "real_profits_index": 146.58878789683908,
+   "real_stock_price_index": 126.62315355572146
+  },
+  {
+   "year": 1952,
+   "real_profits_index": 137.98208451989612,
+   "real_stock_price_index": 135.78117339716226
+  },
+  {
+   "year": 1953,
+   "real_profits_index": 139.11416715248035,
+   "real_stock_price_index": 136.0463550040598
+  },
+  {
+   "year": 1954,
+   "real_profits_index": 135.74459486619747,
+   "real_stock_price_index": 162.72939904782103
+  },
+  {
+   "year": 1955,
+   "real_profits_index": 173.02618392830146,
+   "real_stock_price_index": 222.52105916338851
+  },
+  {
+   "year": 1956,
+   "real_profits_index": 168.73844973321206,
+   "real_stock_price_index": 252.4850453846017
+  },
+  {
+   "year": 1957,
+   "real_profits_index": 161.53815558115897,
+   "real_stock_price_index": 232.4501408772457
+  },
+  {
+   "year": 1958,
+   "real_profits_index": 140.3400122821166,
+   "real_stock_price_index": 235.7476156524135
+  },
+  {
+   "year": 1959,
+   "real_profits_index": 176.00146047936775,
+   "real_stock_price_index": 289.84815167276986
+  },
+  {
+   "year": 1960,
+   "real_profits_index": 170.80840683884804,
+   "real_stock_price_index": 277.9754625878882
+  },
+  {
+   "year": 1961,
+   "real_profits_index": 172.90923607213296,
+   "real_stock_price_index": 326.35691246021435
+  },
+  {
+   "year": 1962,
+   "real_profits_index": 195.63688751406306,
+   "real_stock_price_index": 303.6298049323997
+  },
+  {
+   "year": 1963,
+   "real_profits_index": 212.71418340289483,
+   "real_stock_price_index": 335.83059933281436
+  },
+  {
+   "year": 1964,
+   "real_profits_index": 231.3767136509408,
+   "real_stock_price_index": 386.02184786528545
+  },
+  {
+   "year": 1965,
+   "real_profits_index": 261.7274387997501,
+   "real_stock_price_index": 411.78894677415593
+  },
+  {
+   "year": 1966,
+   "real_profits_index": 273.5783171043891,
+   "real_stock_price_index": 386.6248566796922
+  },
+  {
+   "year": 1967,
+   "real_profits_index": 259.9197894702471,
+   "real_stock_price_index": 405.5860132524327
+  },
+  {
+   "year": 1968,
+   "real_profits_index": 270.2705272454594,
+   "real_stock_price_index": 417.70637973462385
+  },
+  {
+   "year": 1969,
+   "real_profits_index": 247.9415016620111,
+   "real_stock_price_index": 392.73762514324005
+  },
+  {
+   "year": 1970,
+   "real_profits_index": 205.20282894180048,
+   "real_stock_price_index": 315.4893565721993
+  },
+  {
+   "year": 1971,
+   "real_profits_index": 229.76129987694213,
+   "real_stock_price_index": 357.48553269692053
+  },
+  {
+   "year": 1972,
+   "real_profits_index": 259.0964909013048,
+   "real_stock_price_index": 384.63409801476894
+  },
+  {
+   "year": 1973,
+   "real_profits_index": 277.4905167965131,
+   "real_stock_price_index": 356.06234329530264
+  },
+  {
+   "year": 1974,
+   "real_profits_index": 235.56520795516994,
+   "real_stock_price_index": 246.48549815591554
+  },
+  {
+   "year": 1975,
+   "real_profits_index": 238.41979187017424,
+   "real_stock_price_index": 235.6977880086628
+  },
+  {
+   "year": 1976,
+   "real_profits_index": 282.9943451888287,
+   "real_stock_price_index": 263.8643149963331
+  },
+  {
+   "year": 1977,
+   "real_profits_index": 313.73989963732834,
+   "real_stock_price_index": 238.57147637769907
+  },
+  {
+   "year": 1978,
+   "real_profits_index": 337.9413018787255,
+   "real_stock_price_index": 216.71626757981298
+  },
+  {
+   "year": 1979,
+   "real_profits_index": 317.3155256911678,
+   "real_stock_price_index": 209.0018033188258
+  },
+  {
+   "year": 1980,
+   "real_profits_index": 250.30131397283438,
+   "real_stock_price_index": 212.31027170927763
+  },
+  {
+   "year": 1981,
+   "real_profits_index": 249.90625717543028,
+   "real_stock_price_index": 207.3399860921751
+  },
+  {
+   "year": 1982,
+   "real_profits_index": 218.04434802560033,
+   "real_stock_price_index": 182.62591324609846
+  },
+  {
+   "year": 1983,
+   "real_profits_index": 257.90447957090987,
+   "real_stock_price_index": 237.21396159290563
+  },
+  {
+   "year": 1984,
+   "real_profits_index": 299.89732418594804,
+   "real_stock_price_index": 227.3446993489164
+  },
+  {
+   "year": 1985,
+   "real_profits_index": 303.2569035434649,
+   "real_stock_price_index": 255.70292068419135
+  },
+  {
+   "year": 1986,
+   "real_profits_index": 272.6090142113421,
+   "real_stock_price_index": 317.2868999579414
+  },
+  {
+   "year": 1987,
+   "real_profits_index": 301.62271590078427,
+   "real_stock_price_index": 371.7534875120244
+  },
+  {
+   "year": 1988,
+   "real_profits_index": 325.2417550855224,
+   "real_stock_price_index": 330.89457342259186
+  },
+  {
+   "year": 1989,
+   "real_profits_index": 312.2170447748227,
+   "real_stock_price_index": 383.5446208637752
+  },
+  {
+   "year": 1990,
+   "real_profits_index": 296.599988413887,
+   "real_stock_price_index": 377.0747533624733
+  },
+  {
+   "year": 1991,
+   "real_profits_index": 304.5637581179768,
+   "real_stock_price_index": 406.79618138460137
+  },
+  {
+   "year": 1992,
+   "real_profits_index": 317.011985382262,
+   "real_stock_price_index": 436.3124004494497
+  },
+  {
+   "year": 1993,
+   "real_profits_index": 339.48657577882204,
+   "real_stock_price_index": 460.07657695703443
+  },
+  {
+   "year": 1994,
+   "real_profits_index": 395.350634115836,
+   "real_stock_price_index": 457.30072681810435
+  },
+  {
+   "year": 1995,
+   "real_profits_index": 434.64922875716223,
+   "real_stock_price_index": 523.3916399729586
+  },
+  {
+   "year": 1996,
+   "real_profits_index": 473.4449724330131,
+   "real_stock_price_index": 629.736199647281
+  },
+  {
+   "year": 1997,
+   "real_profits_index": 512.3116650765788,
+   "real_stock_price_index": 800.5046968765374
+  },
+  {
+   "year": 1998,
+   "real_profits_index": 473.49546993690785,
+   "real_stock_price_index": 979.4873862961322
+  },
+  {
+   "year": 1999,
+   "real_profits_index": 480.8599649104472,
+   "real_stock_price_index": 1172.1596237978322
+  },
+  {
+   "year": 2000,
+   "real_profits_index": 443.54301447328936,
+   "real_stock_price_index": 1220.3066664698465
+  },
+  {
+   "year": 2001,
+   "real_profits_index": 410.91967924213185,
+   "real_stock_price_index": 991.4804676020323
+  },
+  {
+   "year": 2002,
+   "real_profits_index": 478.0303318508354,
+   "real_stock_price_index": 815.0835825785848
+  },
+  {
+   "year": 2003,
+   "real_profits_index": 540.9755158890097,
+   "real_stock_price_index": 771.21241397441
+  },
+  {
+   "year": 2004,
+   "real_profits_index": 646.0320580989688,
+   "real_stock_price_index": 881.236659091069
+  },
+  {
+   "year": 2005,
+   "real_profits_index": 724.1493033351421,
+   "real_stock_price_index": 910.2399725814926
+  },
+  {
+   "year": 2006,
+   "real_profits_index": 777.6855499766494,
+   "real_stock_price_index": 957.5191273741499
+  },
+  {
+   "year": 2007,
+   "real_profits_index": 711.2790830981374,
+   "real_stock_price_index": 1048.6624181376349
+  },
+  {
+   "year": 2008,
+   "real_profits_index": 577.7274568657654,
+   "real_stock_price_index": 835.1780399147113
+  },
+  {
+   "year": 2009,
+   "real_profits_index": 614.0555076934234,
+   "real_stock_price_index": 649.7188496384725
+  },
+  {
+   "year": 2010,
+   "real_profits_index": 751.9933329475872,
+   "real_stock_price_index": 769.285611452709
+  },
+  {
+   "year": 2011,
+   "real_profits_index": 765.2404783106816,
+   "real_stock_price_index": 830.7014434343318
+  },
+  {
+   "year": 2012,
+   "real_profits_index": 828.315470799864,
+   "real_stock_price_index": 884.8118728365537
+  },
+  {
+   "year": 2013,
+   "real_profits_index": 825.634113637817,
+   "real_stock_price_index": 1038.2390118182057
+  },
+  {
+   "year": 2014,
+   "real_profits_index": 863.9232665073451,
+   "real_stock_price_index": 1200.9821837958425
+  },
+  {
+   "year": 2015,
+   "real_profits_index": 847.3953264146879,
+   "real_stock_price_index": 1280.628796325868
+  },
+  {
+   "year": 2016,
+   "real_profits_index": 825.6938307808642,
+   "real_stock_price_index": 1283.4032736717154
+  },
+  {
+   "year": 2017,
+   "real_profits_index": 838.974658790399,
+   "real_stock_price_index": 1470.7008250280455
+  },
+  {
+   "year": 2018,
+   "real_profits_index": 870.4989921301781,
+   "real_stock_price_index": 1609.5361211753911
+  },
+  {
+   "year": 2019,
+   "real_profits_index": 893.3698338769781,
+   "real_stock_price_index": 1677.5317683844592
+  },
+  {
+   "year": 2020,
+   "real_profits_index": 860.9650883303797,
+   "real_stock_price_index": 1830.8412288991462
+  },
+  {
+   "year": 2021,
+   "real_profits_index": 1057.1465522150856,
+   "real_stock_price_index": 2318.6216649541316
+  },
+  {
+   "year": 2022,
+   "real_profits_index": 1062.6242128633987,
+   "real_stock_price_index": 2063.4754387703306
+  },
+  {
+   "year": 2023,
+   "real_profits_index": 1085.9805506822586,
+   "real_stock_price_index": 2070.3920161282945
+  },
+  {
+   "year": 2024,
+   "real_profits_index": 1100.6451213627997,
+   "real_stock_price_index": 2547.7310533087602
+  },
+  {
+   "year": 2025,
+   "real_profits_index": 1155.3394429746968,
+   "real_stock_price_index": 2840.597524683928
+  }
+ ],
  "sectors": [
   {
    "code": "21",

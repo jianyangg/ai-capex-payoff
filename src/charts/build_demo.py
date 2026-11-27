@@ -69,8 +69,8 @@ from src.analysis.q2_event_study import EVENT_QUARTER, FIRM_COUNT_COLUMNS
 from src.charts.build_explorer import (
     ACCURACY_SCORERS, ACCURACY_SOURCE, EFFECT_COLUMNS, EVENT_COEFFICIENTS_FILE, EVENT_POINT_COLUMNS,
     FIRM_COUNT_COLUMN, LLM_ACCURACY_FILE, LLM_RUNS_FILE, MAIN_EFFECT_FILE, PAYOFF_FILE, PROFIT_HISTORY_COLUMNS,
-    PROFIT_HISTORY_FILE, SECTOR_STAGES_FILE, SHARE_COLUMNS, STAGE_COLUMNS, STAGES, check_group_sizes,
-    check_history_matches_payoff, one_headline_row, public_results_folder, read_columns, read_json, rows_of,
+    PROFIT_HISTORY_FILE, PROFIT_LEVELS_COLUMNS, PROFIT_LEVELS_FILE, SECTOR_STAGES_FILE, SHARE_COLUMNS,
+    STAGE_COLUMNS, STAGES, check_group_sizes, check_history_matches_payoff, check_levels_cover_history, one_headline_row, public_results_folder, read_columns, read_json, rows_of,
     sector_name, with_interval,
 )
 from src.common.config import PROJECT_ROOT, load_config
@@ -477,7 +477,7 @@ def margin_gap(coefficients: pd.DataFrame, main: pd.DataFrame) -> dict:
     }
 
 
-def customer_payoff(payoff: pd.DataFrame, history: pd.DataFrame) -> dict:
+def customer_payoff(payoff: pd.DataFrame, history: pd.DataFrame, levels: pd.DataFrame) -> dict:
     """Return the paper's central case of what US companies must earn, next to what they have earned before.
 
     needed: the real profit growth a year the central case needs to 2035.
@@ -487,8 +487,11 @@ def customer_payoff(payoff: pd.DataFrame, history: pd.DataFrame) -> dict:
     as needed. The count is made here from the history file, and
     check_history_matches_payoff stops the build if the payoff file's own
     share disagrees with it.
+    levels: yearly US corporate profits, so the slide can say that the fast
+    stretches started from a dip and whether the latest year is a record.
     """
     check_history_matches_payoff(payoff, history)
+    check_levels_cover_history(levels, history)
     central = one_headline_row(payoff, CENTRAL_CASE)
     reaching = history["real_growth"] >= central["needed_real_profit_growth"]
     best = history.loc[history["real_growth"].idxmax()]
@@ -500,6 +503,7 @@ def customer_payoff(payoff: pd.DataFrame, history: pd.DataFrame) -> dict:
         "best": {"growth": float(best["real_growth"]), "start_year": int(best["start_year"]),
                  "end_year": int(best["end_year"])},
         "stretches": history.sort_values("start_year").to_dict("records"),
+        "levels": levels.sort_values("year").to_dict("records"),
     }
 
 
@@ -551,7 +555,7 @@ def refuse_private_ids(value: object, where: str = "the demo data") -> None:
 # ------------------------------------------------------------------- writing
 def build_data(pipeline: dict, tasks: pd.DataFrame, examples: dict, *, stages: pd.DataFrame,
                coefficients: pd.DataFrame, main_effects: pd.DataFrame, payoff: pd.DataFrame, history: pd.DataFrame,
-               llm_runs: pd.DataFrame, accuracy: dict) -> dict:
+               levels: pd.DataFrame, llm_runs: pd.DataFrame, accuracy: dict) -> dict:
     """Check every input and return everything the page needs as one plain dictionary."""
     passages = example_passages(examples["examples"])
     data = {
@@ -566,7 +570,7 @@ def build_data(pipeline: dict, tasks: pd.DataFrame, examples: dict, *, stages: p
         "accuracy": label_accuracy(accuracy),
         "adoption": adoption(stages),
         "margin": margin_gap(coefficients, main_effects),
-        "payoff": customer_payoff(payoff, history),
+        "payoff": customer_payoff(payoff, history, levels),
     }
     refuse_private_ids(data)
     return data
@@ -596,6 +600,7 @@ def main() -> None:
         main_effects=read_columns(folder, MAIN_EFFECT_FILE, [*EFFECT_COLUMNS, "mde"]),
         payoff=read_columns(folder, PAYOFF_FILE, PAYOFF_COLUMNS),
         history=read_columns(folder, PROFIT_HISTORY_FILE, PROFIT_HISTORY_COLUMNS),
+        levels=read_columns(folder, PROFIT_LEVELS_FILE, PROFIT_LEVELS_COLUMNS),
         llm_runs=read_columns(folder, LLM_RUNS_FILE, ["config", "source", "n_units", "wall_hours"]),
         accuracy=read_json(folder, LLM_ACCURACY_FILE),
     )

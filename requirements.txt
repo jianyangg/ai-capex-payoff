@@ -19,6 +19,9 @@ google-auth==2.63.1
 google-cloud-bigquery==3.47.0
 duckdb==2.0.1
 openpyxl==3.1.5
+# Reads Shiller's stock market file, which is in the old .xls Excel format
+# that openpyxl cannot open (src/analysis/q1_customer_payoff.py).
+xlrd==2.0.1
 
 # Ingest
 requests==2.34.2

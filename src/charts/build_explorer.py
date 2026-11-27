@@ -148,6 +148,15 @@ PAYOFF_COLUMNS = ["case", *REVENUE_CASE_COLUMNS, *PAYOFF_PUBLIC_COLUMNS, *PAYOFF
 # inputs, so only the last digits of a floating-point number may differ.
 SAME_FIGURE_TOLERANCE = 1e-9
 PROFIT_HISTORY_COLUMNS = ["start_year", "end_year", "real_growth"]
+# Yearly US corporate profits (BEA, public), so the page can say whether a
+# fast stretch started from a dip and whether the latest year is a record.
+PROFIT_LEVELS_FILE = "q1_profit_levels.csv"
+PROFIT_LEVELS_COLUMNS = ["year", "profits_busd"]
+# Real US corporate profits beside the real S&P 500 price (Shiller, public),
+# both 100 in 1947, so the page can show whether share prices rose in the
+# stretches when profits grew fast.
+PROFITS_AND_PRICES_FILE = "q1_profits_and_prices.csv"
+PROFITS_AND_PRICES_COLUMNS = ["year", "real_profits_index", "real_stock_price_index"]
 
 # ---- Q2, the adoption of AI
 # 2-digit NAICS sectors in plain words. Source: US Census Bureau, 2022 North
@@ -440,6 +449,29 @@ def middle_case(required: pd.DataFrame, payoff: pd.DataFrame, history: pd.DataFr
         "highest_required_2035_musd": float(high["required_2035_musd"]),
         "payoff_grid": records,
     }
+
+
+def check_levels_cover_history(levels: pd.DataFrame, history: pd.DataFrame) -> None:
+    """Stop unless the profit levels hold the year before every stretch's start.
+
+    The page works out each stretch's dip from those two years, so a missing
+    year would silently drop a stretch from the sentence.
+    """
+    missing = sorted({int(year) - 1 for year in history["start_year"]} - set(levels["year"].astype(int)))
+    if missing:
+        raise ValueError(f"{PROFIT_LEVELS_FILE} has no profits for {missing}; rerun q1_customer_payoff")
+
+
+def check_prices_cover_history(prices: pd.DataFrame, history: pd.DataFrame) -> None:
+    """Stop unless the profits-and-prices table holds every year the stretches span.
+
+    The page shades the fast stretches on that chart and reads the price
+    change over each one, so a missing year would break both.
+    """
+    needed = set(range(int(history["start_year"].min()), int(history["end_year"].max()) + 1))
+    missing = sorted(needed - set(prices["year"].astype(int)))
+    if missing:
+        raise ValueError(f"{PROFITS_AND_PRICES_FILE} has no row for {missing}; rerun q1_customer_payoff")
 
 
 def check_history_matches_payoff(payoff: pd.DataFrame, history: pd.DataFrame) -> None:
@@ -803,8 +835,8 @@ def labelling_setups(llm_runs: pd.DataFrame, accuracy: dict) -> dict:
 
 
 # ------------------------------------------------------------------- writing
-def build_data(required: pd.DataFrame, payoff: pd.DataFrame, history: pd.DataFrame,
-               stages: pd.DataFrame, adoption: pd.DataFrame, *, base_rate: pd.DataFrame,
+def build_data(required: pd.DataFrame, payoff: pd.DataFrame, history: pd.DataFrame, levels: pd.DataFrame,
+               prices: pd.DataFrame, stages: pd.DataFrame, adoption: pd.DataFrame, *, base_rate: pd.DataFrame,
                exceedance: pd.DataFrame, level: pd.DataFrame, productivity: pd.DataFrame, gap: pd.DataFrame,
                coefficients: pd.DataFrame, main_effects: pd.DataFrame, robustness: pd.DataFrame,
                usage: pd.DataFrame, reactions: pd.DataFrame, spark: pd.DataFrame, llm_runs: pd.DataFrame,
@@ -813,6 +845,8 @@ def build_data(required: pd.DataFrame, payoff: pd.DataFrame, history: pd.DataFra
     check_group_sizes(stages, SECTOR_STAGES_FILE)
     check_group_sizes(adoption, ADOPTION_FILE)
     check_history_matches_payoff(payoff, history)
+    check_levels_cover_history(levels, history)
+    check_prices_cover_history(prices, history)
     return {
         "min_firms": MIN_FIRMS_PER_PUBLIC_CELL,
         "valuation_date": valuation_date(required),
@@ -823,6 +857,8 @@ def build_data(required: pd.DataFrame, payoff: pd.DataFrame, history: pd.DataFra
         "headline_cases": headline_cases(payoff),
         "middle_case": middle_case(required, payoff, history, productivity),
         "profit_history": history.sort_values("start_year").to_dict("records"),
+        "profit_levels": levels.sort_values("year").to_dict("records"),
+        "profits_and_prices": prices.sort_values("year").to_dict("records"),
         "sectors": sector_stages(stages),
         "adoption": adoption_groups(adoption),
         "base_rates": base_rates(base_rate, exceedance, level),
@@ -859,6 +895,8 @@ def main() -> None:
         required=read_columns(folder, REQUIRED_PATH_FILE, REQUIRED_PATH_COLUMNS),
         payoff=read_columns(folder, PAYOFF_FILE, PAYOFF_COLUMNS),
         history=read_columns(folder, PROFIT_HISTORY_FILE, PROFIT_HISTORY_COLUMNS),
+        levels=read_columns(folder, PROFIT_LEVELS_FILE, PROFIT_LEVELS_COLUMNS),
+        prices=read_columns(folder, PROFITS_AND_PRICES_FILE, PROFITS_AND_PRICES_COLUMNS),
         stages=read_columns(folder, SECTOR_STAGES_FILE, ["sector", *STAGE_COLUMNS]),
         adoption=read_columns(folder, ADOPTION_FILE, ["group", *STAGE_COLUMNS]),
         base_rate=read_columns(folder, BASE_RATE_FILE, BASE_RATE_COLUMNS),

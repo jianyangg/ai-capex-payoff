@@ -90,6 +90,8 @@ MAIN_EFFECT = pd.DataFrame({"outcome": ["operating_margin_bounded"], "variant": 
 HISTORY = pd.DataFrame({"start_year": [1947, 1948, 1949], "end_year": [1956, 1957, 1958],
                         "real_growth": [0.02, 0.07, 0.04]})
 # The central case needs 6% a year, which one of the three made-up stretches reached.
+# Nominal profits from 1946, the year before the first made-up stretch starts.
+LEVELS = pd.DataFrame({"year": [1946, 1947, 1948, 1949], "profits_busd": [10.0, 9.0, 11.0, 12.0]})
 PAYOFF = pd.DataFrame({"case": ["central"], "needed_real_profit_growth": [0.06], "profit_trend_real": [0.03],
                        "share_of_windows_reaching": [1 / 3]})
 
@@ -244,14 +246,20 @@ def test_margin_gap_refuses_a_group_with_too_few_companies():
 
 
 def test_customer_payoff_counts_the_stretches_that_grew_fast_enough():
-    result = customer_payoff(PAYOFF, HISTORY)
+    result = customer_payoff(PAYOFF, HISTORY, LEVELS)
     assert (result["n_reaching"], result["n_stretches"]) == (1, 3)
+    assert [row["year"] for row in result["levels"]] == [1946, 1947, 1948, 1949]
     assert result["best"] == {"growth": 0.07, "start_year": 1948, "end_year": 1957}
 
 
 def test_customer_payoff_stops_when_the_two_files_disagree():
     with pytest.raises(ValueError, match="disagree"):
-        customer_payoff(PAYOFF.assign(share_of_windows_reaching=2 / 3), HISTORY)
+        customer_payoff(PAYOFF.assign(share_of_windows_reaching=2 / 3), HISTORY, LEVELS)
+
+
+def test_customer_payoff_stops_when_a_year_before_a_stretch_is_missing():
+    with pytest.raises(ValueError, match="no profits for \\[1946\\]"):
+        customer_payoff(PAYOFF, HISTORY, LEVELS[LEVELS["year"] != 1946])
 
 
 # ------------------------------------------------------------ ids are refused
@@ -293,7 +301,7 @@ def build_from_committed(**changes: object) -> dict:
                         "baseline_vs_human": {"accuracy": 0.6, "kappa": 0.1}}}
     return build_data(inputs["pipeline"], inputs["tasks"], inputs["examples"],
                       stages=pd.concat([sector_rows(21, [10, 10]), sector_rows(51, [30, 30])]),
-                      coefficients=coefficient_rows(), main_effects=MAIN_EFFECT, payoff=PAYOFF, history=HISTORY,
+                      coefficients=coefficient_rows(), main_effects=MAIN_EFFECT, payoff=PAYOFF, history=HISTORY, levels=LEVELS,
                       llm_runs=real_llm_runs(), accuracy=accuracy)
 
 

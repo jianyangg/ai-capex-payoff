@@ -8,10 +8,11 @@ import pytest
 
 from src.analysis import q1_customer_payoff as payoff
 from src.analysis.q1_customer_payoff import (
-    BASE_YEAR, CENTRAL, GRID, HIGH, HISTORY_FIRST_YEAR, IT_BOOM, LOW, MIXED, PRE_BOOM, SINCE_CHATGPT, WINDOW_YEARS,
-    Economy, Range, builders_required, compound_growth, extra_growth_per_year, it_boom_extra, on_top_of,
-    payoff_cases, productivity_history, q2_estimates, real_values, rolling_growth, share_reaching,
-    us_share_range, weighted_us_share, yearly_level, years_since_path_start,
+    BASE_YEAR, CENTRAL, GRID, HIGH, HISTORY_FIRST_YEAR, IT_BOOM, LOW, MIXED, PRE_BOOM, SHILLER_DATE, SHILLER_PRICE,
+    SINCE_CHATGPT, WINDOW_YEARS, Economy, Range, builders_required, compound_growth, extra_growth_per_year,
+    it_boom_extra, on_top_of, payoff_cases, productivity_history, profits_and_prices, q2_estimates, real_values,
+    rolling_growth, share_reaching, us_share_range, weighted_us_share, yearly_level, yearly_stock_prices,
+    years_since_path_start,
 )
 from src.ingest.public_download import (
     CPI_FILE, GDP_FILE, GROSS_OUTPUT_FILE, POTENTIAL_GDP_FILE, PRODUCTIVITY_FILE, PROFITS_FILE, PUBLIC_FILES,
@@ -170,6 +171,42 @@ def test_the_new_fred_series_are_downloaded_with_the_other_public_files() -> Non
         assert PUBLIC_FILES[file_name] == f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={file_name.removesuffix('.csv')}"
 
 
+def made_up_shiller(last_year: int = BASE_YEAR + 1, last_month: int = 10) -> pd.DataFrame:
+    """Shiller-style monthly prices, written year.month (1947.1 is October), growing 3% a year.
+
+    Each price is the same all year, so a year's average is its price. The
+    last year stops at `last_month`, like the real file part-way through a year.
+    """
+    rows = [(year + month / 100, 50 * 1.03 ** (year - HISTORY_FIRST_YEAR))
+            for year in range(HISTORY_FIRST_YEAR, last_year + 1) for month in range(1, 13)
+            if year < last_year or month <= last_month]
+    # A blank row at the end, as the real file has below its last month.
+    return pd.DataFrame(rows + [(np.nan, np.nan)], columns=[SHILLER_DATE, SHILLER_PRICE])
+
+
+def test_only_complete_years_get_a_yearly_stock_price() -> None:
+    prices = yearly_stock_prices(made_up_shiller())
+    assert prices.index.min() == HISTORY_FIRST_YEAR and prices.index.max() == BASE_YEAR
+    assert prices[HISTORY_FIRST_YEAR + 1] == pytest.approx(50 * 1.03)
+
+
+def test_profits_and_prices_are_real_and_start_at_100() -> None:
+    years = range(HISTORY_FIRST_YEAR, BASE_YEAR + 1)
+    year_starts = pd.to_datetime([f"{year}-01-01" for year in years])
+    profits = pd.DataFrame({"observation_date": year_starts,
+                            PROFITS_FILE.removesuffix(".csv"): [10 * 1.06 ** (y - HISTORY_FIRST_YEAR) for y in years]})
+    cpi = pd.DataFrame({"observation_date": year_starts,
+                        CPI_FILE.removesuffix(".csv"): [20 * 1.02 ** (y - HISTORY_FIRST_YEAR) for y in years]})
+    table = profits_and_prices(profits, cpi, made_up_shiller()).set_index("year")
+    assert list(table.index) == list(years)
+    assert table.loc[HISTORY_FIRST_YEAR].tolist() == [100, 100]
+    # Profits grow 6% and prices 3% a year while the CPI grows 2%.
+    assert table.loc[HISTORY_FIRST_YEAR + 1, "real_profits_index"] == pytest.approx(100 * 1.06 / 1.02)
+    assert table.loc[HISTORY_FIRST_YEAR + 1, "real_stock_price_index"] == pytest.approx(100 * 1.03 / 1.02)
+    with pytest.raises(AssertionError, match="no complete year"):
+        profits_and_prices(profits, cpi, made_up_shiller(last_year=BASE_YEAR, last_month=11))
+
+
 def write_made_up_inputs(folder) -> None:
     """Every file main() reads, with round numbers: results tables in `folder`, FRED files in folder/raw/public."""
     pd.DataFrame({"group": ["big5", "big5", "big5_plus_nvda"], "anchor": ["low", "high", "low"],
@@ -202,6 +239,7 @@ def test_the_script_runs_end_to_end_on_made_up_files(tmp_path, monkeypatch, caps
     monkeypatch.setattr(payoff, "load_config", lambda: SimpleNamespace())
     monkeypatch.setattr(payoff, "results_path", lambda cfg: tmp_path)
     monkeypatch.setattr(payoff, "data_path", lambda cfg, *parts: str(tmp_path.joinpath(*parts)))
+    monkeypatch.setattr(payoff, "read_shiller", lambda cfg: made_up_shiller())
     payoff.main()
 
     table = pd.read_csv(tmp_path / "q1_customer_payoff.csv")
@@ -216,6 +254,10 @@ def test_the_script_runs_end_to_end_on_made_up_files(tmp_path, monkeypatch, caps
     assert central["q2_margin_effect"] == 0.02
     windows = pd.read_csv(tmp_path / "q1_profit_growth_history.csv")
     assert len(windows) == BASE_YEAR - WINDOW_YEARS - HISTORY_FIRST_YEAR + 1
+    levels = pd.read_csv(tmp_path / "q1_profit_levels.csv")
+    assert levels["year"].max() == BASE_YEAR
+    prices = pd.read_csv(tmp_path / "q1_profits_and_prices.csv")
+    assert prices["year"].tolist() == list(range(HISTORY_FIRST_YEAR, BASE_YEAR + 1))
     assert set(pd.read_csv(tmp_path / "q1_productivity_history.csv")["period"]) >= {IT_BOOM, PRE_BOOM, SINCE_CHATGPT}
     assert "POTENTIAL GDP" in capsys.readouterr().out  # the output says which GDP figure was used
 
@@ -227,5 +269,6 @@ def test_potential_gdp_far_from_actual_gdp_stops_the_run(tmp_path, monkeypatch) 
     monkeypatch.setattr(payoff, "load_config", lambda: SimpleNamespace())
     monkeypatch.setattr(payoff, "results_path", lambda cfg: tmp_path)
     monkeypatch.setattr(payoff, "data_path", lambda cfg, *parts: str(tmp_path.joinpath(*parts)))
+    monkeypatch.setattr(payoff, "read_shiller", lambda cfg: made_up_shiller())
     with pytest.raises(AssertionError, match="not a fair stand-in"):
         payoff.main()

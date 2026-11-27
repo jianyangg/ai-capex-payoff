@@ -38,6 +38,9 @@ def required_table() -> pd.DataFrame:
 
 
 HISTORY = pd.DataFrame({"start_year": [1947, 1948], "end_year": [1956, 1957], "real_growth": [0.02, 0.06]})
+LEVELS = pd.DataFrame({"year": [1946, 1947, 1948], "profits_busd": [10.0, 9.0, 11.0]})
+# Every year the two stretches in HISTORY span, 1947 to 1957.
+PRICES = pd.DataFrame({"year": range(1947, 1958), "real_profits_index": 100.0, "real_stock_price_index": 100.0})
 # A made-up economy for the payoff rows: profits of 1,000, sales of 5,000 and GDP of 3,000 in 2035 (US$ millions),
 # a usual real profit growth of 3% a year, and the two past stretches above.
 ECONOMY = Economy(profits_2035=1000.0, profit_trend_real=0.03, profit_windows=HISTORY, sales_2035=5000.0,
@@ -159,8 +162,8 @@ def tables(**replaced: object) -> dict[str, object]:
     """Return the made-up tables build_data takes, with any of them swapped for another."""
     stages = pd.concat([stage_rows("sector", 51, [30, 31]), stage_rows("sector", 21, [8, 9])])
     adoption = pd.concat([stage_rows("group", group, [50, 60]) for group in ADOPTION_GROUPS])
-    return {"required": required_table(), "payoff": payoff_table(), "history": HISTORY,
-            "stages": stages, "adoption": adoption, "base_rate": base_rate_table(), "exceedance": exceedance_table(),
+    return {"required": required_table(), "payoff": payoff_table(), "history": HISTORY, "levels": LEVELS,
+            "prices": PRICES, "stages": stages, "adoption": adoption, "base_rate": base_rate_table(), "exceedance": exceedance_table(),
             "level": LEVEL, "productivity": PRODUCTIVITY, "gap": gap_table([30, 31]),
             "coefficients": coefficient_table(), "main_effects": effect_table("main", 0.02),
             "robustness": effect_table("balanced panel", 0.01).drop(columns=["mde", "p_pre_slope_wild",
@@ -186,6 +189,13 @@ def test_a_small_adoption_group_stops_the_build_too() -> None:
 
 def test_a_row_exactly_at_the_minimum_is_allowed() -> None:
     check_group_sizes(stage_rows("sector", 51, [MIN_FIRMS_PER_PUBLIC_CELL]), "stage_by_industry_quarter.csv")
+
+
+def test_a_year_missing_from_profits_and_prices_stops_the_build() -> None:
+    # The page shades each stretch on that chart, so every year from 1947 to 1957 must be there.
+    with pytest.raises(ValueError, match="q1_profits_and_prices.csv has no row for \\[1952\\]"):
+        build_data(**tables(prices=PRICES.query("year != 1952")))
+    assert len(build_data(**tables())["profits_and_prices"]) == len(PRICES)
 
 
 def test_the_trial_config_is_refused() -> None:
