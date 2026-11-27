@@ -9,11 +9,13 @@
 // one number, pressing keys quickly, going backwards or jumping to a step
 // can never leave a half-finished drawing behind.
 //
-// What moves. Three things play as a short replay when a beat is entered
+// What moves. Four things play as a short replay when a beat is entered
 // going forward: the scan line down the report (step 2), the chart drawing
-// left to right and the card flying into it (step 5). Each is started after
-// the final state is already in place and is only a way of arriving there,
-// so cancelling one (cancelMotion) leaves the page correct. Nothing here
+// left to right and the snippet card flying into it (step 5), and the answer
+// arriving in order on the last beat. Each is started after the final state
+// is already in place and is only a way of arriving there, so cancelling one
+// (cancelMotion) leaves the page correct. The lit stage box slides along the
+// rail on every beat (placeLit); it is a CSS transition, so it retargets. Nothing here
 // pretends to compute: the top right corner says on every step that this is
 // a replay of the recorded run.
 //
@@ -55,6 +57,11 @@ const CONTEXT = token("--context");
 const CONTEXT_STRONG = token("--context-strong");
 const TEXT = token("--text");
 const NAVY = token("--stage-using");
+// One rem in pixels: the page's sizes are in rem and grow with the window.
+const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
+// The house curves from index.html, for animations started from here.
+const EASE_OUT = token("--ease-out");
+const EASE_IN_OUT = token("--ease-in-out");
 
 // The viewer's "reduce motion" setting. Checked each time something would
 // move, so switching the setting while the page is open is respected.
@@ -215,7 +222,8 @@ const BEATS = [
   { id: "shot", why: () => WHY_RERUN, step: 7, box: null, scene: "proof", proof: true, shot: true,
     caption: () => "This is Airflow's own picture of that run, where the pink boxes are the downloads we skipped on purpose." },
   // The replay ends on the paper's one-line answer (its Conclusion).
-  { id: "answer", step: 7, box: null, scene: "answer", proof: true, why: () => "So, is it paying off?",
+  // No "why" line here: the question is already written large above the answer.
+  { id: "answer", step: 7, box: null, scene: "answer", proof: true, why: () => "",
     caption: () => "Not visibly yet, and the bar is close to the best nine years US companies have ever had." },
 ];
 if (!FACTS.results_identical) fail("data.js does not say the rerun reproduced the results, so the proof step cannot claim it");
@@ -225,6 +233,8 @@ const beatsInStep = (step) => BEATS.filter((beat) => beat.step === step);
 // ------------------------------------------------------- building: the rail
 const rail = $("rail");
 const railItems = {};
+// Stages whose rerun task only reused labels made earlier (see the box state below).
+const LABELLED_BEFORE_RERUN = new Set(["label_sec", "label_calls"]);
 for (const stage of DATA.stages) {
   const item = element("li");
   const box = element("button", "box");
@@ -233,10 +243,16 @@ for (const stage of DATA.stages) {
   // The state line of the last step: a shape and a word, from the Airflow run.
   const state = element("span", "box-state");
   const skipped = stage.airflow.state === "skipped";
-  state.append(icon(skipped ? "i-skip" : "i-tick"), element("span", "num", skipped ? "skipped" : taskTime(stage.airflow.seconds)));
+  // The two labelling stages ran for hours before the rerun, and the rerun's
+  // tasks only reused their labels (49 s and 35 s). Showing those seconds would
+  // suggest labelling 109,419 snippets takes under a minute, so these boxes show
+  // the labelling run's own time instead.
+  const reused = LABELLED_BEFORE_RERUN.has(stage.id);
+  const shown = skipped ? "skipped" : reused ? `${oneDecimal(stage.minutes / 60)} h, earlier` : taskTime(stage.airflow.seconds);
+  state.append(icon(skipped ? "i-skip" : "i-tick"), element("span", "num", shown));
   if (skipped) item.classList.add("skipped");
   box.append(state);
-  box.setAttribute("aria-label", `${stage.name}, ${stage.tool}. In the rerun: ${skipped ? "skipped" : "ran in " + taskTime(stage.airflow.seconds)}`);
+  box.setAttribute("aria-label", `${stage.name}, ${stage.tool}. ${skipped ? "Skipped in the rerun" : reused ? `Labelled earlier in ${oneDecimal(stage.minutes / 60)} hours; the rerun reused the labels` : "Ran in " + taskTime(stage.airflow.seconds) + " in the rerun"}`);
   // A click on a box goes to the first beat that lights it: every key has a pointer alternative.
   box.addEventListener("click", () => {
     const target = BEATS.findIndex((beat) => beat.box === stage.id);
@@ -246,6 +262,42 @@ for (const stage of DATA.stages) {
   rail.append(item);
   railItems[stage.id] = item;
 }
+// The white-on-dark copy of the rail (see .rail-lit in index.html). It is a
+// copy of the boxes' text only: no buttons, nothing to focus or click.
+const railLit = $("rail-lit");
+for (const item of rail.children) {
+  const copy = element("li");
+  const box = element("div", "box");
+  box.append(...Array.from(item.querySelector(".box").children).map((child) => child.cloneNode(true)));
+  copy.append(box);
+  railLit.append(copy);
+}
+// Cut the copy down to one box and its pointer. With `jump`, it is placed
+// at once instead of sliding (used when it appears from nowhere).
+let litId = null;
+function placeLit(id) {
+  const showing = id !== null;
+  const jump = litId === null;
+  litId = id;
+  railLit.classList.toggle("on", showing);
+  if (!showing) return;
+  const item = railItems[id];
+  const left = item.offsetLeft;
+  const right = rail.offsetWidth - left - item.offsetWidth;
+  // The bottom edge is pushed down past the box so the pointer under it shows.
+  const clip = `inset(0px ${right}px -0.75rem ${left}px)`;
+  if (jump) {
+    railLit.style.transition = "opacity var(--t-fade) var(--ease-out)";
+    railLit.style.clipPath = clip;
+    void railLit.offsetWidth; // apply the jump before the slide transition comes back
+    railLit.style.transition = "";
+  } else {
+    railLit.style.clipPath = clip;
+  }
+}
+// A new window size moves the boxes, so the clip is placed again at once.
+window.addEventListener("resize", () => { const id = litId; litId = null; placeLit(id); });
+
 $("question").textContent = QUESTION;
 for (const place of document.querySelectorAll(".question-text")) place.textContent = QUESTION;
 // The two figures behind the answer, one from each result of step 6.
@@ -407,7 +459,9 @@ function showPaper(config) {
   const lines = [];
   if (use) lines.push(element("div", "verdict-use", use));
   const quote = element("p", "verdict-quote");
-  if (example.evidence) quote.append(document.createTextNode("Its evidence is "), element("q", "", example.evidence));
+  // The evidence is underlined in the snippet itself, so it is pointed at
+  // rather than printed a second time: one place on screen to read it.
+  if (example.evidence) quote.textContent = "Its evidence is the sentence underlined in the snippet.";
   else quote.textContent = "It quotes no evidence, because nothing here is about AI.";
   lines.push(quote);
   const guide = STAGE_WORDS[example.guide_stage].name.toLowerCase();
@@ -506,7 +560,9 @@ const crowd = (function buildCrowd() {
   const dotQuarter = quarterOf(MAIN.filed);
   const dot = svg.append("g").attr("opacity", 0);
   dot.append("line").attr("stroke", TEXT).attr("stroke-width", 1.5);
-  dot.append("circle").attr("r", 7).attr("fill", token("--surface")).attr("stroke", TEXT).attr("stroke-width", 2.5);
+  // A ring that spreads out once when the card lands (see playCrowd).
+  dot.append("circle").attr("class", "ring").attr("r", 7).attr("fill", "none").attr("stroke", TEXT).attr("stroke-width", 2).attr("opacity", 0);
+  dot.append("circle").attr("class", "spot").attr("r", 7).attr("fill", token("--surface")).attr("stroke", TEXT).attr("stroke-width", 2.5);
   dot.append("text").attr("class", "mark-label");
   dot.append("text").attr("class", "dot-sub");
 
@@ -550,6 +606,12 @@ const crowd = (function buildCrowd() {
   $("crowd-facts").append(
     fact(whole(stageOf("stage_table").rows_in), "labelled snippets"),
     fact(whole(stageOf("stage_table").rows_out), `company-quarters of ${whole(FACTS.stage_table_firms)} companies`));
+  // The flying card: the main snippet as the room saw it in step 3, its
+  // company line, its first lines and the stage the model gave it.
+  const head = element("p", "fly-head");
+  head.append(element("strong", "", MAIN.company), document.createTextNode(`, ${MAIN.form} filed ${plainDate(MAIN.filed)}`));
+  const stage = element("span", "fly-stage", STAGE_WORDS[MAIN.model_stage].name);
+  $("fly-card").append(head, element("p", "fly-text", MAIN.passage), stage);
   return { svg, clip, dot, labels, margin, select, draw, place: () => dotPlace };
 })();
 
@@ -568,7 +630,8 @@ const crowd = (function buildCrowd() {
   svg.append("g").attr("class", "axis bare").attr("transform", `translate(${margin.left - 6},0)`)
     .call(d3.axisLeft(y).ticks(6).tickSize(0).tickFormat((value) => (value > 0 ? "+" : value < 0 ? "−" : "") + Math.abs(value)));
   const firstQuarters = points.filter((point) => point.quarter.endsWith("Q1"));
-  svg.append("g").attr("class", "axis bare").attr("transform", `translate(0,${CHART.height - margin.bottom + 6})`)
+  // 12 units below the drawing, so the years do not touch the lowest value label.
+  svg.append("g").attr("class", "axis bare").attr("transform", `translate(0,${CHART.height - margin.bottom + 12})`)
     .call(d3.axisBottom(x).tickValues(firstQuarters.map((point) => point.k)).tickSize(0).tickFormat((k) => one(points, "k", k, "quarters").quarter.slice(0, 4)));
   // The 95% range as a soft band, the gap as a line with a dot per quarter.
   svg.append("path").attr("fill", token("--accent-soft")).attr("d", d3.area().x((p) => x(p.k)).y0((p) => y(p.ci_low)).y1((p) => y(p.ci_high))(points));
@@ -582,8 +645,12 @@ const crowd = (function buildCrowd() {
   const effect = gap.main.effect * 100;
   svg.append("line").attr("x1", eventX).attr("x2", x(points[points.length - 1].k)).attr("y1", y(effect)).attr("y2", y(effect))
     .attr("stroke", TEXT).attr("stroke-width", 2).attr("stroke-dasharray", "7 5");
-  svg.append("text").attr("class", "mark-label halo").attr("x", x(points[points.length - 1].k)).attr("y", y(effect) - 9).attr("text-anchor", "end")
-    .text(`Average after ChatGPT, ${signed(effect)} points`);
+  // Its label hangs just under the right end of the dashed line: there the
+  // last quarters are all above the average, so no point of the gap line
+  // runs through the words (above the line, or at its left end, they do).
+  svg.append("text").attr("class", "mark-label halo").attr("x", x(points[points.length - 1].k)).attr("y", y(effect) + 8)
+    .attr("dominant-baseline", "hanging").attr("text-anchor", "end")
+    .text(`Average, ${signed(effect)}`);
   svg.append("text").attr("x", margin.left + 6).attr("y", y(d3.min(points, (p) => p.ci_low)) - 4).text("Shaded, the 95% range");
 
   $("gap-sub").textContent = `Percentage points of sales, by quarter. ${whole(gap.main.n_firms_high)} companies against ${whole(gap.main.n_firms_low)}.`;
@@ -649,6 +716,7 @@ const crowd = (function buildCrowd() {
     ["i-tick", "Every result table and chart came out byte for byte the same as the committed one."],
     ["i-tick", `All ${RUN.n_done} tasks passed on the first try.`],
     ["i-skip", `The ${RUN.n_skipped} download tasks were skipped on purpose, so the data under the results stayed frozen.`],
+    ["i-tick", "The two labelling runs took hours on their own beforehand, and the rerun reused their labels."],
   ];
   for (const [name, text] of lines) {
     const item = element("li");
@@ -696,23 +764,42 @@ const crowd = (function buildCrowd() {
 // ------------------------------------------------------------------- motion
 // Everything that plays over time is registered here, so one call can stop
 // it all. A stopped replay needs no clean-up of its own, because show() has
-// already put the final state in place before the replay started.
+// already put the final state in place before the replay started: the Web
+// Animations below hold no end state (no `fill: "forwards"`), so cancelling
+// one drops the element straight back to its CSS, which is the final state.
 const motion = { timers: [], animations: [] };
 function later(milliseconds, action) { motion.timers.push(window.setTimeout(action, milliseconds)); }
+function animate(node, frames, options) {
+  const run = node.animate(frames, options);
+  motion.animations.push(run);
+  return run;
+}
+// The scene that is coming in fades up over 340 ms after a 140 ms wait (see
+// .scene.on), so a replay's first visible move is timed from here.
+const SCENE_IN_MS = 140;
 function cancelMotion() {
   motion.timers.forEach(window.clearTimeout);
   motion.animations.forEach((animation) => animation.cancel());
   motion.timers = [];
   motion.animations = [];
   $("scene-paper").classList.remove("scanning");
+  for (const bar of $("filing-bars").children) bar.classList.remove("read");
   crowd.clip.interrupt().attr("width", CHART.width);
   crowd.labels.interrupt().attr("opacity", 1);
   crowd.dot.interrupt();
+  crowd.dot.selectAll("line, text, .spot").interrupt().attr("opacity", 1);
+  crowd.dot.select(".ring").interrupt().attr("opacity", 0).attr("r", 7);
 }
 
-// Step 2: a line runs down the report once. When it reaches the AI paragraph
-// the paragraph and its neighbours light up, and at the end the text appears.
-const SCAN_MS = 1300;
+// Step 2: a line runs down the report once, at a steady pace, because it
+// stands for Spark reading every paragraph. Each paragraph it passes turns
+// a step darker (read). On the AI paragraph the line stops for a moment and
+// the paragraph and its neighbours light up: that stop is the beat's point.
+// Then the line finishes the page, and only after that does the paragraph's
+// text arrive, coming in from the report on its left, with the three figures
+// a moment later, one after another.
+const SCAN_MS = 1300;       // the line's travel time, top to bottom
+const SCAN_HOLD_MS = 360;   // the stop on the AI paragraph
 function playScan() {
   const paper = $("scene-paper");
   const bars = $("filing-bars");
@@ -721,45 +808,134 @@ function playScan() {
   paper.classList.remove("found");
   paper.classList.add("scanning");
   const line = $("scan");
-  // Linear, because the line shows time passing over the page at a steady rate.
-  const run = line.animate([{ transform: "translateY(0)", opacity: 1 }, { transform: `translateY(${travel}px)`, opacity: 1 }], { duration: SCAN_MS, easing: "linear" });
-  motion.animations.push(run);
-  later(SCAN_MS * ((hit.offsetTop + hit.offsetHeight / 2) / travel), () => paper.classList.add("found"));
-  later(SCAN_MS, () => paper.classList.remove("scanning"));
+  const start = SCENE_IN_MS + 200;
+  // Where the line is when it reaches the middle of the AI paragraph, as a
+  // share of the column, and so when (in ms after `start`) it gets there.
+  const hitY = hit.offsetTop + hit.offsetHeight / 2;
+  const hitAt = SCAN_MS * (hitY / travel);
+  const total = SCAN_MS + SCAN_HOLD_MS;
+  // Linear between the stops: the line shows reading at a steady rate.
+  animate(line, [
+    { transform: "translateY(0)", opacity: 0 },
+    { transform: `translateY(${0.02 * travel}px)`, opacity: 1, offset: (0.02 * SCAN_MS) / total },
+    { transform: `translateY(${hitY}px)`, opacity: 1, offset: hitAt / total },
+    { transform: `translateY(${hitY}px)`, opacity: 1, offset: (hitAt + SCAN_HOLD_MS) / total },
+    { transform: `translateY(${travel}px)`, opacity: 1, offset: 0.97 },
+    { transform: `translateY(${travel}px)`, opacity: 0 },
+  ], { duration: total, delay: start, easing: "linear" });
+  // Each paragraph is marked read when the line's edge passes its bottom.
+  for (const bar of bars.querySelectorAll(".para")) {
+    const bottom = bar.offsetTop + bar.offsetHeight;
+    const at = SCAN_MS * (bottom / travel) + (bottom > hitY ? SCAN_HOLD_MS : 0);
+    if (!bar.classList.contains("hit")) later(start + at, () => bar.classList.add("read"));
+  }
+  later(start + hitAt, () => {
+    paper.classList.add("found");
+    // One soft swell of the paragraph that was found, then it settles.
+    animate(hit, [{ transform: "scaleX(1)" }, { transform: "scaleX(1.06)" }, { transform: "scaleX(1)" }],
+      { duration: 420, easing: EASE_IN_OUT });
+  });
+  later(start + total, () => {
+    paper.classList.remove("scanning");
+    // The text arrives from the report's side (origin-aware), then the figures.
+    animate($("passage"), [{ opacity: 0, transform: "translateX(-1rem)" }, { opacity: 1, transform: "none" }],
+      { duration: 420, easing: EASE_OUT, fill: "backwards" });
+    Array.from($("spark-facts").children).forEach((fact, index) => {
+      animate(fact, [{ opacity: 0, transform: "translateY(0.5rem)" }, { opacity: 1, transform: "none" }],
+        { duration: 380, delay: 180 + index * 110, easing: EASE_OUT, fill: "backwards" });
+    });
+  });
 }
 
-// Step 5: the chart draws from left to right, and the snippet card shrinks
-// into the dot that marks our paragraph among all the company-quarters.
-const DRAW_MS = 1100;
-const FLY_MS = 520;
+// Step 5: the chart draws from left to right behind the snippet card the
+// room read in step 3, which waits where it sat then. The card then drops
+// into the chart on a curve, shrinking and rounding into the dot that marks
+// our paragraph among all the company-quarters, and the dot lands with one
+// spreading ring before its label fades in. One thing moves at a time: the
+// chart draws while the card is still, and the card flies once it is drawn.
+const DRAW_MS = 900;
+const CARD_HOLD_MS = 950;  // from the scene's start until the card leaves
+const FLY_MS = 950;
 function playCrowd() {
-  const full = CHART.width;
-  crowd.clip.attr("width", 0).transition().duration(DRAW_MS).ease(d3.easeCubicOut).attr("width", full);
+  crowd.clip.attr("width", 0).transition().delay(SCENE_IN_MS).duration(DRAW_MS).ease(d3.easeCubicOut).attr("width", CHART.width);
   // The bands' names sit past the right edge, so they wait until the drawing has reached them.
-  crowd.labels.attr("opacity", 0).transition().delay(DRAW_MS * 0.6).duration(260).attr("opacity", 1);
+  crowd.labels.attr("opacity", 0).transition().delay(SCENE_IN_MS + DRAW_MS * 0.7).duration(260).attr("opacity", 1);
   const place = crowd.place();
   if (!place) return;
-  // Where the dot is on the page, worked out from the drawing's own units.
+  // Where the dot is in the scene, worked out from the drawing's own units.
   const scene = $("scene-crowd").getBoundingClientRect();
   const drawing = crowd.svg.node().getBoundingClientRect();
   const unit = drawing.width / CHART.width;
   const targetX = drawing.left - scene.left + place.x * unit;
   const targetY = drawing.top - scene.top + place.y * unit;
-  const fly = $("fly");
-  const startX = scene.width * 0.36, startY = scene.height * 0.3;
-  const small = (14 * unit) / fly.offsetWidth; // the card ends as wide as the dot
-  crowd.dot.attr("opacity", 0);
-  // Ease-in-out, because the card moves between two places on the screen.
-  const run = fly.animate([
-    { opacity: 1, transform: `translate(${startX}px, ${startY}px) scale(1)` },
-    { opacity: 1, transform: `translate(${targetX - 7 * unit}px, ${targetY - 4 * unit}px) scale(${small})`, offset: 0.9 },
-    { opacity: 0, transform: `translate(${targetX - 7 * unit}px, ${targetY - 4 * unit}px) scale(${small})` },
-  ], { duration: FLY_MS, easing: "cubic-bezier(0.455, 0.03, 0.515, 0.955)", delay: 150 });
-  motion.animations.push(run);
-  later(150 + FLY_MS * 0.85, () => crowd.dot.transition().duration(200).attr("opacity", 1));
+  const card = $("fly-card");
+  const width = card.offsetWidth, height = card.offsetHeight;
+  // The card starts where the snippet's text sat in step 3: the middle column
+  // of the report scene (15.5rem column plus a 2.25rem gap), just under the
+  // snippet's company line. Both scenes fill the same stage, so the two
+  // places line up on screen.
+  const rem = remPx();
+  const startX = 17.75 * rem, startY = 4.55 * rem;
+  const endX = targetX - width / 2, endY = targetY - height / 2;
+  const dotSize = 14 * unit;
+  const leave = CARD_HOLD_MS, land = CARD_HOLD_MS + FLY_MS;
+
+  const spot = crowd.dot.select(".spot"), labelParts = crowd.dot.selectAll("line, text");
+  crowd.dot.attr("opacity", 1);
+  spot.attr("opacity", 0);
+  labelParts.attr("opacity", 0);
+  // The card fades in with the scene and waits.
+  animate($("fly"), [
+    { opacity: 0, transform: `translateX(${startX}px)`, offset: 0 },
+    { opacity: 1, transform: `translateX(${startX}px)`, offset: 300 / land },
+    { opacity: 1, transform: `translateX(${startX}px)`, offset: leave / land },
+    { opacity: 1, transform: `translateX(${endX}px)`, offset: 0.96 },
+    { opacity: 0, transform: `translateX(${endX}px)` },
+  ], { duration: land, delay: SCENE_IN_MS, easing: "linear" });
+  // The flight bends: across on an ease-out, down on an ease-in, so the card
+  // first slides toward the chart's left and then drops onto its quarter.
+  animate($("fly"), [{ transform: `translateX(${startX}px)` }, { transform: `translateX(${endX}px)` }],
+    { duration: FLY_MS, delay: SCENE_IN_MS + leave, easing: EASE_OUT, fill: "backwards" });
+  animate($("fly-drop"), [{ transform: `translateY(${startY}px)` }, { transform: `translateY(${endY}px)` }],
+    { duration: FLY_MS, delay: SCENE_IN_MS + leave, easing: "cubic-bezier(0.55, 0.055, 0.675, 0.19)", fill: "both" });
+  // Shrink to the dot: evenly at first so the text stays a card, then
+  // squeezed to a round dot of the dot's own size in the last stretch,
+  // turning the dark of the dot's ring as it goes.
+  // Each stretch has its own curve (the keyframe's `easing`), so the card
+  // stays readable for most of the flight and only becomes the dot at the end.
+  animate(card, [
+    { transform: "scale(1)", borderRadius: "0.625rem", backgroundColor: token("--fill"), easing: EASE_IN_OUT },
+    { transform: "scale(0.3)", borderRadius: "1.25rem", backgroundColor: token("--fill"), offset: 0.7, easing: "cubic-bezier(0.55, 0.055, 0.675, 0.19)" },
+    { transform: `scale(${dotSize / width}, ${dotSize / height})`, borderRadius: "50%", backgroundColor: TEXT },
+  ], { duration: FLY_MS, delay: SCENE_IN_MS + leave, easing: "linear", fill: "both" });
+  // Landing: the real dot takes over, one ring spreads from it, then the label.
+  later(SCENE_IN_MS + land - 60, () => {
+    spot.transition().duration(120).attr("opacity", 1);
+    crowd.dot.select(".ring").attr("r", 7).attr("opacity", 0.7)
+      .transition().duration(700).ease(d3.easeCubicOut).attr("r", 30).attr("opacity", 0);
+    labelParts.transition().delay(180).duration(300).ease(d3.easeCubicOut).attr("opacity", 1);
+  });
 }
 // If a replay is cancelled half way, the dot must still end up visible.
 function settleCrowd() { crowd.dot.attr("opacity", crowd.place() ? 1 : 0); }
+
+// The last beat: the question is there as the scene fades in; the answer
+// rises into place after a short pause, and the two figures behind it
+// follow, one after the other. Longer than the other beats on purpose: it
+// is the line the room should leave with, and nothing waits on it.
+function playAnswer() {
+  animate(document.querySelector("#scene-answer .answer-big"),
+    [{ opacity: 0, transform: "translateY(1.25rem)" }, { opacity: 1, transform: "none" }],
+    { duration: 700, delay: SCENE_IN_MS + 420, easing: EASE_OUT, fill: "backwards" });
+  Array.from($("answer-facts").children).forEach((fact, index) => {
+    animate(fact, [{ opacity: 0, transform: "translateY(0.75rem)" }, { opacity: 1, transform: "none" }],
+      { duration: 520, delay: SCENE_IN_MS + 1100 + index * 160, easing: EASE_OUT, fill: "backwards" });
+  });
+  // The caption says the answer in a sentence, so it waits for the answer
+  // itself rather than giving it away before it lands.
+  animate(caption, [{ opacity: 0 }, { opacity: 1 }],
+    { duration: 400, delay: SCENE_IN_MS + 1500, easing: EASE_OUT, fill: "backwards" });
+}
 
 // --------------------------------------------------------------- navigation
 let current = -1;
@@ -775,6 +951,7 @@ function show(forward) {
     item.classList.toggle("lit", lit);
     if (lit) item.setAttribute("aria-current", "step"); else item.removeAttribute("aria-current");
   }
+  placeLit(beat.box);
 
   if (beat.paper) {
     showPaper(beat.paper);
@@ -785,10 +962,16 @@ function show(forward) {
   settleCrowd();
 
   // The caption is swapped in place with a short fade. It never slides.
-  $("why").textContent = beat.why();
+  // The "why" line fades only when its words change, so a run of beats that
+  // share one reason keeps it perfectly still.
+  const why = $("why");
+  const whyChanged = why.textContent !== beat.why();
+  why.textContent = beat.why();
   caption.textContent = beat.caption();
-  caption.classList.remove("swap");
-  if (!calm.matches) { void caption.offsetWidth; caption.classList.add("swap"); }
+  for (const line of whyChanged ? [why, caption] : [caption]) {
+    line.classList.remove("swap");
+    if (!calm.matches) { void line.offsetWidth; line.classList.add("swap"); }
+  }
 
   const inStep = beatsInStep(beat.step);
   const part = inStep.length > 1 ? `, part ${inStep.indexOf(beat) + 1} of ${inStep.length}` : "";
@@ -803,6 +986,7 @@ function show(forward) {
   if (forward && !calm.matches) {
     if (beat.id === "spark") playScan();
     if (beat.id === "crowd") playCrowd();
+    if (beat.id === "answer") playAnswer();
   }
 }
 

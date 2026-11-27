@@ -878,7 +878,13 @@ window.CLOUD_STATUS = {
       "eli5": "The work is graded live and on video, and the borrowed data has to be given back. So we show the machine working, film it, then switch everything off and shred the borrowed papers.",
       "plain": "This step presents the project and then cleans up. The team presents live. Cleanup uses the `gcloud` and `gsutil` command-line tools to delete the cloud data.\n\nWhat goes in: the explorer page, the paper and the public code.\n\nWhat comes out: three things. First, a 5-minute live demo on 11 Dec, showing the Airflow diagram, a Spark job on a small slice of data, one SEC report snippet going through the LLM, and the charts. Second, a YouTube video. Third, after grades are in, all WRDS-based data is deleted and every cloud machine is stopped.\n\nWhy it is needed: the presentation and the video are graded, and the WRDS licence requires deleting its data at the end of term.",
       "technical": "The demo is rehearsed once with Wi-Fi off, with screen recordings as backup. Only an SEC document goes through the LLM on screen, never a call transcript. Cleanup checks that `gcloud dataproc clusters list` and `gcloud compute instances list` are empty. It then runs `gsutil -m rm -r gs://$BUCKET/wrds gs://$BUCKET/derived`. WRDS extracts on laptops and in Colab are deleted too.",
-      "decisions": [],
+      "decisions": [
+        {
+          "what": "The live demo is a guided replay in docs/demo/ that follows one SEC paragraph through the 7 pipeline stages to the answer, with the main question on every beat. The results explorer stays as the backup for questions.",
+          "why": "Four of the five workshop grading items are about data, methods, the system and the demo, and the explorer was mostly results with no order. A guided order with one focal point keeps an 8-minute slot from overwhelming the room.",
+          "tradeoff": "The demo is a replay, not a live run (the pipeline takes 1 h 22 min), and says so on every beat. The two labelling boxes show the labelling runs' own hours, since the rerun only reused the labels in under a minute."
+        }
+      ],
       "result": "",
       "finished": ""
     }
