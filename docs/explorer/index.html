@@ -14,6 +14,17 @@
   The text below is fixed and holds no results. Every result on the page is
   filled in by explorer.js from data.js, so the page cannot quote a figure
   the result tables do not hold.
+
+  The page is one argument, in the order a reader needs it:
+    the question and the short answer      (header)
+    parts 1 to 4, the evidence             (what the share prices require, whether
+                                            customers could pay, whether customers
+                                            are gaining, whether investors react)
+    part 5, how we know                    (the Spark job and the labels)
+    the answer, pulled together            (#answer)
+  A sticky index (#index) names the parts and marks the one on screen. Each
+  section's introduction opens with one sentence, in the class "adds", on
+  what the section adds to the answer.
 -->
 <style>
   /* ------------------------------------------------------------------ tokens
@@ -47,7 +58,8 @@
     --stage-using: #104281;
 
     /* Spacing steps. Inside a group use 4 to 16, between groups 24 to 40,
-       between the page's sections 64. */
+       between the page's sections 64,
+       between its parts 96. */
     --space-1: 4px;
     --space-2: 8px;
     --space-3: 12px;
@@ -55,6 +67,7 @@
     --space-5: 24px;
     --space-6: 40px;
     --space-7: 64px;
+    --space-8: 96px;
 
     /* Corner rule: controls are 10, the selected segment inside a control is
        7 (10 minus the 3 of padding around it, so the two curves stay
@@ -70,6 +83,7 @@
     --type-body: 17px;
     --type-lead: 20px;
     --type-chart-title: 20px;
+    --type-subsection: 24px;
     --type-section: 30px;
     --type-page: 40px;
     --type-figure: 60px;
@@ -78,6 +92,7 @@
     --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
     --focus-ring: 3px solid var(--accent);
     --fade: 150ms ease-out;     /* colour changes on hover and selection */
+    --index-height: 48px;       /* the sticky index of parts at the top of the window */
   }
 
   * { box-sizing: border-box; }
@@ -89,17 +104,66 @@
   /* One centred column holds everything. 16px of side room on a phone. */
   header, main, footer { max-width: 1272px; margin: 0 auto; padding: 0 var(--space-4); }
   header { padding-top: var(--space-6); }
-  h1, h2, h3 { font-weight: var(--weight-strong); text-wrap: balance; margin: 0; }
+  h1, h2, h3, h4, h5 { font-weight: var(--weight-strong); text-wrap: balance; margin: 0; }
   h1 { font-size: clamp(30px, 1.5rem + 2vw, var(--type-page)); line-height: 1.15; letter-spacing: -0.02em; }
   h2 { font-size: clamp(25px, 1.3rem + 1vw, var(--type-section)); line-height: 1.2; letter-spacing: -0.015em; }
-  h3 { font-size: var(--type-chart-title); line-height: 1.3; }
+  h3 { font-size: clamp(22px, 1.2rem + 0.5vw, var(--type-subsection)); line-height: 1.2; letter-spacing: -0.01em; }
+  h4 { font-size: var(--type-chart-title); line-height: 1.3; }
   p { margin: 0; text-wrap: pretty; }
   .lead { font-size: var(--type-lead); line-height: 1.45; margin-top: var(--space-3); max-width: 62ch; }
   .intro { margin-top: var(--space-2); max-width: 70ch; color: var(--text-secondary); }
   .caption { color: var(--text-secondary); font-size: var(--type-small); line-height: 1.45; max-width: 76ch; }
 
-  /* Sections are separated by space alone: no rules, no boxes. */
-  section { margin-top: var(--space-7); }
+  /* The first sentence of a section's introduction says what the section
+     adds to the answer. It is in the full text colour, so it reads first. */
+  .adds { color: var(--text); }
+
+  /* ---------------------------------------------------------------- parts
+     The page's sections are grouped into parts, one per step of the argument.
+     A part opens with its number and its question. A thin line and more space
+     above it are the only grouping: no boxes. Sections inside a part are
+     separated by space alone. Links from the index land with the part's
+     heading just below the index (scroll-margin-top). */
+  .part { margin-top: var(--space-8); padding-top: var(--space-5); border-top: 1px solid var(--grid); scroll-margin-top: var(--index-height); }
+  /* The first part follows the index, whose own line already separates it. */
+  main > .part:first-child { margin-top: var(--space-6); padding-top: 0; border-top: 0; }
+  .part-number { color: var(--text-muted); margin-right: 0.45em; font-variant-numeric: tabular-nums; }
+  .part > section { margin-top: var(--space-7); }
+  .part-head + .chain { margin-top: var(--space-5); }
+  .part > .part-head + section { margin-top: var(--space-6); }
+
+  /* The closing answer: the parts' findings as one numbered chain, in the
+     order of the parts, so line 1 is what part 1 found. */
+  .chain { margin: var(--space-4) 0 0; padding-left: 1.4em; max-width: 70ch; font-size: var(--type-lead); line-height: 1.4; }
+  .chain li { margin-top: var(--space-3); padding-left: var(--space-1); }
+  .chain li::marker { color: var(--text-muted); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
+  .chain + .intro { margin-top: var(--space-4); }
+
+  /* ---------------------------------------------------------------- index
+     One line that stays at the top of the window: the question, then the
+     parts in order. The part on screen is in the full text colour with a
+     line under it (explorer.js sets aria-current). Blue is kept for chart
+     choices, so the mark here is dark. On a narrow window the line scrolls
+     sideways inside itself, so the page never does. */
+  #index { position: sticky; top: 0; z-index: 5; margin-top: var(--space-6); background: var(--surface); border-bottom: 1px solid var(--grid); }
+  #index ol {
+    display: flex; gap: var(--space-5); list-style: none; max-width: 1272px; margin: 0 auto; padding: 0 var(--space-4);
+    overflow-x: auto; scrollbar-width: none;
+  }
+  #index ol::-webkit-scrollbar { display: none; }
+  #index a {
+    display: flex; align-items: center; gap: var(--space-2); min-height: var(--index-height); white-space: nowrap;
+    font-size: var(--type-small); color: var(--text-secondary); text-decoration: none;
+    box-shadow: inset 0 -2px 0 transparent; transition: color var(--fade), box-shadow var(--fade);
+  }
+  #index a:hover { color: var(--text); }
+  #index a[aria-current] { color: var(--text); box-shadow: inset 0 -2px 0 var(--text); }
+  #index a:focus-visible { outline: var(--focus-ring); outline-offset: -3px; }
+  #index .index-number { color: var(--text-muted); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
+  /* The question itself leads the line where there is room for it. */
+  #index .index-question { display: none; margin-right: auto; }
+  #index .index-question a { color: var(--text); font-weight: var(--weight-strong); }
+  @media (min-width: 1280px) { #index .index-question { display: block; } }
 
   /* --------------------------------------------------------------- layout
      Each section is one .panel with two parts. .side holds the section's
@@ -118,16 +182,18 @@
   }
   .results { min-width: 0; }
   @media (min-width: 1100px) {
-    header, main, footer { padding: 0 var(--space-6); }
+    header, main, footer, #index ol { padding: 0 var(--space-6); }
     header { padding-top: var(--space-7); }
     .panel { display: grid; grid-template-columns: 340px minmax(0, 1fr); column-gap: var(--space-7); align-items: start; }
-    /* The whole left column sticks as one unit. If it is taller than the
-       window (a short laptop screen, or several "?" notes open) it scrolls
+    /* The whole left column sticks as one unit, just below the index. If it
+       is taller than the room left in the window (a short laptop screen, or
+       several "?" notes open) it scrolls
        on its own, so no control is ever out of reach. The 6px of padding
        and the matching negative margin leave room for the focus ring, which
        a scrolling box would otherwise cut off. */
     .side {
-      position: sticky; top: var(--space-5); max-height: calc(100vh - 2 * var(--space-5)); overflow-y: auto;
+      position: sticky; top: calc(var(--index-height) + var(--space-4));
+      max-height: calc(100vh - var(--index-height) - 2 * var(--space-4)); overflow-y: auto;
       padding: 6px; margin: -6px;
     }
     .controls { grid-template-columns: minmax(0, 1fr); margin-bottom: 0; }
@@ -287,19 +353,36 @@
 </head>
 <body>
 
-<header>
-  <h1>Has AI spending paid off yet?</h1>
-  <p class="lead">Microsoft, Alphabet, Amazon, Meta and Oracle spend the most on AI data centres. This page calls them the five builders.</p>
+<header id="top">
+  <h1>Is Big Tech's AI spending paying off?</h1>
+  <p class="lead">Not visibly yet. To pay off at today's share prices, US profits must grow almost as fast as in their best nine years on record.</p>
+  <dl class="facts" id="facts-answer"></dl>
   <p id="load-error"></p>
 </header>
 
+<nav id="index" aria-label="The parts of the answer">
+  <ol>
+    <li class="index-question"><a href="#top">Is Big Tech's AI spending paying off?</a></li>
+    <li><a href="#part-prices"><span class="index-number">1</span>What prices require</a></li>
+    <li><a href="#part-customers"><span class="index-number">2</span>Could customers pay</a></li>
+    <li><a href="#part-gains"><span class="index-number">3</span>Are customers gaining</a></li>
+    <li><a href="#part-investors"><span class="index-number">4</span>Do investors react</a></li>
+    <li><a href="#part-system"><span class="index-number">5</span>How we know</a></li>
+    <li><a href="#answer">The answer</a></li>
+  </ol>
+</nav>
+
 <main>
 
+<section class="part" id="part-prices">
+  <div class="part-head">
+    <h2><span class="part-number">1</span>What do the share prices require?</h2>
+  </div>
 <section id="panel-required">
   <div class="panel">
     <div class="side">
-    <h2>What the share prices require</h2>
-    <p class="intro">The AI revenue a year that would make the five builders' share prices of <span id="valuation-date"></span> reasonable.</p>
+    <h3>The AI revenue the prices assume</h3>
+    <p class="intro"><span class="adds">The answer starts with the AI revenue a year that would make the five builders' share prices of <span id="valuation-date"></span> reasonable.</span></p>
     <div class="controls">
       <div class="field">
         <div class="field-head">
@@ -342,7 +425,7 @@
         <p class="figure-text"></p>
       </div>
       <div class="chart-head">
-        <h3>AI revenue the five builders need each year</h3>
+        <h4>AI revenue the five builders need each year</h4>
         <p class="caption" id="caption-required"></p>
       </div>
       <div class="chart"><svg id="chart-required" role="img" aria-labelledby="result-required"></svg></div>
@@ -353,8 +436,8 @@
 <section id="panel-base-rate">
   <div class="panel">
     <div class="side">
-    <h2>How often companies grew that fast</h2>
-    <p class="intro">The growth the builders' AI revenue needs, set against the sales growth of every large US listed company since <span id="base-first-year"></span>.</p>
+    <h3>How often companies grew that fast</h3>
+    <p class="intro"><span class="adds">This adds whether that revenue is within reach,</span> by setting the growth it needs against every large US listed company since <span id="base-first-year"></span>.</p>
     <div class="controls">
       <div class="field">
         <div class="field-head">
@@ -398,7 +481,7 @@
       </div>
       <dl class="facts" id="facts-base-rate"></dl>
       <div class="chart-head">
-        <h3 id="title-base-rate">Share of companies that ever kept up each growth rate for nine years</h3>
+        <h4 id="title-base-rate">Share of companies that ever kept up each growth rate for nine years</h4>
         <p class="caption" id="caption-base-rate"></p>
       </div>
       <div class="chart"><svg id="chart-base-rate" role="img" aria-labelledby="title-base-rate"></svg></div>
@@ -409,12 +492,17 @@
     </div>
   </div>
 </section>
+</section>
 
+<section class="part" id="part-customers">
+  <div class="part-head">
+    <h2><span class="part-number">2</span>Could customers pay that much?</h2>
+  </div>
 <section id="panel-payoff">
   <div class="panel">
     <div class="side">
-    <h2>What customers must earn</h2>
-    <p class="intro">The builders' AI revenue is a cost to their customers, who keep paying only if AI earns them more than it costs. That sets a bar for the profits of US companies.</p>
+    <h3>What customers must earn</h3>
+    <p class="intro"><span class="adds">The builders' AI revenue is a bill for their customers, who keep paying only if AI earns them more than it costs.</span> This adds the profit growth that takes.</p>
     <div class="controls">
       <div class="field">
         <div class="field-head">
@@ -458,7 +546,7 @@
       </div>
       <dl class="facts" id="facts-payoff"></dl>
       <div class="chart-head">
-        <h3>How fast US company profits grew in every nine-year stretch</h3>
+        <h4>How fast US company profits grew in every nine-year stretch</h4>
         <p class="caption">Each dot is one nine-year stretch. Blue dots grew at least as fast as AI needs.</p>
       </div>
       <div class="chart"><svg id="chart-payoff" role="img" aria-labelledby="result-payoff"></svg></div>
@@ -468,19 +556,24 @@
       </details>
 
       <div class="chart-head">
-        <h3 id="title-productivity">How fast US output per hour grew a year</h3>
+        <h4 id="title-productivity">How fast US output per hour grew a year</h4>
         <p class="caption" id="caption-productivity"></p>
       </div>
       <div class="chart"><svg id="chart-productivity" role="img" aria-labelledby="title-productivity"></svg></div>
     </div>
   </div>
 </section>
+</section>
 
+<section class="part" id="part-gains">
+  <div class="part-head">
+    <h2><span class="part-number">3</span>Are customers adopting AI and gaining from it?</h2>
+  </div>
 <section id="panel-adoption">
   <div class="panel">
     <div class="side">
-    <h2>Who is adopting AI</h2>
-    <p class="intro">A language model read what each US listed company in our study said about AI in its reports and earnings calls since 2019, and gave the company one AI stage per quarter.</p>
+    <h3>Who is adopting AI</h3>
+    <p class="intro"><span class="adds">Customers can gain from AI only once they use it, so this adds how many do.</span> A language model read each company's reports and earnings calls since 2019 and gave it one AI stage per quarter.</p>
     <div class="controls">
       <div class="field">
         <div class="field-head">
@@ -508,17 +601,20 @@
         <p class="figure-text"></p>
       </div>
       <div class="chart-head">
-        <h3 id="title-sector"></h3>
+        <h4 id="title-sector"></h4>
         <p class="caption" id="count-sector"></p>
       </div>
       <div class="chart"><svg id="chart-sector" role="img" aria-labelledby="title-sector"></svg></div>
 
       <div class="chart-head">
-        <h3 id="title-groups">Share of companies using AI, in the industries most and least exposed to AI</h3>
-        <p class="caption">Industries are ranked by how much of their workers' tasks AI could do, using a published rating of each job. The lines compare the top third of industries with the bottom third, whatever sector is picked.</p>
+        <h4 id="title-groups">Share of companies using AI, in the industries most and least exposed to AI</h4>
+        <p class="caption">Industries are ranked by how much of their workers' tasks AI could do, using a published rating of each job. The lines compare the top and bottom thirds, whatever sector is picked.</p>
       </div>
       <div class="chart"><svg id="chart-groups" role="img" aria-labelledby="title-groups"></svg></div>
-      <p class="caption" id="count-groups"></p>
+      <details>
+        <summary>Notes on these charts</summary>
+        <p class="caption" id="note-adoption"></p>
+      </details>
     </div>
   </div>
 </section>
@@ -526,8 +622,8 @@
 <section id="panel-talk">
   <div class="panel">
     <div class="side">
-    <h2>Talking about AI against using it</h2>
-    <p class="intro">The same AI stages, per sector and quarter. The companies that at least talk about AI are compared with the companies that use it.</p>
+    <h3>Talking about AI against using it</h3>
+    <p class="intro"><span class="adds">This adds how much interest in AI has not yet become use,</span> by comparing the companies that at least talk about AI with those that use it.</p>
     <div class="controls">
       <div class="field">
         <div class="field-head">
@@ -550,7 +646,7 @@
           <span class="field-label" id="label-talk-smooth">Each cell shows</span>
           <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-talk-smooth" aria-label="About the four-quarter average">?</button>
         </div>
-        <p class="hint" id="hint-talk-smooth" hidden>Annual reports come out in the first quarter and say more about AI than quarterly reports, so the single-quarter shares jump every first quarter. The four-quarter average removes that jump. It is the same choice as in the section above.</p>
+        <p class="hint" id="hint-talk-smooth" hidden>The same choice as in the section above. The "?" note there says why the average is used.</p>
         <div class="segments" id="control-talk-smooth" role="radiogroup" aria-labelledby="label-talk-smooth"></div>
       </div>
       <div class="scale-key" id="key-talk" aria-label="What the cell colours mean">
@@ -566,10 +662,14 @@
         <p class="figure-text"></p>
       </div>
       <div class="chart-head">
-        <h3 id="title-talk"></h3>
+        <h4 id="title-talk"></h4>
         <p class="caption" id="caption-talk"></p>
       </div>
       <div class="chart"><svg id="chart-talk" role="img" aria-labelledby="title-talk"></svg></div>
+      <details>
+        <summary>Notes on this chart</summary>
+        <p class="caption" id="note-talk"></p>
+      </details>
     </div>
   </div>
 </section>
@@ -577,8 +677,8 @@
 <section id="panel-exposure">
   <div class="panel">
     <div class="side">
-    <h2>Whether exposed companies pulled ahead</h2>
-    <p class="intro">Companies in the third of industries where AI could do most of the work are compared with the third where it could do least, before and after ChatGPT.</p>
+    <h3>Whether exposed companies pulled ahead</h3>
+    <p class="intro"><span class="adds">If AI is paying off, the companies most exposed to it should have pulled ahead.</span> They are the third of industries where AI could do most of the work, compared with the third where it could do least.</p>
     <div class="controls">
       <div class="field">
         <div class="field-head">
@@ -598,7 +698,7 @@
       </div>
       <dl class="facts" id="facts-exposure"></dl>
       <div class="chart-head">
-        <h3 id="title-exposure">Most exposed minus least exposed companies, period by period</h3>
+        <h4 id="title-exposure">Most exposed minus least exposed companies, period by period</h4>
         <p class="caption" id="caption-exposure"></p>
       </div>
       <div class="chart"><svg id="chart-exposure" role="img" aria-labelledby="title-exposure"></svg></div>
@@ -608,8 +708,8 @@
       </details>
 
       <div class="chart-head">
-        <h3 id="title-versions">The same comparison with one choice changed at a time</h3>
-        <p class="caption">The blue row is the main result, the average gap after ChatGPT against before. Each grey row changes one choice. Lines are 95% ranges. The score row is per standard deviation of exposure, so its size cannot be compared with the other rows.</p>
+        <h4 id="title-versions">The same comparison with one choice changed at a time</h4>
+        <p class="caption">The blue row is the main result, the average gap after ChatGPT against before. Each grey row changes one choice. Lines are 95% ranges.</p>
       </div>
       <div class="chart"><svg id="chart-versions" role="img" aria-labelledby="title-versions"></svg></div>
     </div>
@@ -619,15 +719,15 @@
 <section id="panel-usage">
   <div class="panel">
     <div class="side">
-    <h2>Whether companies that use AI did better</h2>
-    <p class="intro">The AI stages say which companies used AI. Their change in results after ChatGPT is compared with the change at companies that did not use it.</p>
+    <h3>Whether companies that use AI did better</h3>
+    <p class="intro"><span class="adds">The most direct sign of a payoff is whether companies that use AI improved more after ChatGPT than companies that did not.</span></p>
     <div class="controls">
       <div class="field">
         <div class="field-head">
           <label class="field-label" for="control-usage-outcome">Company result</label>
           <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-usage-outcome" aria-label="About the three company results">?</button>
         </div>
-        <p class="hint" id="hint-usage-outcome" hidden>Operating margin is operating profit before depreciation per $1 of sales. Revenue per employee is a year's sales per member of staff. Forecast revisions count the analysts raising their earnings forecast minus those cutting it, per 100 analysts. It is the same choice as in the section above.</p>
+        <p class="hint" id="hint-usage-outcome" hidden>The same choice as in the section above. The "?" note there defines the three results.</p>
         <select id="control-usage-outcome"></select>
       </div>
     </div>
@@ -640,20 +740,25 @@
       </div>
       <dl class="facts" id="facts-usage"></dl>
       <div class="chart-head">
-        <h3 id="title-usage">Extra change for companies using AI, by how use is counted</h3>
-        <p class="caption">Lines are 95% ranges. The last row compares a company using AI in every quarter from 2022 Q4 to 2024 Q4 with a company that never used it.</p>
+        <h4 id="title-usage">Extra change for companies using AI, by how use is counted</h4>
+        <p class="caption">Lines are 95% ranges. The last row is the comparison in the third figure above.</p>
       </div>
       <div class="chart"><svg id="chart-usage" role="img" aria-labelledby="title-usage"></svg></div>
       <p class="caption">This is a link and does not show cause. Companies that do well have more money to adopt AI and more good news to report.</p>
     </div>
   </div>
 </section>
+</section>
 
+<section class="part" id="part-investors">
+  <div class="part-head">
+    <h2><span class="part-number">4</span>Do investors react to the spending?</h2>
+  </div>
 <section id="panel-reactions">
   <div class="panel">
     <div class="side">
-    <h2>How markets reacted to the spending</h2>
-    <p class="intro">When a company building AI data centres reports more capital spending than analysts forecast, its share price, its bonds and the cost of insuring its debt could all move. <span id="reaction-firms"></span> such companies are covered.</p>
+    <h3>How markets reacted to the spending</h3>
+    <p class="intro"><span class="adds">This adds whether investors see extra AI spending as good news or bad.</span> When one of <span id="reaction-firms"></span> companies building AI data centres spends more than analysts forecast, its shares, its bonds and the cost of insuring its debt could all move.</p>
     <div class="controls">
       <div class="field">
         <div class="field-head">
@@ -673,7 +778,7 @@
       </div>
       <dl class="facts" id="facts-reactions"></dl>
       <div class="chart-head">
-        <h3 id="title-reactions">Move over the two days around a spending announcement</h3>
+        <h4 id="title-reactions">Move over the two days around a spending announcement</h4>
         <p class="caption" id="caption-reactions"></p>
       </div>
       <div class="multiples" id="multiples-reactions"></div>
@@ -684,12 +789,17 @@
     </div>
   </div>
 </section>
+</section>
 
+<section class="part" id="part-system">
+  <div class="part-head">
+    <h2><span class="part-number">5</span>How we know</h2>
+  </div>
 <section id="panel-spark">
   <div class="panel">
     <div class="side">
-    <h2>What more Spark workers bought</h2>
-    <p class="intro">A Spark job on Google Cloud finds the AI passages in the SEC filings. The same job ran on the 2024 filings on four cluster sizes, twice each.</p>
+    <h3>What more Spark workers bought</h3>
+    <p class="intro"><span class="adds">The adoption figures in part 3 start with a Spark job that finds the AI passages in the SEC filings.</span> It ran on the 2024 filings on four sizes of Google Cloud cluster.</p>
     <div class="controls">
       <div class="field">
         <div class="field-head">
@@ -708,7 +818,7 @@
         <p class="figure-text"></p>
       </div>
       <div class="chart-head">
-        <h3 id="title-spark"></h3>
+        <h4 id="title-spark"></h4>
         <p class="caption" id="caption-spark"></p>
       </div>
       <div class="chart"><svg id="chart-spark" role="img" aria-labelledby="title-spark"></svg></div>
@@ -719,8 +829,8 @@
 <section id="panel-labelling">
   <div class="panel">
     <div class="side">
-    <h2>What the labelling cost</h2>
-    <p class="intro">Language models gave every AI snippet its stage. Text from SEC filings went to a hosted model. Earnings-call text went to a model on our own GPU, the only option its licence allows.</p>
+    <h3>What the labelling cost</h3>
+    <p class="intro"><span class="adds">Every AI stage in part 3 is a language model's label, so the answer is only as sure as these labels.</span> SEC filings went to a hosted model, and earnings calls to a model on our own GPU, as their licence requires.</p>
     <div class="controls">
       <div class="field">
         <div class="field-head">
@@ -740,20 +850,29 @@
       </div>
       <dl class="facts" id="facts-labelling"></dl>
       <div class="chart-head">
-        <h3 id="title-labelling"></h3>
+        <h4 id="title-labelling"></h4>
         <p class="caption">The three setups use different models on different text, so the rows describe the setups as they were used and are not a ranking.</p>
       </div>
       <div class="chart"><svg id="chart-labelling" role="img" aria-labelledby="title-labelling"></svg></div>
     </div>
   </div>
 </section>
+</section>
+
+<section class="part" id="answer">
+  <div class="part-head">
+    <h2>The answer so far</h2>
+  </div>
+  <ol class="chain" id="answer-chain"></ol>
+  <p class="intro" id="answer-limit"></p>
+</section>
 
 </main>
 
 <footer>
   <h2>Where the numbers come from</h2>
-  <p class="caption">Share prices, company accounts and earnings calls come from WRDS, Wharton's research data service. Company reports come from the SEC's public filing archive. US corporate profits, output per hour and consumer prices come from FRED, the St. Louis Fed's public database. Cloud and model costs use Google's, OpenAI's and Colab's list prices.</p>
-  <p class="caption">Every figure built from company data covers at least <span id="min-firms"></span> companies, and no single company's data is shown. The page is built from the public tables in the project's <code>results/</code> folder by <code>python -m src.charts.build_explorer</code>. The charts are drawn with D3 7.9.0 (ISC licence).</p>
+  <p class="caption">Share prices, company accounts and earnings calls come from WRDS, Wharton's research data service. Company reports come from the SEC's public filing archive. US profits, output per hour and consumer prices come from FRED, the St. Louis Fed's public database. Costs use Google's, OpenAI's and Colab's list prices.</p>
+  <p class="caption">Every figure built from company data covers at least <span id="min-firms"></span> companies, and no single company's data is shown. The page is built from the public tables in the project's <code>results/</code> folder by <code>python -m src.charts.build_explorer</code>, and drawn with D3 7.9.0 (ISC licence).</p>
 </footer>
 
 <div id="tooltip" role="status"></div>

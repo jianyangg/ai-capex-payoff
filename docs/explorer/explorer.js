@@ -12,6 +12,13 @@
 // slide to its new place, so they can follow what their click changed. A
 // chart that was wiped and redrawn would only blink.
 //
+// Every panel is evidence for one question, "Is Big Tech's AI spending paying
+// off?". So the sentence beside each large figure ends by saying what the
+// figure means for that question, and that ending is chosen from the data
+// (e.g. clearOrNot), so it stays true if the result tables change. The top of
+// the page and its closing answer quote the paper's middle case and do not
+// follow the controls (see "the answer" near the end of this file).
+//
 // The page opens on the paper's middle case (see `state`). The first three
 // sections share that choice, so a visitor who has read the paper meets the
 // paper's figures in each of them.
@@ -532,18 +539,18 @@ function renderRequired(animate) {
   if (state.middle_case) {
     // The large figure is kept as short as "56% a year", so it fits a phone on one line.
     setFigure("#result-required", `${money(MIDDLE.required_2035_musd)} a year`,
-      `The five builders need this much AI revenue by ${years.at(-1)} in the middle case. ` +
-      `The ${MIDDLE.n_paths} combinations of discount rate, AI profit margin and starting revenue need between ` +
-      `${money(MIDDLE.lowest_required_2035_musd)} and ${money(MIDDLE.highest_required_2035_musd)}, ` +
-      `and ${money(MIDDLE.required_2035_musd)} is the middle of those ${MIDDLE.n_paths} figures.`);
+      `of AI revenue by ${years.at(-1)} is what the five builders' share prices count on in the middle case ` +
+      `(${money(MIDDLE.lowest_required_2035_musd)} to ${money(MIDDLE.highest_required_2035_musd)} across the ${MIDDLE.n_paths} combinations). ` +
+      "The spending pays off only if that revenue arrives.");
     d3.select("#caption-required").text(
       `US$ trillions a year. Each grey line is one of the ${MIDDLE.n_paths} combinations. The blue dot is the middle of their ` +
       `figures for ${years.at(-1)}. Pick a discount rate, a margin or a starting figure to follow one line.`);
     return;
   }
   setFigure("#result-required", `${percent0(chosen.required_growth)} a year`,
-    `The five builders' AI revenue must grow this fast for ${years.length - 1} years, from ${money(chosen.revenue_musd[0])} ` +
-    `in ${years[0]} to ${money(chosen.revenue_musd.at(-1))} a year in ${years.at(-1)}.`);
+    `is how fast the five builders' AI revenue must grow for ${years.length - 1} years to make their share prices reasonable, ` +
+    `from ${money(chosen.revenue_musd[0])} in ${years[0]} to ${money(chosen.revenue_musd.at(-1))} a year in ${years.at(-1)}. ` +
+    "The spending pays off only if that growth arrives.");
   d3.select("#caption-required").text(
     `US$ trillions a year. The blue line follows your choices. The grey lines are the other ${MIDDLE.n_paths - 1} combinations.`);
 }
@@ -621,11 +628,22 @@ function stretchesReaching(row) {
   return Math.round(row.share_of_windows_reaching * DATA.profit_history.length);
 }
 
+// What the count of past stretches means for the question: whether customers
+// could earn enough to keep paying. A tenth of the stretches or fewer counts
+// as "the best years on record".
+const BEST_YEARS_SHARE = 0.1;
+function payoffVerdict(row) {
+  if (stretchesReaching(row) === 0) return "Customers could pay only with profit growth that has never happened.";
+  return row.share_of_windows_reaching <= BEST_YEARS_SHARE
+    ? "Customers could pay only in a repeat of the best years on record."
+    : "Customers could pay if profits grow as fast as they have done before.";
+}
+
 // The sentence beside the large "2 of 70" figure.
 function payoffSentence(row) {
   return `nine-year stretches since ${DATA.profit_history[0].start_year} saw US corporate profits grow the ` +
-    `${percent1(row.needed_real_profit_growth)} a year, after inflation, that AI needs. ` +
-    `Their usual pace is ${percent1(row.profit_trend_real)}.`;
+    `${percent1(row.needed_real_profit_growth)} a year, after inflation, that customers would need to justify their AI bill. ` +
+    `Their usual pace is ${percent1(row.profit_trend_real)}. ${payoffVerdict(row)}`;
 }
 
 // The three smaller figures that lead to the needed growth rate.
@@ -754,7 +772,7 @@ function sectorTooltip(point) {
 function sectorCountSentence(sector) {
   const latest = sector.quarters.at(-1);
   const [fewest, most] = d3.extent(sector.quarters, (row) => row.n_firms);
-  return `Share of the sector's companies, stacked to 100%. Based on ${latest.n_firms} companies in the latest quarter ` +
+  return `The sector chart is based on ${latest.n_firms} companies in the latest quarter ` +
     `(${quarterLabel(quarterIndex(latest.quarter))}), and between ${fewest} and ${most} companies in every quarter shown.`;
 }
 
@@ -763,7 +781,8 @@ function sectorSentence(sector, latest) {
   const when = state.smooth
     ? `on average over the four quarters to ${quarterLabel(latest.index)}`
     : `in ${quarterLabel(latest.index)}`;
-  return `of the companies in this sector (${sector.name}) were using AI ${when}.`;
+  return `of the companies in this sector (${sector.name}) were using AI ${when}. ` +
+    "A payoff can reach only the companies that use AI.";
 }
 
 function drawGroupsChart(pointsByGroup, animate) {
@@ -825,7 +844,7 @@ function groupsCountSentence() {
   const parts = Object.entries(DATA.adoption).map(([group, rows]) =>
     `${rows.at(-1).n_firms} companies in the ${GROUP_STYLE[group].name.toLowerCase()}`);
   const latest = quarterLabel(quarterIndex(DATA.adoption.high_ai.at(-1).quarter));
-  return `The latest quarter (${latest}) covers ${parts.join(" and ")}.`;
+  return `In the lower chart, the latest quarter (${latest}) covers ${parts.join(" and ")}.`;
 }
 
 function renderAdoption(animate) {
@@ -836,13 +855,13 @@ function renderAdoption(animate) {
   const latest = latestPoint(points);
   setFigure("#result-adoption", percent0(latest.using), sectorSentence(sector, latest));
   d3.select("#title-sector").text(`Share of companies at each AI stage, ${sector.name}`);
-  d3.select("#count-sector").text(sectorCountSentence(sector));
+  d3.select("#count-sector").text("Share of the sector's companies, stacked to 100%.");
   drawSectorChart(points, animate);
 
   const pointsByGroup = Object.fromEntries(
     Object.entries(DATA.adoption).map(([group, rows]) => [group, stagePoints(rows, state.smooth)]));
   drawGroupsChart(pointsByGroup, animate);
-  d3.select("#count-groups").text(groupsCountSentence());
+  d3.select("#note-adoption").text(`${sectorCountSentence(sector)} ${groupsCountSentence()}`);
 }
 
 // ------------------------------------------------- shared by the newer panels
@@ -1076,12 +1095,20 @@ function growthSpan(range, column) {
   return `${percent0(range[column].min)} to ${percent0(range[column].max)}`;
 }
 
+// What a count of companies that kept up the needed growth means for the
+// question: whether the share prices count on something that has happened before.
+function precedentSentence(firmsKeepingUp) {
+  return firmsKeepingUp === 0
+    ? "So the share prices count on growth no company this large has kept up."
+    : "So the growth the share prices count on has happened before at this size.";
+}
+
 function middleBaseRateSentence(range, ladder) {
   return `companies with yearly sales of at least ${money(ladder.size_cutoff_musd)} then grew ` +
     `${percent0(range.required_growth_real.min)} a year for ${BASE.window_years} years, after inflation. ` +
-    `That is the slowest pace the five builders' AI revenue needs from the ${ANCHOR_NAMES[OPENING_START]} start. ` +
-    `The ${range.n_paths} combinations from that start need ${growthSpan(range, "required_growth_real")} a year ` +
-    `(${growthSpan(range, "required_growth_nominal")} before inflation).`;
+    `That is the slowest growth the AI revenue needs from the ${ANCHOR_NAMES[OPENING_START]} start ` +
+    `(${growthSpan(range, "required_growth_real")}, or ${growthSpan(range, "required_growth_nominal")} before inflation). ` +
+    precedentSentence(range.n_firms_achieving_slowest);
 }
 
 function middleBaseRateFacts(ladder) {
@@ -1094,8 +1121,8 @@ function middleBaseRateFacts(ladder) {
     {
       value: `${count(other.n_firms_achieving_slowest)} of ${count(other.n_firms)}`,
       meaning: `companies with yearly sales of at least ${money(otherLadder.size_cutoff_musd)} kept up ` +
-        `${percent0(other.required_growth_real.min)} a year, the slowest pace needed from the ${ANCHOR_NAMES[OTHER_START]} start. ` +
-        `The ${other.n_paths} combinations from that start need ${growthSpan(other, "required_growth_real")}`,
+        `${percent0(other.required_growth_real.min)} a year, the slowest growth needed from the ${ANCHOR_NAMES[OTHER_START]} start ` +
+        `(${growthSpan(other, "required_growth_real")})`,
     },
     {
       value: `${money(middles[0])} to ${money(middles.at(-1))}`,
@@ -1152,13 +1179,13 @@ function renderBaseRate(animate) {
   } else {
     setFigure("#result-base-rate", `${count(chosen.n_firms_achieving)} of ${count(chosen.n_firms)}`,
       `companies with yearly sales of at least ${money(ladder.size_cutoff_musd)} then grew ${percent0(chosen.required_growth_real)} a year ` +
-      `for ${BASE.window_years} years, after inflation. That is the pace the five builders' AI revenue needs with these choices ` +
-      `(${percent0(chosen.required_growth_nominal)} a year before inflation).`);
+      `for ${BASE.window_years} years, after inflation. That is the growth the AI revenue needs with these choices ` +
+      `(${percent0(chosen.required_growth_nominal)} before inflation). ${precedentSentence(chosen.n_firms_achieving)}`);
     setFacts("#facts-base-rate", baseRateFacts(chosen, ladder));
   }
   d3.select("#caption-base-rate").text(
-    `The columns are the ${count(ladder.n_firms)} companies whose sales were at least ${money(ladder.size_cutoff_musd)} in some year since ${BASE.first_year}, ` +
-    `with the number of companies on each column. The grey line is the ${count(CONTEXT_LADDER.n_firms)} companies above ${money(CONTEXT_LADDER.size_cutoff_musd)}. ` +
+    `The columns are the ${count(ladder.n_firms)} companies whose sales were at least ${money(ladder.size_cutoff_musd)} in some year since ${BASE.first_year}. ` +
+    `The grey line is the ${count(CONTEXT_LADDER.n_firms)} companies above ${money(CONTEXT_LADDER.size_cutoff_musd)}. ` +
     (range ? `The blue band is the growth the AI revenue needs from the ${ANCHOR_NAMES[anchor]} start.` : "The blue line is the growth the AI revenue needs."));
   d3.select("#note-base-rate").text(
     `A company is comparable when its sales were at least ${percent0(BASE.size_share_of_start)} of the AI revenue in 2026, in 2025 dollars. ` +
@@ -1308,12 +1335,14 @@ function renderTalk(animate) {
   const latest = latestPoint(chosen.points);
   const when = state.smooth ? `on average over the four quarters to ${quarterLabel(latest.index)}` : `in ${quarterLabel(latest.index)}`;
   setFigure("#result-talk", percent0(latest.gap),
-    `of the companies in this sector (${chosen.name}) talked about AI or tested it without yet using it, ${when}. ` +
-    `${percent0(latest.talks)} at least talked about AI and ${percent0(latest.using)} used it.`);
+    `of the companies in this sector (${chosen.name}) talked about AI or tested it without yet using it, ${when} ` +
+    `(${percent0(latest.talks)} at least talked about AI, ${percent0(latest.using)} used it). ` +
+    "That interest has to become use before AI can pay off for them.");
   d3.select("#title-talk").text(`Share of companies that ${measure.verb}, by sector and quarter`);
   d3.select("#caption-talk").text(
     "A darker cell is a larger share, and the figure at the end of a row is its latest share. " +
-    "Sectors are ordered by the share that talk or test without using, largest first. " +
+    "Sectors are ordered by the share that talk or test without using, largest first.");
+  d3.select("#note-talk").text(
     `A cell is left empty when the quarter has fewer than ${DATA.min_firms} companies` +
     (state.smooth ? ", or when the four quarters of its average are not all there." : "."));
   d3.select("#key-talk-low").text("0%");
@@ -1357,18 +1386,34 @@ function effectTick(outcome) {
 function pText(p) {
   return d3.format(p < 0.01 ? ".3f" : ".2f")(p);
 }
-// One sentence on whether a 95% range leaves room for "no change at all".
-// `noun` is "change" or "difference", whichever the panel's sentence is about.
-function clearOrNot(low, high, noun) {
-  return low < 0 && high > 0
-    ? `The 95% range includes zero, so the data do not show a clear ${noun}.`
-    : `The 95% range does not include zero, so the ${noun} is clear.`;
+// One sentence on what a 95% range means for the question. `meanings` hold
+// the end of that sentence for the three things a range can do: include zero
+// (unclear), lie all above it (above) or lie all below it (below).
+function clearOrNot(low, high, meanings) {
+  if (low < 0 && high > 0) return `The 95% range includes zero, so ${meanings.unclear}.`;
+  return low >= 0 ? `The 95% range is all above zero, so ${meanings.above}.` : `The 95% range is all below zero, so ${meanings.below}.`;
 }
-function rangeFact(outcome, low, high) {
-  return { value: rangeText(outcome, low, high), meaning: "is the 95% range, i.e. the values the data are compatible with" };
+const EXPOSURE_MEANINGS = {
+  unclear: "this is no clear gain from AI yet",
+  above: "the most exposed companies have clearly gained since ChatGPT",
+  below: "the most exposed companies have clearly fallen behind since ChatGPT",
+};
+const USAGE_MEANINGS = {
+  unclear: "users of AI are not clearly ahead yet",
+  above: "the companies using AI are clearly ahead",
+  below: "the companies using AI are clearly behind",
+};
+// The 95% range and the p-value are explained in full in the first of the two
+// comparison panels. The second passes `brief`, so the same two definitions
+// are not printed twice a screen apart.
+function rangeFact(outcome, low, high, brief = false) {
+  return { value: rangeText(outcome, low, high), meaning: brief ? "is the 95% range" : "is the 95% range, i.e. the values the data are compatible with" };
 }
-function pFact(p) {
-  return { value: `p = ${pText(p)}`, meaning: "is the chance of a gap at least this large if there were truly none. Below 0.05 counts as clear" };
+function pFact(p, brief = false) {
+  return {
+    value: `p = ${pText(p)}`,
+    meaning: brief ? "counts as clear only below 0.05" : "is the chance of a gap at least this large if there were truly none. Below 0.05 counts as clear",
+  };
 }
 
 // Where each period of the comparison sits on a quarter axis. Period 0 is
@@ -1449,7 +1494,7 @@ function renderExposure(animate) {
   const main = effect.main;
   setFigure("#result-exposure", effectText(effect.outcome, main.effect),
     `is how much more ${style.inSentence} changed after ChatGPT at the ${count(main.n_firms_high)} companies in the most exposed third of industries ` +
-    `than at the ${count(main.n_firms_low)} in the least exposed third. ${clearOrNot(main.ci_low, main.ci_high, "change")}`);
+    `than at the ${count(main.n_firms_low)} in the least exposed third. ${clearOrNot(main.ci_low, main.ci_high, EXPOSURE_MEANINGS)}`);
   setFacts("#facts-exposure", [
     rangeFact(effect.outcome, main.ci_low, main.ci_high), pFact(main.p_wild),
     { value: effectText(effect.outcome, main.mde).replace("+", ""), meaning: "is the smallest change the data would find 80% of the time. A smaller true change could be missed" },
@@ -1461,7 +1506,8 @@ function renderExposure(animate) {
     "A range that includes zero does not mean no effect, since a true change smaller than the data can detect would be missed. " +
     `A test for a trend in the gap before ChatGPT gives p = ${pText(main.p_pre_slope_wild)} over the whole period before and ` +
     `p = ${pText(main.p_pre_slope_recent_wild)} over its last two years. A small p-value there means the two groups were already drifting apart, which weakens the comparison. ` +
-    "P-values allow for companies in one industry moving together (wild cluster bootstrap by industry).");
+    "P-values allow for companies in one industry moving together (wild cluster bootstrap by industry). " +
+    "In the lower chart, the score row is per standard deviation of exposure, so its size cannot be compared with the other rows.");
   drawExposureChart(effect, animate);
 
   const rows = versionRows(effect);
@@ -1478,14 +1524,14 @@ function renderUsage(animate) {
   const main = oneOf(usage.rows, "is_main", true);
   setFigure("#result-usage", effectText(outcome, main.b),
     `is how much more ${style.inSentence} changed after ChatGPT at the ${count(main.n_firms_using)} companies that were using AI by 2024 Q4 ` +
-    `than at the ${count(main.n_firms_not_using)} that were not. ${clearOrNot(main.ci_low, main.ci_high, "difference")}`);
+    `than at the ${count(main.n_firms_not_using)} that were not. ${clearOrNot(main.ci_low, main.ci_high, USAGE_MEANINGS)}`);
   // The heaviest users, the last row of the chart, are the comparison the paper finds a link for.
   const heaviest = usage.rows.at(-1);
   setFacts("#facts-usage", [
-    rangeFact(outcome, main.ci_low, main.ci_high), pFact(main.p_wild),
+    rangeFact(outcome, main.ci_low, main.ci_high, true), pFact(main.p_wild, true),
     {
       value: effectText(outcome, heaviest.b),
-      meaning: `for a company using AI in every quarter from 2022 Q4 to 2024 Q4 against one that never did (p = ${pText(heaviest.p_wild)})`,
+      meaning: `for a company using AI in every quarter from 2022 Q4 to 2024 Q4 against one that never used it (p = ${pText(heaviest.p_wild)})`,
     },
   ]);
   const rows = usage.rows.map((row) => ({
@@ -1538,7 +1584,7 @@ function reactionRows(reaction, variant) {
 // One empty small chart per reaction, each with its title. Made once.
 function addReactionCharts() {
   const blocks = d3.select("#multiples-reactions").selectAll("div").data(REACTIONS).join("div");
-  blocks.append("h4").attr("class", "multiple-title").attr("id", (reaction) => `title-${reaction}`).text((reaction) => REACTION_STYLE[reaction].title);
+  blocks.append("h5").attr("class", "multiple-title").attr("id", (reaction) => `title-${reaction}`).text((reaction) => REACTION_STYLE[reaction].title);
   blocks.append("div").attr("class", "chart").append("svg").attr("id", (reaction) => `chart-${reaction}`)
     .attr("role", "img").attr("aria-labelledby", (reaction) => `title-${reaction}`);
 }
@@ -1556,7 +1602,10 @@ function renderReactions(animate) {
   const summary = DATA.reactions;
   setFigure("#result-reactions", `${summary.n_clear} of ${summary.n_estimates}`,
     `estimates of how share prices, bond prices and CDS spreads move with a spending surprise are clearly different from zero ` +
-    `(p below ${summary.clear_below_p}). The smallest p-value is ${pText(summary.smallest_p)}.`);
+    `(p below ${summary.clear_below_p}, smallest ${pText(summary.smallest_p)}). ` +
+    (summary.n_clear === 0
+      ? "So shareholders and lenders show no clear view on whether the spending will pay off."
+      : "The other estimates show no clear reaction to extra AI spending."));
   setFacts("#facts-reactions", reactionFacts());
   d3.select("#caption-reactions").text(
     `Each dot is the move ${VARIANT_STYLE[state.reaction_variant].per}. Lines are 95% ranges. ` +
@@ -1654,15 +1703,20 @@ function renderSpark(animate) {
   const measure = SPARK_MEASURES[state.spark_measure];
   const firstCluster = `${clusterName(first)} (${first.task_vcpus} CPUs)`;
   const lastCluster = `${clusterName(last)} (${last.task_vcpus} CPUs)`;
+  // Each sentence ends with what the figure means for the question: the
+  // evidence of part 3 has to be rebuilt as new filings arrive, and this job is its first step.
   const sentences = {
-    speedup: `as fast on ${lastCluster} as on ${firstCluster}. A job that split perfectly would have run ${last.ideal_speedup} times as fast.`,
-    cost_per_gb: `per GB of filings on ${lastCluster}, against ${measure.label(first.cost_per_gb)} on ${firstCluster}. The larger cluster finished sooner but cost more.`,
-    wall_seconds: `to read ${d3.format(".2f")(SPARK.input_gb)} GB of filings on ${lastCluster}, against ${measure.label(first.wall_seconds)} on ${firstCluster}.`,
+    speedup: `as fast on ${lastCluster} as on ${firstCluster}, against ${last.ideal_speedup} times for a job that split perfectly. ` +
+      "This sets how fast the evidence in part 3 can be rebuilt as new filings arrive.",
+    cost_per_gb: `per GB of filings on ${lastCluster}, against ${measure.label(first.cost_per_gb)} on ${firstCluster}. The larger cluster finished sooner but cost more. ` +
+      "This is what it costs to rebuild the evidence in part 3 as new filings arrive.",
+    wall_seconds: `to read ${d3.format(".2f")(SPARK.input_gb)} GB of filings on ${lastCluster}, against ${measure.label(first.wall_seconds)} on ${firstCluster}. ` +
+      "This sets how fast the evidence in part 3 can be rebuilt as new filings arrive.",
   };
   setFigure("#result-spark", (measure.figure || measure.label)(last[measure.column]), sentences[state.spark_measure]);
   d3.select("#title-spark").text(measure.title);
   d3.select("#caption-spark").text(
-    `Each point is the average of two runs on ${d3.format(".2f")(SPARK.input_gb)} GB of filings from 2024. ` +
+    `Each point is the average of two runs on ${d3.format(".2f")(SPARK.input_gb)} GB of filings. ` +
     "One machine and 2 workers both run Spark tasks on 4 CPUs, so the ideal speed-up between them is 1." +
     (state.spark_measure === "speedup" ? " The dashed line is the ideal, where twice the CPUs give twice the speed." : ""));
   drawSparkChart(animate);
@@ -1675,12 +1729,12 @@ const LABEL_MEASURES = {
   docs_per_hour: {
     segment: "Snippets an hour", column: "docs_per_hour", title: "Snippets labelled an hour, by setup",
     label: (value) => count(Math.round(value)), best: d3.greatest,
-    sentence: (setup) => `snippets an hour is the fastest setup, ${setup.config}. It labelled ${count(setup.n_units)} snippets in ${d3.format(".1f")(setup.wall_hours)} hours.`,
+    sentence: (setup) => `snippets an hour is the fastest setup, ${setup.config}. It labelled ${count(setup.n_units)} snippets in ${d3.format(".1f")(setup.wall_hours)} hours, which sets how fast the labels behind part 3 can be redone.`,
   },
   usd_per_1000_docs: {
     segment: "US$ per 1,000", column: "usd_per_1000_docs", title: "Cost of labelling 1,000 snippets, by setup",
     label: (value) => `$${d3.format(".2f")(value)}`, best: d3.least,
-    sentence: (setup) => `per 1,000 snippets is the cheapest setup, ${setup.config}. Its ${count(setup.n_units)} snippets cost $${d3.format(".2f")(setup.usd_total)} in all.`,
+    sentence: (setup) => `per 1,000 snippets is the cheapest setup, ${setup.config}. Its ${count(setup.n_units)} snippets cost $${d3.format(".2f")(setup.usd_total)} in all, which sets what the labels behind part 3 cost to redo.`,
   },
 };
 const TEXT_SOURCES = { sec: "SEC filings", call: "earnings calls" };
@@ -1723,6 +1777,117 @@ function renderLabelling(animate) {
   drawBars("#chart-labelling", rows, d3.max(rows, (row) => row.value), animate);
 }
 
+// ---------------------------------------------------------------- the answer
+// The top of the page and its closing answer state the project's answer, so
+// they quote the paper's middle case and its main results whatever the viewer
+// has chosen further down. Each figure is looked up in the same records the
+// panels use, and each verdict is chosen from the data, like the panels' own.
+const MARGIN_OUTCOME = "operating_margin_bounded";
+
+// The middle case of "what customers must earn": the middle 2035 revenue with the middle of each customer assumption.
+function middlePayoffRow() {
+  const found = MIDDLE.payoff_grid.filter((row) => PAYOFF_CHOICE_KEYS.every((key) => row[key] === middle(CHOICES[key])));
+  if (found.length !== 1) throw new Error(`expected one middle-case row of what customers must earn, found ${found.length}`);
+  return found[0];
+}
+
+// The three figures under the short answer at the top of the page.
+function answerFacts() {
+  const payoff = middlePayoffRow();
+  const margin = oneOf(DATA.exposure_effects, "outcome", MARGIN_OUTCOME).main;
+  const unclear = margin.ci_low < 0 && margin.ci_high > 0;
+  return [
+    {
+      value: `${money(MIDDLE.required_2035_musd)} a year`,
+      meaning: `of AI revenue by ${DATA.path_years.at(-1)} is what the share prices of Microsoft, Alphabet, Amazon, Meta and Oracle ` +
+        "(the five builders) count on, in the middle case",
+    },
+    {
+      value: `${stretchesReaching(payoff)} of ${DATA.profit_history.length}`,
+      meaning: `nine-year stretches since ${DATA.profit_history[0].start_year} saw US profits grow the ` +
+        `${percent1(payoff.needed_real_profit_growth)} a year the builders' customers would need to justify that bill`,
+    },
+    {
+      value: effectText(MARGIN_OUTCOME, margin.effect),
+      meaning: "is the change in operating margin since ChatGPT at the companies most exposed to AI, " +
+        (unclear ? "too small to tell from zero" : "clearly different from zero"),
+    },
+  ];
+}
+
+// The closing answer: one sentence per part, in the order of the parts. The
+// parts above give the figures, so each sentence gives only what its part
+// found, in the words the part's own headline uses.
+function answerChain() {
+  const range = BASE.ranges[OPENING_START];
+  const payoff = middlePayoffRow();
+  const margin = oneOf(DATA.exposure_effects, "outcome", MARGIN_OUTCOME).main;
+  const unclear = margin.ci_low < 0 && margin.ci_high > 0;
+  const reactions = DATA.reactions;
+  return [
+    (range.n_firms_achieving_slowest === 0
+      ? "The share prices count on AI revenue growing faster than any company that large has kept up"
+      : "The share prices count on AI revenue growing as fast as only a few companies that large have kept up") +
+      ` (${count(range.n_firms_achieving_slowest)} of ${count(range.n_firms)}).`,
+    `${payoffVerdict(payoff).slice(0, -1)} (${stretchesReaching(payoff)} of ${DATA.profit_history.length} nine-year stretches).`,
+    `Customers are adopting AI, ${unclear ? "but their results show no clear gain yet" : "and their results have clearly changed"}.`,
+    reactions.n_clear === 0
+      ? "Shareholders and lenders do not react when a builder spends more than analysts expected."
+      : `Shareholders and lenders react in ${reactions.n_clear} of ${reactions.n_estimates} tests when a builder spends more than analysts expected.`,
+  ];
+}
+
+function fillAnswer() {
+  setFacts("#facts-answer", answerFacts());
+  d3.select("#answer-chain").selectAll("li").data(answerChain()).join("li").text((sentence) => sentence);
+  const margin = oneOf(DATA.exposure_effects, "outcome", MARGIN_OUTCOME).main;
+  d3.select("#answer-limit").text(
+    "So the spending has not visibly paid off. It is too early to rule out that it will, since " +
+    `the data could only detect a margin gain of ${effectText(MARGIN_OUTCOME, margin.mde).replace("+", "")} or more.`);
+}
+
+// ----------------------------------------------------------------- the index
+// The index at the top of the window marks the part of the page on screen, so
+// the reader always knows where they are in the argument. The part on screen
+// is the last one whose top has passed a line a third of the way down the
+// window. At the very end of the page that is always the closing answer,
+// which is too short to reach the line on a tall window.
+const INDEX_LINKS = [...document.querySelectorAll("#index a")].filter((link) => link.getAttribute("href") !== "#top");
+const INDEX_PARTS = INDEX_LINKS.map((link) => {
+  const part = document.querySelector(link.getAttribute("href"));
+  if (!part) throw new Error(`the index links to ${link.getAttribute("href")}, which is not on the page`);
+  return part;
+});
+let currentPart = null;
+
+function markCurrentPart() {
+  const line = window.innerHeight / 3;
+  const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+  const passed = INDEX_PARTS.filter((part) => part.getBoundingClientRect().top <= line);
+  const part = atEnd ? INDEX_PARTS.at(-1) : passed.at(-1) || null;
+  if (part === currentPart) return;
+  currentPart = part;
+  INDEX_LINKS.forEach((link, i) => {
+    if (INDEX_PARTS[i] === part) link.setAttribute("aria-current", "true");
+    else link.removeAttribute("aria-current");
+  });
+  // On a phone the index is wider than the window and scrolls sideways inside
+  // itself. Bring the marked link into view there, without moving the page.
+  const marked = INDEX_LINKS[INDEX_PARTS.indexOf(part)];
+  if (!marked) return;
+  const list = marked.closest("ol");
+  const [box, frameBox] = [marked.getBoundingClientRect(), list.getBoundingClientRect()];
+  if (box.left < frameBox.left || box.right > frameBox.right) list.scrollLeft += box.left - frameBox.left - 16;
+}
+
+// Scrolling fires many times a second, so the check runs at most once per drawn frame.
+let indexCheckQueued = false;
+function queueIndexCheck() {
+  if (indexCheckQueued) return;
+  indexCheckQueued = true;
+  requestAnimationFrame(() => { indexCheckQueued = false; markCurrentPart(); });
+}
+
 // ----------------------------------------------------------------- the page
 // The parts that never change with the viewer's choices.
 function fillFixedText() {
@@ -1759,6 +1924,9 @@ function renderAll(animate) {
 state.gap_sector = TALK_ORDER[0];
 addControls();
 fillFixedText();
+fillAnswer();
 renderAll(false);
+markCurrentPart();
+window.addEventListener("scroll", queueIndexCheck, { passive: true });
 // Charts are drawn at the width of the window, so draw them again when it changes (e.g. a phone is turned).
-window.addEventListener("resize", () => renderAll(false));
+window.addEventListener("resize", () => { renderAll(false); queueIndexCheck(); });
