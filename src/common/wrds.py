@@ -9,8 +9,8 @@ Why there is no retry: a retry is another sign-in and another Duo push. If
 the connection fails, the error is raised and the run stops, so a person can
 see what went wrong before anything signs in again.
 
-Licence rule: WRDS rows must never be printed, because terminal output may be
-read by an AI assistant. Nothing in this module prints data.
+Licence rule: WRDS rows must never be printed, because terminal output can end
+up in logs or tools outside the WRDS licence. Nothing in this module prints data.
 """
 
 from collections.abc import Iterator, Mapping

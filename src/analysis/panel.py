@@ -21,7 +21,7 @@ It reads four WRDS pulls and the exposure file, and writes
 
 Licence rule: this script prints counts and group averages only. No row,
 firm or single firm's value may reach the terminal, because terminal output
-may be read by an AI assistant.
+can end up in logs or tools outside the WRDS licence.
 """
 
 import pandas as pd

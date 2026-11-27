@@ -48,7 +48,7 @@ It writes, under <data_root>/derived/:
 
 Licence rule: call text comes from WRDS, so this script prints counts and
 sizes only. No text, and no single firm's row, reaches the terminal, because
-terminal output may be read by an AI assistant.
+terminal output can end up in logs or tools outside the WRDS licence.
 """
 
 import re

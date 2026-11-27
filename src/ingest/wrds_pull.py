@@ -28,7 +28,7 @@ no change to this file.
 
 Licence rule: this script prints counts and date ranges only. WRDS rows,
 tickers and values go to the Parquet files and never to the terminal, because
-terminal output may be read by an AI assistant.
+terminal output can end up in logs or tools outside the WRDS licence.
 """
 
 import argparse

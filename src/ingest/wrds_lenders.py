@@ -39,7 +39,7 @@ Licence rule: this script prints counts and coverage only. The builders'
 names and tickers are public (they are in git), and so is Markit's list of
 entity names, so those may be printed. Spreads, prices, forecasts and gvkeys
 go to the Parquet files and never to the terminal, because terminal output
-may be read by an AI assistant.
+can end up in logs or tools outside the WRDS licence.
 """
 
 import argparse

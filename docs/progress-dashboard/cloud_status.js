@@ -158,7 +158,7 @@ window.CLOUD_STATUS = {
       ],
       "eli5": "Every time we sign in to WRDS, a phone buzzes asking for approval. So all our scripts share one front-door key, and the doorbell rings only once per visit instead of once per question.",
       "plain": "This step writes one shared piece of code that every script uses to connect to WRDS. It is a Python function that uses psycopg2, a library for talking to PostgreSQL databases such as WRDS.\n\nWhat goes in: the WRDS login from Step 1.\n\nWhat comes out: a function that opens a single connection per run, which every query then goes through. It never retries by itself, and if the connection fails the run stops so a person can look first.\n\nWhy it is needed: Steps 6, 10, 11 and 12 all query WRDS. Each WRDS sign-in sends a Duo push, which is an approval request to someone's phone, and WRDS warns accounts that sign in too often. An automatic retry would be one more push, so the code avoids it.",
-      "technical": "Every WRDS pull uses this helper. It lives in `src/common/wrds.py` as `wrds_connection(cfg)`. It wraps `psycopg2.connect(..., sslmode=\"require\")`. The password comes from `~/.pgpass`. The username comes from `WRDS_USER` or `~/.pgpass`. The module never prints WRDS rows. That's because terminal output may be read by an AI assistant, which the licence forbids.",
+      "technical": "Every WRDS pull uses this helper. It lives in `src/common/wrds.py` as `wrds_connection(cfg)`. It wraps `psycopg2.connect(..., sslmode=\"require\")`. The password comes from `~/.pgpass`. The username comes from `WRDS_USER` or `~/.pgpass`. The module never prints WRDS rows. That's because terminal output can end up in logs or tools outside the WRDS licence.",
       "decisions": [],
       "result": "",
       "finished": ""
@@ -447,7 +447,7 @@ window.CLOUD_STATUS = {
           "open": false
         },
         {
-          "what": "Label the remaining SEC snippets (about 50,500) with live requests to gpt-6-luna instead of Batch API batches (approved by the user on 25 Nov, about 11:30). The one batch still running at OpenAI (2,897 snippets, sent 00:49) is left to finish and is collected, not sent again.",
+          "what": "Label the remaining SEC snippets (about 50,500) with live requests to gpt-6-luna instead of Batch API batches (a team decision on 25 Nov, about 11:30). The one batch still running at OpenAI (2,897 snippets, sent 00:49) is left to finish and is collected, not sent again.",
           "why": "Batches took 4 to 10 hours each, so the 18 or so left would take more than a week and miss the Dec 1 draft and Dec 7 freeze. Live requests ran at 4 snippets a second in the 24 Nov cost check, about 3.5 hours for what is left.",
           "tradeoff": "About twice the batch price: roughly $7 for the rest at about $0.14 per 1,000 (estimate), leaving little of the roughly $9 OpenAI credit to redo anything. Needed a code fix first: the live run must skip snippets still in a running batch (or they are paid for twice), and the live run and the batch collect must not write label files with the same names (or one overwrites the other).",
           "open": false
@@ -459,7 +459,7 @@ window.CLOUD_STATUS = {
           "open": false
         },
         {
-          "what": "Cancel the last Batch API batch (sent 00:49) on 25 Nov about 14:15 instead of waiting for it to end, save its answers, and label the rest live (the user's choice).",
+          "what": "Cancel the last Batch API batch (sent 00:49) on 25 Nov about 14:15 instead of waiting for it to end, save its answers, and label the rest live (the team's choice).",
           "why": "It had answered few requests in over 3 hours and could run until 00:49 on 26 Nov. A cancelled batch keeps the answers it gave (2,808 of 2,897); `collect` saved them.",
           "tradeoff": "The 89 requests without an answer (OpenAI server errors 503 and 500) were labelled live at the live price, a few cents; waiting would have cost nothing but up to 10 hours.",
           "open": false
@@ -782,7 +782,7 @@ window.CLOUD_STATUS = {
           "tradeoff": "data.js must be rebuilt with build_explorer whenever the result tables change. Hosting waits for the public release repository."
         },
         {
-          "what": "Charts are drawn with D3, at the user's request on 26 Nov 2026.",
+          "what": "Charts are drawn with D3, the charting library taught in the course (decided 26 Nov 2026).",
           "why": "D3 is the visualisation library taught in the course.",
           "tradeoff": "More code than a ready-made chart library, so the page carries 1 local D3 file (about 280 KB)."
         },
@@ -793,7 +793,7 @@ window.CLOUD_STATUS = {
         },
         {
           "what": "The explorer grew from 3 to 10 sections: base rate, productivity history, talk-vs-use heatmap, the Q2 event study with its robustness rows, AI users vs non-users, Q3 market reactions, Spark scaling and labelling cost. Each section's heading sits in the left column with its controls.",
-          "why": "The user asked for everything the results can show, not only the three Q1 and adoption panels. Putting the heading in the left column lines each title up with its headline number and chart.",
+          "why": "We wanted everything the results can show, not only the three Q1 and adoption panels. Putting the heading in the left column lines each title up with its headline number and chart.",
           "tradeoff": "Every click redraws all 10 sections (about 1,000 marks animate); frame rate was not measured. Raw usage means and medians are left out because the usage panel shows the same story with 95% ranges."
         },
         {
@@ -803,8 +803,8 @@ window.CLOUD_STATUS = {
         },
         {
           "what": "The explorer is framed around the main question: the question, the short answer and three figures at the top, the 10 sections under five questions with a sticky index, a line per section on what it adds, and a closing 'The answer so far'.",
-          "why": "The user asked that every part keep linking back to whether Big Tech's AI spending is paying off, so readers keep the big picture in mind.",
-          "tradeoff": "The page shows about 10% more words on load (2,239 against 2,028). The user chose to keep it rather than hide the sources note or drop repeated controls."
+          "why": "Every part should keep linking back to whether Big Tech's AI spending is paying off, so readers keep the big picture in mind.",
+          "tradeoff": "The page shows about 10% more words on load (2,239 against 2,028). We kept it rather than hide the sources note or drop repeated controls."
         }
       ],
       "result": "docs/explorer/index.html, built with D3 v7 (as taught in the course), works offline by double-clicking. It first had three panels on 26 Nov and grew to 10 sections the same day: what the share prices require, how often companies grew that fast, what customers must earn, who is adopting AI, talking about AI against using it, whether exposed companies pulled ahead, whether companies that use AI did better, how markets reacted, what more Spark workers bought and what the labelling cost. Data comes from 17 public result tables and the label accuracy file, bundled by src/charts/build_explorer.py into docs/explorer/data.js; the script stops if any row covers fewer than 5 firms or the trial config is used. The page opens on one case, the low starting point with the middle discount rate and margin (56% a year to $3.4tn by 2035; 6.3% real profit growth a year, reached in 2 of 70 stretches). The README's and the paper's middle case is the median of all 18 cases, $3.2tn and 6.2%.",

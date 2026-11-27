@@ -32,7 +32,7 @@ src.ingest.wrds_pull` from starting a pull that takes hours in the cloud.
 Licence rule, stricter here than anywhere else: transcript text is the most
 sensitive data in the project. This script prints counts, months and sizes
 only. The text goes to the Parquet files and never to the terminal, a log or
-an error message, because terminal output may be read by an AI assistant.
+an error message, because terminal output can end up in logs or tools outside the WRDS licence.
 """
 
 import argparse

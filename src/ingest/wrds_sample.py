@@ -18,7 +18,7 @@ approval on a phone (see src/common/wrds.py).
 
 Licence rule: this script prints counts only. WRDS rows, company names and
 values go to the Parquet files and never to the terminal, because terminal
-output may be read by an AI assistant.
+output can end up in logs or tools outside the WRDS licence.
 """
 
 from collections.abc import Iterable
