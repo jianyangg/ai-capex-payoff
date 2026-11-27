@@ -167,7 +167,7 @@ Most of the data comes from WRDS (Wharton Research Data Services) under Columbia
 
 ## AI assistance
 
-The research question, the direction of the study and the methods are ours, and we made every design decision. We used an AI coding assistant (Claude) as a pair programmer to turn those ideas into working code, mostly the syntax-heavy parts such as the Spark jobs, the Airflow pipeline and the D3 pages. Claude drafted much of the code and the documentation. We discussed the approach with it, then reviewed, questioned, edited and ran what it wrote ourselves. Every number in the paper and on the pages comes from our own runs.
+The research question, the direction of the study and the methods are ours, and we made every design decision. We used an AI coding assistant (Claude) as a pair programmer to turn those ideas into working code, mostly the syntax-heavy parts such as the Spark jobs, the Airflow pipeline and the D3 pages. Claude drafted much of the code and the documentation. We discussed the approach with it, then reviewed, questioned, edited and ran what it wrote ourselves. We checked each piece of code and made sure it was sound before running it, first on a small trial on a laptop and then on the full cloud run. The 631 automated tests in [`tests/`](tests/) check that the code does what we meant. Every number in the paper and on the pages comes from our own runs.
 
 We wrote the research question, the argument and the findings in the paper. Claude helped turn our drafts into the IEEE LaTeX template and edited the text with us. We read and approved every change.
 

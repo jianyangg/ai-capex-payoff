@@ -37,7 +37,7 @@ Appendix A lists the size and coverage of the larger tables.
 
 ### AI assistance and WRDS data
 
-We used an AI coding assistant (Claude) as a pair programmer. It drafted much of the code, and we discussed, reviewed, edited and ran that code ourselves. Whatever such an assistant sees is sent to the company that runs it, so the assistant wrote and ran scripts but never saw a row of WRDS data.
+We used an AI coding assistant (Claude) as a pair programmer. It drafted much of the code, and we discussed, reviewed, edited and ran that code ourselves. We checked each piece of code before running it. Whatever such an assistant sees is sent to the company that runs it, so the assistant wrote and ran scripts but never saw a row of WRDS data.
 
 - Every script that reads WRDS data prints only counts, column names, timings and group averages, never a row, a company or a sample in an error message.
 - The assistant may read the database's table and column names, which are not licensed content, and anything public, i.e. SEC filings, BLS job counts, the exposure ratings and the result tables after the 5-company check.
