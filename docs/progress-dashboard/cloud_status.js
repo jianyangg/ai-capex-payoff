@@ -800,6 +800,11 @@ window.CLOUD_STATUS = {
           "what": "The explorer opens on the paper's middle case ($3.2tn by 2035; 2 of 70 stretches at 6.2% a year; $1.3tn, $1.92 per $100 of sales, 28% higher profits). A 'Show' control switches between the middle case and one of the 18 combinations.",
           "why": "A reader who had read the paper saw different opening numbers ($3.4tn, 6.3%) on the page, which looked like an error.",
           "tradeoff": "To keep the customer controls usable on the middle case, the build works out 26 extra rows with the analysis step's own payoff function from public result tables. These rows appear in neither the paper nor the results folder; the build stops unless its central row equals the paper's."
+        },
+        {
+          "what": "The explorer is framed around the main question: the question, the short answer and three figures at the top, the 10 sections under five questions with a sticky index, a line per section on what it adds, and a closing 'The answer so far'.",
+          "why": "The user asked that every part keep linking back to whether Big Tech's AI spending is paying off, so readers keep the big picture in mind.",
+          "tradeoff": "The page shows about 10% more words on load (2,239 against 2,028). The user chose to keep it rather than hide the sources note or drop repeated controls."
         }
       ],
       "result": "docs/explorer/index.html, built with D3 v7 (as taught in the course), works offline by double-clicking. It first had three panels on 26 Nov and grew to 10 sections the same day: what the share prices require, how often companies grew that fast, what customers must earn, who is adopting AI, talking about AI against using it, whether exposed companies pulled ahead, whether companies that use AI did better, how markets reacted, what more Spark workers bought and what the labelling cost. Data comes from 17 public result tables and the label accuracy file, bundled by src/charts/build_explorer.py into docs/explorer/data.js; the script stops if any row covers fewer than 5 firms or the trial config is used. The page opens on one case, the low starting point with the middle discount rate and margin (56% a year to $3.4tn by 2035; 6.3% real profit growth a year, reached in 2 of 70 stretches). The README's and the paper's middle case is the median of all 18 cases, $3.2tn and 6.2%.",
