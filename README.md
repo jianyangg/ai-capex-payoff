@@ -86,7 +86,7 @@ None of the 40 estimates has a clustered p-value below 0.05, and the smallest is
 | Label call passages | Qwen3-8B on vLLM | Colab, one L4 GPU | 52,012 passages, 2.43 a second |
 | Analysis | pandas, pyfixest, SciPy | Laptop | 52,054 company-quarters |
 | Run every step in order | Airflow 2.10.5 | Laptop | 23 tasks, of which 16 ran and the 7 download tasks were skipped on purpose, 1 h 22 min ([screenshot](docs/screenshots/airflow_cloud_run.png)) |
-| Query the results | BigQuery | Google Cloud | 20 public tables, dataset `capex` |
+| Query the results | BigQuery | Google Cloud | 23 public tables, dataset `capex` |
 
 The labelling runs themselves give the speed and cost of each way of running a language model (Step 19). The three rows use different models on different text, so they describe the setups as used, not a ranking.
 

@@ -544,7 +544,7 @@
   <tr><td>Label call text</td><td>Qwen3-8B on vLLM</td><td>Colab, one L4 GPU</td><td>52,012 snippets</td></tr>
   <tr><td>Analysis</td><td>pandas, pyfixest, SciPy</td><td>Laptop</td><td>52,054 firm-and-quarter rows</td></tr>
   <tr><td>Run every step in order</td><td>Airflow 2.10.5</td><td>Laptop</td><td>23 tasks, 1 hour 22 minutes</td></tr>
-  <tr><td>Query the results</td><td>BigQuery</td><td>Google Cloud</td><td>20 public tables, dataset <code>capex</code></td></tr>
+  <tr><td>Query the results</td><td>BigQuery</td><td>Google Cloud</td><td>23 public tables, dataset <code>capex</code></td></tr>
 </table>
 
 <h3>Spark scaling</h3>
@@ -593,7 +593,7 @@
   <li><strong>The title is checked against the data.</strong> If a rerun changes a finding, the chart stops with an error instead of printing an out-of-date headline.</li>
   <li><strong>The licence check</strong> refuses any mark resting on fewer than 5 firms.</li>
 </ul>
-<p>A loader script puts the 20 public result tables into BigQuery and refuses any row covering fewer than 5 firms. The <a href="explorer/index.html">results explorer</a> shows every main result as interactive charts in 10 sections, from Q1 to the pipeline's cost, and opens in any browser with no server or internet. The <a href="demo/index.html">pipeline demo</a> replays the full run one stage at a time, and <a href="../paper/main.pdf">the paper</a> gives the full methods and results.</p>
+<p>A loader script puts the 23 public result tables into BigQuery and refuses any row covering fewer than 5 firms. The <a href="explorer/index.html">results explorer</a> shows every main result as interactive charts in 10 sections, from Q1 to the pipeline's cost, and opens in any browser with no server or internet. The <a href="demo/index.html">pipeline demo</a> replays the full run one stage at a time, and <a href="../paper/main.pdf">the paper</a> gives the full methods and results.</p>
 
 <h3>The WRDS licence rules</h3>
 <ul>

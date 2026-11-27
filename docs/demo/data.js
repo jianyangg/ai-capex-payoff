@@ -162,7 +162,7 @@ window.DEMO_DATA = {
    "tool": "SciPy, pyfixest",
    "rows_in": 52054,
    "rows_in_unit": "company-quarters",
-   "rows_out": 20,
+   "rows_out": 23,
    "rows_out_unit": "public result tables",
    "minutes": 55.5,
    "minutes_what": "the 11 analysis and chart tasks of the Airflow run of 26 Nov 2026 added up (3,328 seconds), 52.4 minutes of it the Q2 test",

@@ -56,6 +56,11 @@ PUBLIC_TABLES = [
     # The labelling speed and cost of each LLM setup (Step 19): counts of
     # units and tokens, hours and list prices. No unit, no text, no company.
     "llm_runs",
+    # The paper's confidence intervals and tests (Step 30), one number per
+    # row. Every Q2 number is a total over many firms, and its only firm
+    # counts are Q1 base-rate counts out of 506 and 27 firms (12 and 0
+    # reaching the bar), which the 5-firm rule allows.
+    "paper_stats",
 ]
 # Columns that give how many firms a row's number rests on. Counts of firms
 # that met some bar inside a group (e.g. n_firms_achieving) may be 0 and are

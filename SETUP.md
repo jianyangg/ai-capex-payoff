@@ -176,7 +176,7 @@ The paper uses 4 of the charts, drawn again at the width they are printed at, wi
 CAPEX_CONFIG=config/cloud.yaml python -m src.charts.make_charts --paper
 ```
 
-`build_explorer.py` writes the data file of the results explorer, the demo page [`docs/explorer/index.html`](docs/explorer/index.html) (Step 29). It copies the numbers the page's 10 sections show from 17 public result tables and `results/llm_accuracy.json` into `docs/explorer/data.js`, and stops if any row covers fewer than 5 companies. Like `load_bigquery.py`, it only accepts the full run's results. Rerun it whenever those tables change, then open the page by double-clicking it.
+`build_explorer.py` writes the data file of the results explorer, the demo page [`docs/explorer/index.html`](docs/explorer/index.html) (Step 29). It copies the numbers the page's 10 sections show from 19 public result tables and `results/llm_accuracy.json` into `docs/explorer/data.js`, and stops if any row covers fewer than 5 companies. Like `load_bigquery.py`, it only accepts the full run's results. Rerun it whenever those tables change, then open the page by double-clicking it.
 
 ```bash
 CAPEX_CONFIG=config/cloud.yaml python -m src.charts.build_explorer
