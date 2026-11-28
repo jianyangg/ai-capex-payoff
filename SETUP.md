@@ -29,6 +29,22 @@ This guide takes you from a fresh clone to every result in `results/` and the pa
 
 The repository holds none of these credentials and never should. WRDS sign-in also asks for a Duo approval on your phone, so the `wrds_*` scripts cannot run unattended.
 
+### What you can run without a WRDS account
+
+The WRDS data is licensed and is not in the repository, so a reader without WRDS cannot rerun the steps that pull it. This table shows what each part needs.
+
+| Part | Needs |
+|---|---|
+| The 635 tests (`.venv/bin/python -m pytest -q`), which run on made-up data | Nothing beyond the install |
+| The results explorer (`docs/explorer/index.html`), the demo (`docs/demo/index.html`) and the walkthrough (`docs/walkthrough.html`) | Nothing: open them in a browser, offline |
+| Redrawing the charts from the result tables in `results/` (Step 8 below) | Nothing beyond the install |
+| Querying the public result tables with SQL | Google Cloud access to the BigQuery dataset `capex` |
+| The paper's intervals and tests (`paper_stats.py`), which read the public result tables and `labeling/test_250.csv` | Nothing beyond the install |
+| Picking the companies (Step 1), and so every later step that uses that list | A WRDS account |
+| Downloading the SEC filings and pulling AI passages with Spark (Steps 2 and 3) | The company list from Step 1; Google Cloud for Dataproc |
+| Labelling SEC passages (Step 6) | The passages from Step 3 and an OpenAI API key |
+| Company data, earnings calls and lender data (Step 5), and so Q1 to Q3 | A WRDS account |
+
 ## Install the code
 
 From the repository root:

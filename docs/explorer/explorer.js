@@ -1979,7 +1979,7 @@ function answerChain() {
     `${payoffVerdict(payoff).slice(0, -1)} (${stretchesReaching(payoff)} of ${DATA.profit_history.length} nine-year stretches).`,
     `Customers are adopting AI, ${unclear ? "but their results show no clear gain yet" : "and their results have clearly changed"}.`,
     reactions.n_clear === 0
-      ? "Shareholders and lenders do not react when a builder spends more than analysts expected."
+      ? "Shareholders and lenders show no measurable reaction when a builder spends more than analysts expected."
       : `Shareholders and lenders react in ${reactions.n_clear} of ${reactions.n_estimates} tests when a builder spends more than analysts expected.`,
   ];
 }

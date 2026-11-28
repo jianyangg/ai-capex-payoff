@@ -88,8 +88,8 @@ The plan treated Q3 as a stretch goal. It was finished in full, bonds included, 
 |---|---|---|
 | 1 Dec | Internal deadline for the full paper draft | Drafted on 26 Nov |
 | 7 Dec | Internal deadline for freezing the results | Frozen on 26 Nov |
-| 11 Dec | Oral presentation and working demo | Not started |
-| 18 Dec | Paper (10 pages at most), open-source code, YouTube video | Not started |
+| 11 Dec | Oral presentation and working demo | Demo page built, slides not started |
+| 18 Dec | Paper (fewer than 10 pages), open-source code, YouTube video | Paper drafted (9 pages), video not started |
 
 The course grades the paper on introduction 5%, related work 5%, data and preparation 10%, methods 25%, experiments 20%, system overview 25%, conclusion 5% and writing 5%. System and methods are half the grade, which is why the Spark, Airflow and language-model measurements (Steps 19, 21, 27) are part of the plan and not extras.
 
@@ -463,7 +463,7 @@ The plan was a test run on one quarter of filings. The team ran the whole cloud 
 
 `src/charts/load_bigquery.py` loads the public result tables into a BigQuery dataset, `capex`, so they can be queried with SQL in the demo. It reads only a fixed list of result files and refuses any row under 5 companies. It uses Google's Python client instead of the plan's `bq` command, because the client uses the same sign-in as the bucket. `src/charts/make_charts.py` draws every figure from `results/` into `results/figures/`, as PNG and PDF, with one message per chart stated in its title, plain axis labels with units and no second axis.
 
-**What ran.** 20 tables loaded by 26 Nov 2026, and 12 figures drawn, namely `q1_required_path`, `q1_base_rate`, `q1_level_check`, `q1_customer_payoff`, `q2_event_study`, `q2_robustness`, `q2_adoption`, `q2_talk_vs_use`, `q2_usage_effect`, `q3_reactions`, `sys_spark_scaling` and `sys_llm_runs`.
+**What ran.** 23 tables loaded by 27 Nov 2026, and 12 figures drawn, namely `q1_required_path`, `q1_base_rate`, `q1_level_check`, `q1_customer_payoff`, `q2_event_study`, `q2_robustness`, `q2_adoption`, `q2_talk_vs_use`, `q2_usage_effect`, `q3_reactions`, `sys_spark_scaling` and `sys_llm_runs`.
 
 ### Step 29. Interactive results explorer
 
@@ -473,9 +473,9 @@ The demo needs a page where a viewer can change the assumptions and see the resu
 
 ### Step 30. Paper
 
-The paper is at most 10 pages in IEEE format, and its page budget follows the grading weights. It must define every term on first use, back every claim with a number and the table or figure it comes from, mark each number as measured or assumed, and never describe a result more strongly than its interval allows. The limits to state are that the study covers US listed companies only, that companies define AI revenue in different ways, that exposure is set by industry and not by company, that the usage comparison is not causal, that Q3 has few events, and that the label reference is itself a language model.
+The paper is fewer than 10 pages in IEEE format, and its page budget follows the grading weights. It must define every term on first use, back every claim with a number and the table or figure it comes from, mark each number as measured or assumed, and never describe a result more strongly than its interval allows. The limits to state are that the study covers US listed companies only, that companies define AI revenue in different ways, that exposure is set by industry and not by company, that the usage comparison is not causal, that Q3 has few events, and that the label reference is itself a language model.
 
-**What ran.** Drafted on 26 Nov 2026 in [`paper/main.tex`](../paper/main.tex), 10 pages. It still needs the authors' UNIs, the public repository link and the video link.
+**What ran.** Drafted on 26 Nov 2026 in [`paper/main.tex`](../paper/main.tex), now 9 pages. It still needs the authors' UNIs, the public repository link and the video link.
 
 ### Step 31. Code release (18 Dec)
 

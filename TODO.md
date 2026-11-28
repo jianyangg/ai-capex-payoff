@@ -17,6 +17,8 @@ Everything left until the end of the project. Step numbers are those of [`docs/e
 - [x] The interactive results explorer, built with D3, in [`docs/explorer/`](docs/explorer/index.html), with 10 sections from Q1 to the labelling cost (Step 29, 26 Nov 2026). It opens offline by double-clicking. Hosting it on the web waits for the public repository.
 - [x] The customer payoff step that links Q1 to Q2, and the answer to the big question at the top of the README (26 Nov 2026).
 - [x] The paper drafted, now 9 pages, in [`paper/`](paper/main.tex), with the system diagram (Fig. 4, each pipeline step and where it runs), the paper's figures in the STIX font from `make_charts --paper`, and its intervals and tests from `src/analysis/paper_stats.py` (Step 30, 26 Nov 2026).
+- [x] Paper gaps against the grading sheet filled, still 9 pages (27 Nov 2026): a table of alternatives weighed and what failed, the software list with versions, how to use the system, an improvement for each bottleneck, the Q1 and Q3 results in the Introduction, how this work differs from related work (with two Q3 references), comparison with published estimates, and what was learnt in the Conclusion. Q3 now says "no measurable reaction" in the paper, README, walkthrough and explorer, and the paper explains 23 builders against 22 with share-price events.
+- [x] SETUP.md now says what a reader without WRDS can run (27 Nov 2026).
 
 ## Before the results are frozen (7 Dec)
 
@@ -24,14 +26,24 @@ Everything left until the end of the project. Step numbers are those of [`docs/e
 
 ## Paper and demo
 
-- [ ] Fill in the paper's 5 placeholders, which the draft build counts on page 1. These are the three authors' UNIs, the video link, and making the repository at the paper's link (github.com/jianyangg/ai-capex-payoff) public. If the code is released as a new clean repository instead (Step 31), the link changes too.
-- [ ] Submit the final paper (due 18 Dec), under 10 pages; it is 9 (Step 30). The 1 Dec draft date was our own and is met.
-- [ ] Slides and demo for 11 Dec.
-- [ ] The YouTube video.
+The course's own dates (2026 Lecture 11, slides 2 to 4): the talk is on Fri 11 Dec, about 8 minutes including the demo and questions, with at most 10 slides; the slides and project information go to the course website before the talk. The paper (fewer than 10 pages), the code and a YouTube video of at most 10 minutes are due Fri 18 Dec.
+
+- [ ] Fill in the paper's 5 placeholders, which the draft build counts on page 1. These are the three authors' UNIs (waiting on Vy and William), the video link, and making the repository at the paper's link (github.com/jianyangg/ai-capex-payoff) public. If the code is released as a new clean repository instead (Step 31), the link changes too.
+- [ ] Then set `\finaltrue` in `paper/main.tex`, so the red "Draft build" box goes and the build refuses any placeholder left.
+- [ ] Submit the final paper (due 18 Dec); it is 9 pages (Step 30).
+- [ ] Slides for 11 Dec, at most 10, one for each point the talk is graded on: goal and novelty, data and the three Vs (say what velocity means here: new filings and calls each quarter, and the Airflow re-run), what was hard, methods, the system (reuse paper Fig. 6 and the Dataproc and Spark screenshots), and the demo.
+- [ ] Write the project information for the course website and send it with the slides before the talk (the upload link is still to be posted).
+- [ ] Fit the demo into the 8-minute slot. The offline replay in `docs/demo/` has 17 steps for its 3-minute clock (`docs/demo/demo.js`), so cut it to 10 to 12, rewrite Step 32 of the execution plan around the replay instead of a live Dataproc job, rehearse with a timer, and record a backup screen capture.
+- [ ] The YouTube video, at most 10 minutes, due 18 Dec. A voice-over of the slides plus the demo recording would do.
+- [ ] The Airflow task graph (paper Fig. 7) is at column width, so its task names print small. A wider figure did not fit in 9 pages; recheck if space frees up.
 
 ## Later, not now
 
 - [ ] Rewrite the WRDS section of the execution plan for a public reader, and check the git history for data files and secrets.
 - [ ] Move the SEC contact email in `config/cloud.yaml` and `config/trial.yaml` to an environment variable, and document it in SETUP.md (Step 31).
+- [ ] Add an MIT LICENSE file that says the WRDS data is not covered, so the code counts as open source.
 - [ ] Make the repository public.
+- [ ] Update the test count in the README's AI assistance section from 631 to 635 (that section is kept word for word, so only with the team's OK).
+- [ ] Pin the vLLM version in `notebooks/label_calls_colab.ipynb`, the one package without a pinned version.
+- [ ] The clean-machine check of SETUP.md (Step 31 item 4).
 - [ ] Delete the WRDS data from the bucket and from every laptop at the end of term, as the WRDS licence asks. The trial's public results in `results/trial/` are not WRDS data and stay.
