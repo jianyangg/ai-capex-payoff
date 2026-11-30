@@ -238,7 +238,7 @@ The labelling gives each piece of AI text a stage, using two language models and
 
 We use two models, because the licence allows call text only on a model we run ourselves. SEC text is public and goes to \texttt{gpt-6-luna} through the OpenAI API (57,407 snippets). Call text goes to Qwen3-8B~\cite{qwen2025qwen3}, an open-weights model, on a Colab GPU (52,012 snippets). Only 39 snippets (0.04\%) came back as errors. The evidence sentence was found word for word in 99.2\% of SEC labels and 92.6\% of call labels.
 
-\textbf{Blind test.} We drew 250 SEC snippets at random, 50 from each year from 2022 to 2026, and kept out of prompt design. The reference labels come from Claude Fable 5.2, which labelled them blind from the guide and the text only. Our reference is itself a language model, so it may share blind spots with the model it checks. Agreement is reported as accuracy and Cohen's kappa~\cite{cohen1960kappa}, i.e. agreement beyond what chance would give. A keyword rule, written before the test set was seen, is the baseline (\using{} if the text says e.g. ``deployed'' or ``in production'', else \testing{} if it says e.g. ``pilot'', else \talks{}).
+\textbf{Blind test.} We drew 250 SEC snippets at random, 50 from each year from 2022 to 2026, and kept out of prompt design. The reference labels come from Claude Fable 5.2, which labelled them blind from the guide and the text only. Agreement is reported as accuracy and Cohen's kappa~\cite{cohen1960kappa}, i.e. agreement beyond what chance would give. A keyword rule, written before the test set was seen, is the baseline (\using{} if the text says e.g. ``deployed'' or ``in production'', else \testing{} if it says e.g. ``pilot'', else \talks{}).
 
 \subsection{Alternatives we weighed}
 
@@ -272,7 +272,7 @@ Standard regression & Staggered-timing methods & ChatGPT reached every firm on o
 
 \subsection{Label accuracy}
 
-Table~\ref{tab:acc} gives the scores on the 250 test snippets. \texttt{gpt-6-luna} got 81.2\% of stages right with a kappa of 0.605, and the keyword rule 58.4\% with a kappa of 0.076, about what guessing gives. Of the 95 snippets where exactly one of the two is right, the model is the right one in 76, and McNemar's exact test (a paired test on those 95) gives $p = 3\times10^{-9}$. The plan's bar was a kappa of 0.7, and even the top of the model's 95\% interval, 0.697, falls just short of it, so the bar is not met.
+Table~\ref{tab:acc} gives the scores on the 250 test snippets. \texttt{gpt-6-luna} got 81.2\% of stages right with a kappa of 0.605, and the keyword rule 58.4\% with a kappa of 0.076, about what guessing gives. Of the 95 snippets where exactly one of the two is right, the model is the right one in 76, and McNemar's exact test (a paired test on those 95) gives $p = 3\times10^{-9}$. The plan's bar of a kappa of 0.7 is not met, as even the top of the model's 95\% interval is 0.697.
 
 \begin{table}[t]
 \caption{Agreement with the blind reference on 250 SEC snippets}
@@ -458,7 +458,7 @@ WRDS data takes the opposite route. The call transcript table is 65 GB, so the A
 
 A Spark job~\cite{zaharia2016spark} finds the AI passages in the filings. It strips the HTML of each filing with regular expressions, splits it into paragraphs of at least 40 characters, and keeps every paragraph that mentions AI with one paragraph of context on each side. A case-sensitive pattern finds ``AI'' and ``GPT'' without matching words like ``said''. The filings are repartitioned into 400 tasks so that large and small filings spread evenly over the executors. The job runs on Dataproc, Google's managed Spark service, with an \texttt{e2-standard-4} master and 8 \texttt{e2-standard-2} workers.
 
-On the full data the job turned 51,829 filings into 61,888 AI passages in 14.7 minutes. Reading took 2.3 minutes, the repartition moved 15.7 GiB, and matching took 9.4 minutes. Dataproc's out-of-memory killer stopped 6 of 23 executors, and Spark re-ran their tasks, so the output is complete but the time includes redone work. The cause was memory outside Java's heap, which peaked at about 1,030 MB in a laptop test against Dataproc's default 384 MB, so we raised it to 1,229 MB.
+On the full data the job turned 51,829 filings into 61,888 AI passages in 14.7 minutes. Reading took 2.3 minutes, the repartition moved 15.7 GiB, and matching took 9.4 minutes. Dataproc stopped 6 of 23 executors for using too much memory and Spark re-ran their tasks, so the time includes redone work. Memory outside Java's heap peaked at about 1,030 MB in a laptop test against the default 384 MB, so we raised it to 1,229 MB.
 
 \subsection{Spark scaling test}
 
@@ -507,7 +507,7 @@ Qwen3-8B, vLLM, L4 (32 at once) & 52,012 & 8,748 & 5.9 & 0.03 \\
 
 \textbf{Batch against live API.} OpenAI's Batch API charges half the live price, but a batch of about 7,600 snippets held about 40 million tokens against the account's 20 million queue limit, and batches small enough to fit took 4 to 10 hours each. So we switched to live requests, 7 at a time. At list prices the tokens cost \$28.84 live and \$1.63 in batches, but the project's whole OpenAI bill was \$12.82, because every request starts with the same guide and 93\% of input tokens came from OpenAI's cheaper prompt cache.
 
-\textbf{Why vLLM.} vLLM~\cite{kwon2023vllm} stores the attention cache in pages and lets requests that start with the same text share that part of it. Once the model's 16-bit weights were loaded, the L4's 23 GB had room for only 26,112 tokens of request memory, about 3 full requests. Yet vLLM ran 32 at a time, because the guide and examples all requests share are stored only once. No A100 was available on Colab Pro for a timed comparison with Ollama, so the case for vLLM rests on this mechanism. Our own GPU was also the cheapest per snippet.
+\textbf{Why vLLM.} vLLM~\cite{kwon2023vllm} stores the attention cache in pages and lets requests that start with the same text share that part of it. Once the model's 16-bit weights were loaded, the L4's 23 GB had room for only 26,112 tokens of request memory, about 3 full requests. Yet vLLM ran 32 at a time, because the guide and examples all requests share are stored only once. No A100 was available on Colab Pro for a timed comparison with Ollama, so the case for vLLM rests on this mechanism.
 
 \subsection{Orchestration with Airflow}
 \label{sec:airflow}
@@ -531,25 +531,27 @@ The same code runs as a laptop trial (106 firms) and the full cloud run, with on
 
 The code is Python 3.11 with pandas 2.3.3, PyArrow 26.0.1, SciPy 1.17.1, statsmodels 0.15.0, pyfixest 0.70.0 and wildboottest 0.3.2 for the analysis, PySpark 3.5.9 on Dataproc image 2.2, the OpenAI client 3.57.0, vLLM on Colab, Airflow 2.10.5, the BigQuery client 3.47.0, matplotlib 3.11.2 for the charts, D3 7.9.0 for the explorer and pytest 9.2.0. The file \texttt{requirements.txt} pins each version.
 
-To use it, a user installs the packages, sets \texttt{CAPEX\_CONFIG} to \texttt{config/trial.yaml} for the laptop trial or \texttt{config/cloud.yaml} for the full run, and triggers the Airflow pipeline \texttt{capex\_pipeline}, or runs one step with \texttt{python -m}. \texttt{SETUP.md} gives every command. The steps that read WRDS need the user's own WRDS account. Without one, a reader can still run the tests, query the public tables in BigQuery, and open the results explorer, where every assumption can be changed, and the demo in \texttt{docs/} in a browser.
+To use it, a user installs the packages, sets \texttt{CAPEX\_CONFIG} to \texttt{config/trial.yaml} for the laptop trial or \texttt{config/cloud.yaml} for the full run, and triggers the Airflow pipeline \texttt{capex\_pipeline}, or runs one step with \texttt{python -m}. \texttt{SETUP.md} gives every command. The steps that read WRDS need the user's own WRDS account. Without one, a reader can still run the tests, query the public tables in BigQuery, and open the results explorer and the demo in \texttt{docs/}.
 
 \subsection{Bottlenecks and improvements}
 
-The serial third of the Spark job, mostly listing and reading files, may shrink if the filings were packed into fewer, larger files. OpenAI batches sized under the queue limit would keep the half price, at hours of waiting per batch. A GPU on Google Cloud in place of Colab would let Airflow run the call labelling as well. Running the wild bootstrap of Q2's three independent outcomes in parallel may cut its 52 minutes by up to two thirds.
+The serial third of the Spark job, mostly listing and reading files, may shrink if the filings were packed into fewer, larger files. A GPU on Google Cloud in place of Colab would let Airflow run the call labelling as well. Running the wild bootstrap of Q2's three independent outcomes in parallel may cut its 52 minutes by up to two thirds.
 
 % =====================================================================
 \section{Limitations}
 % =====================================================================
 
-The label reference is a language model, and call labels have no blind test. Q1 rests on assumed discount rates, margins and customer inputs, so it reports a range of cases. The study misses consumers, private firms and foreign buyers of AI. Private labs such as OpenAI and Anthropic have no share price, and run much of their computing on the five's clouds~\cite{oracle2024openai,anthropic2026amazon}. Neoclouds such as CoreWeave rent much of their capacity to the five (Microsoft gave CoreWeave 67\% of its 2025 revenue~\cite{coreweave2026tenk}), so adding them would count the same spending twice. The 70 profit stretches overlap, so they hold about 8 independent ones, and corporate profits include foreign earnings.
+The label reference is a language model, so it may share blind spots with the model it checks, and call labels have no blind test. Q1 rests on assumed discount rates, margins and customer inputs, so it reports a range of cases. The study misses consumers, private firms and foreign buyers of AI. Private labs such as OpenAI and Anthropic have no share price, and run much of their computing on the five's clouds~\cite{oracle2024openai,anthropic2026amazon}. Neoclouds such as CoreWeave rent much of their capacity to the five (Microsoft gave CoreWeave 67\% of its 2025 revenue~\cite{coreweave2026tenk}), so adding them would count the same spending twice. The 70 profit stretches overlap, so they hold about 8 independent ones, and corporate profits include foreign earnings.
 
 % =====================================================================
 \section{Conclusion}
 % =====================================================================
 
-For AI spending to pay off at the level the builders' share prices assume, US company profits must grow faster than they ever have when starting from a record high. In the middle case the five builders would sell \$3.2tn of AI a year by 2035, about 50 times the AI revenue Microsoft and Amazon report today and about 7 times what the four big cloud businesses sell now. US businesses would pay \$1.92 of every \$100 of their sales for it, and to earn that back their profits would have to grow 6.2\% a year after inflation to 2035. That happened in only 2 of 70 nine-year stretches since 1947, and both started from a slump. Early signs point the right way. Customers are adopting AI quickly, and margins at AI-exposed firms rose 2.1 points more than at other firms, against the roughly 1 point needed. That gap could still be chance, and new quarters will tell. Share, bond and CDS prices show no measurable reaction when the builders spend more than expected.
+For AI spending to pay off at the level the builders' share prices assume, US company profits must grow faster than they ever have when starting from a record high. In the middle case the five builders would sell \$3.2tn of AI a year by 2035, about 50 times the AI revenue Microsoft and Amazon report today and about 7 times what the four big cloud businesses sell now. US businesses would pay \$1.92 of every \$100 of their sales for it, and to earn that back their profits would have to grow 6.2\% a year after inflation to 2035. That happened in only 2 of 70 nine-year stretches since 1947, and both started from a slump. Early signs point the right way. Customers are adopting AI quickly, and margins at AI-exposed firms rose 2.1 points more than at other firms, against the roughly 1 point needed. That gap could still be chance. Share, bond and CDS prices show no measurable reaction when the builders spend more than expected.
 
-Building the system showed that a language model with a written guide labels AI use far better than keywords (kappa 0.605 against 0.076), and that 8 Spark workers gave only a 2.03 times speed-up, since the job's serial part does not shrink.
+Future work could re-run Q2 each quarter through Airflow to track the margin gap, give the call labels a blind test, and add foreign and private buyers of AI to Q1.
+
+Building the system showed that a language model with a written guide labels AI use far better than keywords (kappa 0.605 against 0.076), and that 8 Spark workers gave only a 2.03 times speed-up.
 
 Every number comes from the repository's result tables and \nolinkurl{src/analysis/paper_stats.py}. The code is at \href{https://github.com/jianyangg/ai-capex-payoff}{github.com/jianyangg/ai-capex-payoff} \todo{make the repository public before submission}, and the video is at \todo{YouTube link}.
 
