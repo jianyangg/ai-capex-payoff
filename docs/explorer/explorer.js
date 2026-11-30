@@ -758,7 +758,7 @@ function pricesSentence(stretches) {
   const mixed = growths.some((g) => g >= 0) && growths.some((g) => g < 0);
   const joined = parts.length < 2 ? parts[0]
     : `${parts.slice(0, -1).join(", ")}${mixed ? ", but" : " and"} ${parts.at(-1)}`;
-  return `In the shaded ${stretches.length === 1 ? "stretch" : "stretches"} profits grew as fast as AI needs. ` +
+  return `In the shaded ${stretches.length === 1 ? "stretch" : "stretches"} profits grew as fast as customers would need. ` +
     `Share prices ${joined}.`;
 }
 
@@ -798,7 +798,7 @@ function drawPricesChart(row, animate) {
   addCrosshair(area, x, years, (year) => {
     const one = PRICES.get(year);
     return `<b>${year}</b>` + PRICE_LINES.map((series) =>
-      `${series.name}: ${d3.format(",.0f")(one[series.key])}`).join("<br>");
+      `${series.name} ${d3.format(",.0f")(one[series.key])}`).join("<br>");
   });
   d3.select("#caption-prices").text(
     `Both are 100 in ${years[0]}. Equal steps up the scale mean equal growth. ${pricesSentence(fast)}`.trim());
@@ -1238,7 +1238,7 @@ function precedentSentence(firmsKeepingUp) {
 }
 
 function middleBaseRateSentence(range, ladder) {
-  return `companies with yearly sales of at least ${money(ladder.size_cutoff_musd)} then grew ` +
+  return `companies with yearly sales of at least ${money(ladder.size_cutoff_musd)} in some year went on to grow ` +
     `${percent0(range.required_growth_real.min)} a year for ${BASE.window_years} years after inflation, ` +
     "the slowest growth the AI revenue needs. " +
     precedentSentence(range.n_firms_achieving_slowest);
@@ -1311,7 +1311,7 @@ function renderBaseRate(animate) {
     setFacts("#facts-base-rate", middleBaseRateFacts(ladder));
   } else {
     setFigure("#result-base-rate", `${count(chosen.n_firms_achieving)} of ${count(chosen.n_firms)}`,
-      `companies with yearly sales of at least ${money(ladder.size_cutoff_musd)} then grew ${percent0(chosen.required_growth_real)} a year ` +
+      `companies with yearly sales of at least ${money(ladder.size_cutoff_musd)} in some year went on to grow ${percent0(chosen.required_growth_real)} a year ` +
       `for ${BASE.window_years} years after inflation, the growth the AI revenue needs with these choices. ` +
       precedentSentence(chosen.n_firms_achieving));
     setFacts("#facts-base-rate", baseRateFacts(chosen, ladder));
@@ -1360,8 +1360,8 @@ function renderProductivity(row, animate) {
   });
   drawBars("#chart-productivity", rows, d3.max(rows, (one) => one.value), animate);
   d3.select("#caption-productivity").text(
-    `AI would have to add ${points2(row.extra_productivity_growth)} points a year to this growth. ` +
-    `The computer and internet boom added ${points1(row.it_boom_extra_productivity_growth)} points over the slow years before it.`);
+    `AI would have to add ${points2(row.extra_productivity_growth)} percentage points a year to this growth. ` +
+    `The computer and internet boom added ${points1(row.it_boom_extra_productivity_growth)} percentage points over the slow years before it.`);
 }
 
 // ----------------------------------------- talking about AI against using it
@@ -1647,7 +1647,7 @@ function renderExposure(animate) {
     `A test for a trend in the gap before ChatGPT gives p = ${pText(main.p_pre_slope_wild)} over the whole period before and ` +
     `p = ${pText(main.p_pre_slope_recent_wild)} over its last two years. A small p-value there means the two groups were already drifting apart, which weakens the comparison. ` +
     "P-values allow for companies in one industry moving together (wild cluster bootstrap by industry). " +
-    "In the chart with one choice changed, the score row is per standard deviation of exposure, so its size cannot be compared with the other rows.");
+    "In the chart with one choice changed, the 'Exposure as a score' row is per standard deviation of exposure, so its size cannot be compared with the other rows.");
   drawExposureChart(effect, animate);
 
   const rows = versionRows(effect);
@@ -1692,7 +1692,7 @@ function renderUsage(animate) {
 const REACTION_STYLE = {
   stock_pct: { title: "Share price, against the S&P 500", unit: "%", axis: "Percentage points", digits: 2, events: "share-price" },
   bond_pct: { title: "Bond price, against the other builders", unit: "%", axis: "Percentage points", digits: 2, events: "bond" },
-  cds_bp: { title: "CDS spread, against the other builders", unit: " basis points", axis: "Basis points", digits: 2, events: "CDS" },
+  cds_bp: { title: "CDS spread (cost of insuring debt), against the other builders", unit: " basis points", axis: "Basis points", digits: 2, events: "CDS" },
 };
 const REACTIONS = Object.keys(REACTION_STYLE);
 const DRAWN_REACTION_ROWS = DATA.reactions.rows.filter((row) => REACTIONS.includes(row.reaction));
@@ -1753,7 +1753,7 @@ function renderReactions(animate) {
   d3.select("#note-reactions").text(
     `An estimate counts as clear when its p-value is below ${summary.clear_below_p}. The smallest is ${pText(summary.smallest_p)}. ` +
     VARIANT_STYLE[state.reaction_variant].clip +
-    "Heavy borrowers are the companies whose debt is above the median share of their assets. " +
+    "Heavy borrowers are the companies whose debt, as a share of their assets, is above the median. " +
     "A CDS spread is the yearly price of insuring a company's debt against default, in basis points (hundredths of a percentage point). " +
     "Worried lenders would show as a CDS spread right of zero and a bond price left of zero, more so for heavy borrowers. " +
     "The ranges are wide, so moderate reactions cannot be ruled out. " +

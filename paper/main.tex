@@ -87,7 +87,7 @@
 \draftbanner
 
 \begin{abstract}
-Microsoft, Alphabet, Amazon, Meta and Oracle (the five AI builders) are spending heavily on AI data centres, and this paper asks whether that spending is paying off. A reverse discounted cash flow model shows that their share prices on 23 Nov 2026 need \$1.7tn to \$6.8tn of AI revenue a year by 2035 (tn means trillion), \$3.2tn in the middle case, a growth rate no US company of similar size has kept up for nine years since 1980. In the middle case US corporate profits would have to grow 6.2\% a year after inflation for nine years, against their usual 3.3\%. Profits grew that fast in only 2 of the 70 nine-year stretches since 1947, and never from a record high. To see whether customers are earning it yet, we used Spark and language models to label 109,419 pieces of AI text from 51,829 SEC filings and from earnings calls with a stage of AI use. The share of company-quarters where AI is in regular use rose from 12.0\% in 2022 to 28.3\% in 2025. Firms in AI-exposed industries show no clear gain after ChatGPT (operating margin +2.1 points, $p=0.16$), and the test cannot rule out a gain either. Firms that used AI in more quarters are ahead by 7.8\% on revenue per employee ($p=0.024$), which is a link and not proof of cause. Share, bond and credit default swap prices of 22 AI builders show no measurable reaction when they spend more than analysts expected.
+Microsoft, Alphabet, Amazon, Meta and Oracle (the five AI builders) are spending heavily on AI data centres. This paper asks whether that spending is paying off, in three parts. First, we work backwards from the builders' share prices on 23 Nov 2026 to the AI revenue those prices need (a reverse discounted cash flow model). The prices need \$1.7tn to \$6.8tn of AI revenue a year by 2035, and \$3.2tn in the middle case. No US company of similar size has grown that fast for nine years since 1980. For the builders' customers to earn that back, US company profits would have to grow 6.2\% a year after inflation for nine years, against their usual 3.3\%. Profits grew that fast in only 2 of the 70 nine-year stretches since 1947. Both of those started after a fall in profits, while 2025 profits were a record high. Second, we used Spark and language models to sort 109,419 passages about AI, from 51,829 SEC filings and from earnings calls, into three stages. The stages are talking about AI, testing it and using it regularly. The share of quarters in which a company was using AI regularly rose from 12.0\% in 2022 to 28.3\% in 2025. Yet companies in the industries whose work AI can most easily do show no clear rise in operating margin since ChatGPT (+2.1 points, $p=0.16$), and the test cannot rule one out either. Companies that used AI in more quarters are 7.8\% ahead on revenue per employee ($p=0.024$), which is a link and not proof of cause. Third, the prices of 22 builders' shares, bonds and debt insurance (credit default swaps) do not measurably move when the builders spend more than analysts expected. So the spending has not visibly paid off yet. For it to pay off at today's prices, US profits must grow faster than they ever have when starting from a record high.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -105,18 +105,17 @@ This paper asks whether the AI spending of the five largest cloud and AI builder
 \item \textbf{Q3.} When an AI builder spends more than analysts expected, do its shareholders or its lenders react? Q3 uses 23 builders (22 with usable share-price events), the five plus chip, server, network and data-centre firms such as Nvidia, Broadcom and Equinix. Lenders' views come from bond prices and from credit default swap (CDS) spreads, i.e. the price of insurance against the firm not repaying its debt.
 \end{enumerate}
 
-The paper makes three contributions.
+The paper makes two contributions beyond the answers to Q1 to Q3.
 \begin{itemize}
 \item It links the AI revenue the share prices require to the profits US customers must earn to pay for it, and checks both against history.
 \item It builds a quarterly dataset of each firm's stage of AI use, which no public source gives, from 51,829 SEC filings and earnings calls of 1,764 US firms, using Spark and two language models (Section~\ref{sec:system}).
-\item It finds that the share prices need US profits to grow as fast as in only 2 of the 70 nine-year stretches since 1947, that AI-exposed firms show no clear gain yet but the test cannot rule one out, and that the builders' share and debt prices show no measurable reaction to surprise spending.
 \end{itemize}
 
 % =====================================================================
 \section{Related work}\label{sec:related}
 % =====================================================================
 
-\textbf{Reading expectations from prices.} Rappaport and Mauboussin~\cite{rappaport2001expectations} solve for the growth a share price implies, one stock at a time. Mauboussin and colleagues~\cite{mauboussin2016baserate,mauboussin2026bayes} add base rates, i.e. how often companies of a given size have reached a given sales growth, and in 2026 used them on single AI firms. These work one firm at a time and stop at the firm's own sales. Q1 applies both steps to the five builders as a group and follows the required revenue through to their customers' profits.
+\textbf{Reading expectations from prices.} Rappaport and Mauboussin~\cite{rappaport2001expectations} solve for the growth a share price implies, one stock at a time. Mauboussin and colleagues~\cite{mauboussin2016baserate,mauboussin2026bayes} add base rates, i.e. how often companies of a given size have reached a given sales growth, and in 2026 used them on single AI firms. Q1 applies both steps to the five builders as a group, and follows the required revenue through to their customers' profits.
 
 \textbf{Top-down AI spending gaps.} Cahn at Sequoia~\cite{cahn2024sequoia} scaled Nvidia's revenue up to what end customers must pay and arrived at a \$600bn revenue gap in mid-2024. Goldman Sachs~\cite{goldman2024genai} collected views on whether about \$1tn of spending would earn a return. Both start from spending rather than market prices, and neither asks whether the buyers of AI gain.
 
@@ -167,7 +166,7 @@ Builders' reports & AI revenue figures and the US share of revenue, read by hand
 
 \textbf{AI exposure score.} Each industry gets a score for how much of its workers' tasks a language model could do. Industries are 4-digit NAICS codes, the US industry classification (e.g. 5132 is software publishers). An industry's score is the average of its jobs' exposure ratings from Eloundou et al.~\cite{eloundou2023gpts}, where people rated each job's tasks, weighted by the US job counts of May 2022, before ChatGPT. Firms in the top third of the score are the high-AI group (563 firms in the main test) and firms in the bottom third the low-AI group (588 firms). We leave the middle third out of the main test. Two other ratings serve as checks, the same paper's ratings made by GPT-4, and a score from Felten, Raj and Seamans~\cite{felten2023language} built from the abilities each job needs.
 
-\textbf{The new AI-stage dataset.} This dataset says how far each firm has got with AI in each quarter. The labelled passages (Section~\ref{sec:labelling}) give each firm-quarter a stage, in the order \none{} $<$ \talks{} $<$ \testing{} $<$ \using{}. \talks{} means the text only mentions AI as a trend, risk or plan. \testing{} means a pilot or a product not yet on sale. \using{} means AI runs in the firm's own operations or in a product customers can buy. A firm-quarter takes the higher of its filing stage and its call stage, and a firm-quarter with a filing but no AI passage is \none{}. The result covers 52,054 firm-quarters of 1,762 firms, and 1,141 firms reach \using{} at least once. The share of firm-quarters at \using{} rose every year, from 12.0\% in 2022 to 17.3\% in 2023, 22.9\% in 2024 and 28.3\% in 2025.
+\textbf{The new AI-stage dataset.} This dataset says how far each firm has got with AI in each quarter. The labelled passages (Section~\ref{sec:labelling}) give each firm a stage in each quarter, in the order \none{} $<$ \talks{} $<$ \testing{} $<$ \using{}. \talks{} means the text only mentions AI as a trend, risk or plan. \testing{} means a pilot or a product not yet on sale. \using{} means AI runs in the firm's own operations or in a product customers can buy. A firm's stage in a quarter is the higher of its filing stage and its call stage, and a quarter with a filing but no AI passage is \none{}. The result covers 52,054 quarters of 1,762 firms, and 1,141 firms reach \using{} at least once. The share of these quarters at \using{} rose every year, from 12.0\% in 2022 to 17.3\% in 2023, 22.9\% in 2024 and 28.3\% in 2025.
 
 \textbf{Data rules.} WRDS data is licensed, so none goes into the repository, every published number covers at least 5 firms, and call text is only read by a model we run ourselves.
 
@@ -212,7 +211,7 @@ The main test compares the change in each outcome for high-AI firms, before and 
 y_{it} = \alpha_i + \lambda_t + \sum_{k \neq -1} \beta_k \, H_i \, \mathbf{1}[t - t_0 = k] + \varepsilon_{it}.
 \label{eq:es}
 \end{equation}
-Here $y_{it}$ is an outcome of firm $i$ in quarter $t$, $\alpha_i$ is a firm effect that removes each firm's usual level, $\lambda_t$ is a quarter effect that removes anything that hit all firms at once (COVID, interest rates), $H_i$ is 1 for a high-AI firm, and $t_0$ is 2022 Q4. The model needs one period as its zero point, $k=-1$ (2022 Q3). The published $\beta_k$ are then shifted so that the pre-ChatGPT ones average zero, so each $\beta_k$ reads as the gap between high-AI and low-AI firms in quarter $k$ minus their usual gap before ChatGPT. A firm counts for the quarters it reports, as long as it has at least 4 quarters before 2022 Q4 and 1 after, and the sample ends in 2026 Q2, since later quarters are only partly reported. ChatGPT arrived for every firm on the same date, so this standard regression is enough, and the newer methods for firms treated at different dates are not needed~\cite{roth2023trending}. One summary number $\beta$ comes from the same model with a single after-ChatGPT term.
+Here $y_{it}$ is an outcome of firm $i$ in quarter $t$, $\alpha_i$ is a firm effect that removes each firm's usual level, $\lambda_t$ is a quarter effect that removes anything that hit all firms at once (COVID, interest rates), $H_i$ is 1 for a high-AI firm, and $t_0$ is 2022 Q4. The model needs one period as its zero point, $k=-1$ (2022 Q3). The published $\beta_k$ are then shifted so that the pre-ChatGPT ones average zero, so each $\beta_k$ reads as the gap between high-AI and low-AI firms in quarter $k$ minus their usual gap before ChatGPT. A firm counts for the quarters it reports, as long as it has at least 4 quarters before 2022 Q4 and 1 after, and the sample ends in 2026 Q2, since later quarters are only partly reported. One summary number $\beta$ comes from the same model with a single after-ChatGPT term.
 
 Four checks come with it, each built into the pyfixest script.
 \begin{itemize}
@@ -224,7 +223,7 @@ Four checks come with it, each built into the pyfixest script.
 
 Nine or ten further versions per outcome (28 in all, Fig.~\ref{fig:rob}) change one thing each, e.g. a continuous score instead of top and bottom thirds, the two other exposure ratings, S\&P 500 firms only, no technology sector, a start in 2021 Q3 to drop the COVID period, and a separate linear trend for each group.
 
-\textbf{Firms that use AI.} Exposure says which firms could use AI, and the labels say which did. Exposure is fixed before ChatGPT, so we use it for the main test, while the labels show adoption but are chosen by the firms. For each firm, the change in each outcome (average after ChatGPT minus average before) is regressed on a use measure, with the exposure group as a control and errors clustered by industry. The use measure is either being at \using{} by 2024 Q4 (0 or 1) or the share of quarters from 2022 Q4 to 2024 Q4 at \using{} (0 to 1). We treat this as descriptive, since firms doing well can afford to adopt AI.
+\textbf{Firms that use AI.} Exposure says which firms could use AI, and the labels say which did. For each firm, the change in each outcome (average after ChatGPT minus average before) is regressed on a use measure, with the exposure group as a control and errors clustered by industry. The use measure is either being at \using{} by 2024 Q4 (0 or 1) or the share of quarters from 2022 Q4 to 2024 Q4 at \using{} (0 to 1). We treat this as descriptive, since firms doing well can afford to adopt AI.
 
 \textbf{How uncertainty is reported.} Stars and p-values come from the wild cluster bootstrap, and intervals from industry-clustered standard errors, so near a cut-off the two can disagree. Rates from counts get exact or Wilson 95\% intervals, and kappa a bootstrap interval from 10,000 resamples.
 
@@ -239,11 +238,11 @@ The labelling gives each piece of AI text a stage, using two language models and
 
 We use two models, because the licence allows call text only on a model we run ourselves. SEC text is public and goes to \texttt{gpt-6-luna} through the OpenAI API (57,407 snippets). Call text goes to Qwen3-8B~\cite{qwen2025qwen3}, an open-weights model, on a Colab GPU (52,012 snippets). Only 39 snippets (0.04\%) came back as errors. The evidence sentence was found word for word in 99.2\% of SEC labels and 92.6\% of call labels.
 
-\textbf{Blind test.} We drew 250 SEC snippets at random, 50 from each year from 2022 to 2026, and kept out of prompt design. The reference labels come from Claude Fable 5.2, which labelled them blind from the guide and the text only. We chose this in place of labelling by hand, since language models have matched expert labels better than paid human coders (Section~\ref{sec:related}). Our reference is itself a language model, so it may share blind spots with the model it checks. Agreement is reported as accuracy and Cohen's kappa~\cite{cohen1960kappa}, i.e. agreement beyond what chance would give. A keyword rule, written before the test set was seen, is the baseline (\using{} if the text says e.g. ``deployed'' or ``in production'', else \testing{} if it says e.g. ``pilot'', else \talks{}).
+\textbf{Blind test.} We drew 250 SEC snippets at random, 50 from each year from 2022 to 2026, and kept out of prompt design. The reference labels come from Claude Fable 5.2, which labelled them blind from the guide and the text only. Our reference is itself a language model, so it may share blind spots with the model it checks. Agreement is reported as accuracy and Cohen's kappa~\cite{cohen1960kappa}, i.e. agreement beyond what chance would give. A keyword rule, written before the test set was seen, is the baseline (\using{} if the text says e.g. ``deployed'' or ``in production'', else \testing{} if it says e.g. ``pilot'', else \talks{}).
 
 \subsection{Alternatives we weighed}
 
-Table~\ref{tab:alt} lists the main choices, the option set against each, and why that option was not used or what happened when it was tried.
+Table~\ref{tab:alt} lists the main choices and the alternatives we weighed.
 
 \begin{table}[!b]
 \caption{Choices made, and the alternatives weighed}
@@ -255,13 +254,13 @@ Table~\ref{tab:alt} lists the main choices, the option set against each, and why
 \toprule
 Chosen & Alternative & Why not, or what happened \\
 \midrule
-Language model labels & Keyword rule & Tried as the baseline: kappa 0.076, about what guessing gives \\ \addlinespace[2pt]
-Live API, 7 at once & Batch API, half price & Tried: 7 of the first 8 batches went over the 20M queued-token limit \\ \addlinespace[2pt]
-Qwen3-8B on our own GPU for calls & A hosted model & Not allowed: the licence keeps call text on a model we run \\ \addlinespace[2pt]
+Language model labels & Keyword rule & Tried as the baseline, with kappa 0.076, about what guessing gives \\ \addlinespace[2pt]
+Live API, 7 at once & Batch API, half price & Tried, but 7 of the first 8 batches went over the 20M queued-token limit \\ \addlinespace[2pt]
+Qwen3-8B on our own GPU for calls & A hosted model & Not allowed, since the licence keeps call text on a model we run \\ \addlinespace[2pt]
 Model reference labels & Labels by hand & Models have matched experts better than paid coders~\cite{gilardi2023chatgpt,bermejo2025llms} \\ \addlinespace[2pt]
 Exposure set before ChatGPT & Firms' own AI use & Firms choose to adopt, so use is only compared descriptively \\ \addlinespace[2pt]
 Standard regression & Staggered-timing methods & ChatGPT reached every firm on one date~\cite{roth2023trending} \\ \addlinespace[2pt]
-32 GB single machine & 16 GB machine & Tried: ran out of memory \\
+32 GB single machine & 16 GB machine & Tried, but it ran out of memory \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -270,7 +269,6 @@ Standard regression & Staggered-timing methods & ChatGPT reached every firm on o
 \section{Experiments and results}
 % =====================================================================
 
-All p-values are wild cluster bootstrap p-values unless stated.
 
 \subsection{Label accuracy}
 
@@ -368,7 +366,7 @@ Using AI in every quarter & $+3.2$ & $+7.8^{**}$ & $+6.7^{**}$ \\ \addlinespace[
 \tablenote{Stars give the wild cluster bootstrap p-value. $^{*}$ below 0.10, $^{**}$ below 0.05, $^{***}$ below 0.01. Units are percentage points of sales for margin, \% for revenue per employee, and analysts raising minus cutting per 100 analysts for forecast revisions. $^{\dagger}$ Per standard deviation of exposure.}
 \end{table}
 
-\textbf{Main test.} None of the three outcomes moves significantly. Operating margin rose 2.1 points more for high-AI firms (95\% interval $-0.3$ to 4.6, $p=0.16$), revenue per employee 0.0\% ($-4.6$ to 4.7, $p=0.99$) and forecast revisions 2.7 points ($-1.8$ to 7.3, $p=0.29$). None passes the equivalence test either (TOST p 0.81, 0.20 and 0.13). So the data neither shows a gain nor rules one out. The test can only spot a margin effect of 3.5 points or a revenue per employee effect of 6.6\%, so smaller ones go unseen. Revenue per employee was already drifting before ChatGPT (trend over the last two pre-ChatGPT years, $p=0.003$), so that measure is weak. Operating margin and forecast revisions show no pre-trend over the last two years ($p=0.30$ and $0.71$).
+\textbf{Main test.} None of the three outcomes moves significantly. Operating margin rose 2.1 points more for high-AI firms (95\% interval $-0.3$ to 4.6, $p=0.16$), revenue per employee 0.0\% ($-4.6$ to 4.7, $p=0.99$) and forecast revisions 2.7 points ($-1.8$ to 7.3, $p=0.29$). None passes the equivalence test either ($p$ = 0.81, 0.20 and 0.13). So the data neither shows a gain nor rules one out. The test can only spot a margin effect of 3.5 points or a revenue per employee effect of 6.6\%, so smaller ones go unseen. Revenue per employee was already drifting before ChatGPT (trend over the last two pre-ChatGPT years, $p=0.003$), so that measure is weak. Operating margin and forecast revisions show no pre-trend over the last two years ($p=0.30$ and $0.71$).
 
 Operating margin already has the AI bill taken out, so if AI cost exposed firms more than it earned them, their margins would fall behind. They did not, so there is no sign yet of AI costs eating into margins. Eisfeldt et al.~\cite{eisfeldt2023genai} found that share prices of firms with exposed workforces rose after ChatGPT, and their results have not yet clearly followed.
 
@@ -381,7 +379,7 @@ Operating margin already has the AI bill taken out, so if AI cost exposed firms 
 
 \textbf{Other versions.} Fig.~\ref{fig:rob} shows each version's after-ChatGPT gap with its 95\% interval. Of the 28 other estimates, four have p below 0.10 and all four point up. Only one is below 0.05, forecast revisions under the score built from the abilities each job needs (Felten et al.), at +4.8 points ($p=0.044$). Margin effects shrink to +0.5 points without the technology sector ($p=0.61$) and to $-0.6$ with a separate linear trend per group ($p=0.53$). No version shows a clear gain on margin or revenue per employee.
 
-\textbf{Who adopted.} The exposure score tracks real adoption (Fig.~\ref{fig:adopt}). Averaged over four quarters, 23.7\% of high-AI firms were at \using{} when ChatGPT came out against 4.2\% of low-AI firms, and 59.2\% against 18.0\% in the four quarters to 2026 Q2. Firms at \using{} by 2024 Q4 did not clearly do better than the rest (margin +0.5 points, $p=0.59$). Heavier users did. A firm at \using{} in every quarter from 2022 Q4 to 2024 Q4, against one never at \using{}, grew revenue per employee 7.8\% more (95\% interval 2.3\% to 13.2\%, $p=0.024$) and had better forecast revisions (+6.7 points, 2.3 to 11.1, $p=0.015$). Without the 157 makers of computers, chips and electronics (the hardware makers in Table~\ref{tab:q2}) the link gets stronger (+10.3\%, 5.2 to 15.5, $p=0.004$). This is a link and does not show cause. The missed users make it look smaller than it is, while firms that do well having more money to adopt AI makes it look bigger.
+\textbf{Who adopted.} The exposure score tracks real adoption (Fig.~\ref{fig:adopt}). Averaged over four quarters, 23.7\% of high-AI firms were at \using{} when ChatGPT came out against 4.2\% of low-AI firms, and 59.2\% against 18.0\% in the four quarters to 2026 Q2. Firms at \using{} by 2024 Q4 did not clearly do better than the rest (margin +0.5 points, $p=0.59$). Heavier users did. A firm at \using{} in every quarter from 2022 Q4 to 2024 Q4, against one never at \using{}, grew revenue per employee 7.8\% more (95\% interval 2.3\% to 13.2\%, $p=0.024$) and had better forecast revisions (+6.7 points, 2.3 to 11.1, $p=0.015$). Without the 157 makers of computers, chips and electronics (the hardware makers in Table~\ref{tab:q2}) the link gets stronger (+10.3\%, 5.2 to 15.5, $p=0.004$). This is a link and does not show cause. The missed users make it look smaller than it is, while firms already doing well can better afford AI, which makes it look bigger.
 
 \begin{figure}[t]
 \centering
@@ -432,7 +430,7 @@ Fig.~\ref{fig:arch} shows each part of the system, its tool, where it runs and i
 \node[gpu, below=0.3cm of spark] (oai) {\texttt{gpt-6-luna}\\OpenAI API (SEC)};
 \node[gpu, below=0.3cm of units] (qwen) {Qwen3-8B on vLLM\\Colab L4 (calls)};
 % Row 3: analysis and outputs, right to left.
-\node[box, below=0.3cm of oai] (stage) {AI-stage table\\52,054 firm-quarters};
+\node[box, below=0.3cm of oai] (stage) {AI-stage table\\52,054 firm quarters};
 \node[box] (an) at (wrds |- stage) {Analysis Q1 to Q3\\SciPy, pyfixest};
 \node[box] (res) at (panel |- stage) {Result CSVs\\and charts};
 \node[cloud] (bq) at (pub |- stage) {BigQuery\\23 public tables};
@@ -484,7 +482,7 @@ One \texttt{e2-highmem-4} & 4 & 606 [604, 607] & 1.00 & 0.042 \\
 \tablenote{Seconds are the mean of two runs, with the faster and slower run in brackets. Cost is per GB of input at list prices.}
 \end{table}
 
-Four times the CPUs made the job 2.03 times as fast, against an ideal of 4, at almost twice the cost per GB. This is the limit Amdahl described~\cite{amdahl1967validity}. Listing and reading files and starting the job do not get faster with more machines. Solving $1/(s + (1-s)/4) = 2.03$ for the serial share $s$ gives about 0.32 (computed from Table~\ref{tab:spark}), so about a third of the 4-CPU run time does not shrink with more CPUs. That share may be smaller on the full run. For a one-off job of this size the single large machine is the cheapest per GB.
+Four times the CPUs made the job 2.03 times as fast, against an ideal of 4, at almost twice the cost per GB. This is the limit Amdahl described~\cite{amdahl1967validity}. Listing and reading files and starting the job do not get faster with more machines. Solving $1/(s + (1-s)/4) = 2.03$ for the serial share $s$ gives about 0.32 (computed from Table~\ref{tab:spark}), so about a third of the 4-CPU run time does not shrink with more CPUs. For a one-off job of this size the single large machine is the cheapest per GB.
 
 \subsection{LLM labelling runs}
 
@@ -543,7 +541,7 @@ The serial third of the Spark job, mostly listing and reading files, may shrink 
 \section{Limitations}
 % =====================================================================
 
-The label reference is a language model, and call labels have no blind test. Q1 rests on assumed discount rates, margins and customer inputs, so it reports a range of cases. The study misses consumers, private firms and foreign buyers of AI. The 70 profit stretches overlap, so they hold about 8 independent ones, and corporate profits include foreign earnings.
+The label reference is a language model, and call labels have no blind test. Q1 rests on assumed discount rates, margins and customer inputs, so it reports a range of cases. The study misses consumers, private firms and foreign buyers of AI. Private labs such as OpenAI and Anthropic have no share price, and run much of their computing on the five's clouds~\cite{oracle2024openai,anthropic2026amazon}. Neoclouds such as CoreWeave rent much of their capacity to the five (Microsoft gave CoreWeave 67\% of its 2025 revenue~\cite{coreweave2026tenk}), so adding them would count the same spending twice. The 70 profit stretches overlap, so they hold about 8 independent ones, and corporate profits include foreign earnings.
 
 % =====================================================================
 \section{Conclusion}

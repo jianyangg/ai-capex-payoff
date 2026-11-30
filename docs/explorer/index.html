@@ -451,7 +451,7 @@
           <span class="field-label" id="label-view">Show</span>
           <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-view" aria-label="About the middle case">?</button>
         </div>
-        <p class="hint" id="hint-view" hidden>The three assumptions give 18 combinations. The middle case is the middle of their 18 revenue figures for 2035, and the figure the paper quotes.</p>
+        <p class="hint" id="hint-view" hidden>The three assumptions give 18 combinations. The middle case is the middle of their 18 revenue figures for 2035. It is the figure the paper quotes.</p>
         <div class="segments" id="control-view" role="radiogroup" aria-labelledby="label-view"></div>
       </div>
       <details class="more" id="more-required">
@@ -478,7 +478,7 @@
               <span class="field-label" id="label-anchor">AI revenue in 2026</span>
               <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-anchor" aria-label="About the AI revenue in 2026">?</button>
             </div>
-            <p class="hint" id="hint-anchor" hidden>Only some builders report their AI revenue. Low counts the reported figures only. High counts all their cloud revenue, which is too much.</p>
+            <p class="hint" id="hint-anchor" hidden>Only some builders report their AI revenue. Low counts the reported figures only. High counts all their cloud revenue, which is more than their AI revenue.</p>
             <div class="segments" id="control-anchor" role="radiogroup" aria-labelledby="label-anchor"></div>
           </div>
         </div>
@@ -565,7 +565,7 @@
           <label class="field-label" for="control-revenue-case">AI revenue needed in 2035</label>
           <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-revenue-case" aria-label="About the AI revenue needed in 2035">?</button>
         </div>
-        <p class="hint" id="hint-revenue-case" hidden>The middle case, or one of the 18 lines of the first chart, named by its discount rate, margin and low or high start. Changing it here changes the first chart too.</p>
+        <p class="hint" id="hint-revenue-case" hidden>Pick the middle case, or one of the 18 lines in the first chart. Each line is named by its discount rate, its margin and whether it uses the low or the high start. Changing it here changes the first chart too.</p>
         <select id="control-revenue-case"></select>
       </div>
       <details class="more">
@@ -607,7 +607,7 @@
       </div>
       <div class="chart-head">
         <h4>How fast US company profits grew in every nine-year stretch</h4>
-        <p class="caption">Each dot is one stretch. Blue dots grew as fast as AI needs.</p>
+        <p class="caption">Each dot is one stretch. Blue dots are the stretches when profits grew at least as fast as customers would need.</p>
       </div>
       <div class="chart"><svg id="chart-payoff" role="img" aria-labelledby="result-payoff"></svg></div>
       <details>
@@ -623,7 +623,7 @@
       <div class="chart"><svg id="chart-prices" role="img" aria-labelledby="title-prices caption-prices"></svg></div>
 
       <div class="chart-head">
-        <h4 id="title-productivity">How fast US output per hour grew a year</h4>
+        <h4 id="title-productivity">Yearly growth of US output per hour, by period</h4>
         <p class="caption" id="caption-productivity"></p>
       </div>
       <div class="chart"><svg id="chart-productivity" role="img" aria-labelledby="title-productivity"></svg></div>
@@ -656,7 +656,7 @@
               <span class="field-label" id="label-smooth">Each point shows</span>
               <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-smooth" aria-label="About the four-quarter average">?</button>
             </div>
-            <p class="hint" id="hint-smooth" hidden>Annual reports come out in the first quarter and say more about AI, so single quarters jump every first quarter. The four-quarter average removes that jump.</p>
+            <p class="hint" id="hint-smooth" hidden>Annual reports come out in the first quarter and say more about AI, so the share jumps every first quarter. The four-quarter average removes that jump.</p>
             <div class="segments" id="control-smooth" role="radiogroup" aria-labelledby="label-smooth"></div>
           </div>
         </div>
@@ -676,12 +676,12 @@
 
       <div class="chart-head">
         <h4 id="title-groups">Share of companies using AI, in the industries most and least exposed to AI</h4>
-        <p class="caption">The third of industries where AI could do most of the work against the third where it could do least, in all sectors.</p>
+        <p class="caption">Industries are split into thirds by how much of the work AI could do. The chart compares the top third with the bottom third, across all sectors.</p>
       </div>
       <div class="chart"><svg id="chart-groups" role="img" aria-labelledby="title-groups"></svg></div>
       <details>
         <summary>How this is worked out</summary>
-        <p class="caption">A language model read each company's reports and earnings calls since 2019 and gave it one of four AI stages per quarter.</p>
+        <p class="caption">A language model read each company's reports and earnings calls since 2019 and gave the company one of four AI stages for each quarter.</p>
         <ul class="key" id="legend-stages" aria-label="The four AI stages"></ul>
         <p class="caption">Sectors come from the first two digits of the US Census industry code. Industries are ranked by how much of their workers' tasks AI could do, using a published rating of each job.</p>
         <p class="caption" id="note-adoption"></p>
@@ -749,7 +749,7 @@
   <div class="panel">
     <div class="side">
     <h3>Whether exposed companies pulled ahead</h3>
-    <p class="intro">If AI is paying off, the companies most exposed to it should have pulled ahead.</p>
+    <p class="intro">If AI is paying off, the companies most exposed to it should have pulled ahead. The most exposed are those in the third of industries where AI could do most of the work.</p>
     <div class="controls">
       <div class="field">
         <div class="field-head">
@@ -838,7 +838,7 @@
               <span class="field-label" id="label-reaction-variant">Size of a surprise</span>
               <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-reaction-variant" aria-label="About how a surprise is measured">?</button>
             </div>
-            <p class="hint" id="hint-reaction-variant" hidden>A surprise is the reported capital spending minus the analysts' forecast, divided by the forecast. A tiny forecast can turn a normal quarter into a surprise above 1,000%, so the extremes are cut at the 5th and 95th percentiles, or at the 1st and 99th. Rank replaces each surprise by its place from the smallest (0) to the largest (1).</p>
+            <p class="hint" id="hint-reaction-variant" hidden>A surprise is the reported capital spending minus the analysts' forecast, divided by the forecast. A tiny forecast can turn a normal quarter into a surprise above 1,000%. So the extremes are cut at the 5th and 95th percentiles, or at the 1st and 99th. Rank replaces each surprise by its place from the smallest (0) to the largest (1).</p>
             <div class="segments" id="control-reaction-variant" role="radiogroup" aria-labelledby="label-reaction-variant"></div>
           </div>
         </div>
@@ -873,8 +873,8 @@
 <section id="panel-spark">
   <div class="panel">
     <div class="side">
-    <h3>What more Spark workers bought</h3>
-    <p class="intro">The adoption figures in part 3 start with a Spark job that finds the AI passages in the SEC filings.</p>
+    <h3>What adding Spark workers changed</h3>
+    <p class="intro">The adoption figures in part 3 start with a Spark job that finds the AI passages in the SEC filings. Spark is a tool that splits one job across several machines.</p>
     <div class="controls">
       <div class="field">
         <div class="field-head">
@@ -916,7 +916,7 @@
           <span class="field-label" id="label-label-measure">Show</span>
           <button type="button" class="hint-toggle" aria-expanded="false" aria-controls="hint-label-measure" aria-label="About the two measures">?</button>
         </div>
-        <p class="hint" id="hint-label-measure" hidden>A snippet is a short piece of AI text from a filing or a call. Cost is the list price of the tokens for the hosted model, and the price of the GPU hours for our own.</p>
+        <p class="hint" id="hint-label-measure" hidden>A snippet is a short piece of AI text from a filing or a call. Cost is the list price of the tokens (pieces of words) for the hosted model, and the price of the GPU hours for our own.</p>
         <div class="segments" id="control-label-measure" role="radiogroup" aria-labelledby="label-label-measure"></div>
       </div>
     </div>
@@ -930,12 +930,12 @@
       <dl class="facts" id="facts-labelling"></dl>
       <div class="chart-head">
         <h4 id="title-labelling"></h4>
-        <p class="caption">The setups used different models on different text, so this is no ranking.</p>
+        <p class="caption">The setups used different models on different text, so the bars do not rank the setups.</p>
       </div>
       <div class="chart"><svg id="chart-labelling" role="img" aria-labelledby="title-labelling"></svg></div>
       <details>
         <summary>How this is worked out</summary>
-        <p class="caption">SEC filings went to a hosted model, and earnings calls to a model on our own GPU, as their licence requires. Kappa measures agreement beyond chance, and the project set its bar before the test. Earnings-call labels have no such test.</p>
+        <p class="caption">SEC filings went to a hosted model. Earnings calls went to a model on our own GPU, because the calls' licence requires that. Kappa measures how far two sets of labels agree beyond what chance alone would give. The project set its agreement bar before the test. Earnings-call labels have no such test.</p>
       </details>
     </div>
   </div>

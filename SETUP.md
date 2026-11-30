@@ -36,7 +36,7 @@ The WRDS data is licensed and is not in the repository, so a reader without WRDS
 | Part | Needs |
 |---|---|
 | The 635 tests (`.venv/bin/python -m pytest -q`), which run on made-up data | Nothing beyond the install |
-| The results explorer (`docs/explorer/index.html`), the demo (`docs/demo/index.html`) and the walkthrough (`docs/walkthrough.html`) | Nothing: open them in a browser, offline |
+| The results explorer (`docs/explorer/index.html`), the demo (`docs/demo/index.html`) and the walkthrough (`docs/walkthrough.html`) | Nothing. Open them in a browser, offline |
 | Redrawing the charts from the result tables in `results/` (Step 8 below) | Nothing beyond the install |
 | Querying the public result tables with SQL | Google Cloud access to the BigQuery dataset `capex` |
 | The paper's intervals and tests (`paper_stats.py`), which read the public result tables and `labeling/test_250.csv` | Nothing beyond the install |
@@ -77,7 +77,7 @@ The two runs write their public results to different folders, so rerunning the t
 
 ## Run the pipeline step by step
 
-Run every command from the repository root. Each script prints counts and timings only, never a company's data.
+Run every command from the repository root. Each script prints counts and timings only, never a company's data. The headings number this guide's own steps 1 to 8, and the Step in brackets is the execution plan's step.
 
 ### 1. Pick the companies (Step 6)
 
@@ -98,7 +98,7 @@ python -m src.ingest.sec_download
 
 ### 3. Pull the AI passages out with Spark (Step 8)
 
-`extract_ai_passages.py` is a Spark job. For every filing it removes the SEC header, turns the HTML into paragraphs and finds the paragraphs that contain an AI term. It keeps each such paragraph with one paragraph on either side for context, and packs the text into passages of at most 4,000 characters without losing any of it. On the laptop Spark runs on 4 cores. In the full run it runs on a Dataproc cluster (Google's managed Spark), see [The full run on Google Cloud](#the-full-run-on-google-cloud). `check_passages.py` prints checks on the job's output.
+`extract_ai_passages.py` is a Spark job. For every filing it removes the SEC header, turns the HTML into paragraphs and finds the paragraphs that contain an AI term. It keeps each such paragraph with one paragraph on either side for context, and packs the text into passages of at most 4,000 characters without losing any of it. On the laptop Spark runs on 4 cores. In the full run it runs on a Dataproc cluster (Google's managed Spark), as [The full run on Google Cloud](#the-full-run-on-google-cloud) describes. `check_passages.py` prints checks on the job's output.
 
 ```bash
 python -m src.spark.extract_ai_passages
@@ -107,7 +107,7 @@ python -m src.spark.check_passages
 
 ### 4. Score each industry's exposure to AI (Step 9)
 
-`public_download.py` fetches the public files. These are the AI exposure rating of each job (Eloundou et al. 2023, with Felten et al. as a check), a table that maps 2017 industry codes to 2022 ones, and three FRED series that Q1 uses (the 10-year Treasury yield, consumer prices and expected inflation). `exposure.py` then gives each 4-digit industry the average AI exposure of its jobs, weighted by how many people do each job (BLS May 2022 data).
+`public_download.py` fetches the public files. These are the AI exposure rating of each job (Eloundou et al. 2023, with Felten et al. as a check), a table that maps 2017 industry codes to 2022 ones, and three series from FRED, the St. Louis Fed's public data service, that Q1 uses (the 10-year Treasury yield, consumer prices and expected inflation). `exposure.py` then gives each 4-digit industry the average AI exposure of its jobs, weighted by how many people do each job (May 2022 data from the US Bureau of Labor Statistics, BLS).
 
 The BLS website refuses scripts, so its jobs file `oesm22in4.zip` has to be downloaded once by hand in a browser and saved to `<data_root>/raw/public/` (Step 9 of the plan gives the link).
 
@@ -118,7 +118,7 @@ python -m src.analysis.exposure
 
 ### 5. Pull the WRDS data (Steps 10 to 12)
 
-`wrds_pull.py` pulls company results and analyst forecasts. `wrds_calls.py` pulls the AI-related parts of earnings calls. `wrds_lenders.py` pulls the lender data for Q3, which is capex forecasts, CDS spreads (the price of insuring a company's debt) and bond trades. `panel.py` joins the results into one table with a row per company and quarter. Each `wrds_*` script asks for one Duo approval.
+`wrds_pull.py` pulls company results and analyst forecasts. `wrds_calls.py` pulls the AI-related parts of earnings calls. `wrds_lenders.py` pulls the lender data for Q3, which is analysts' forecasts of capital spending (capex), CDS spreads (the price of insuring a company's debt) and bond trades. `panel.py` joins the results into one table with a row per company and quarter. Each `wrds_*` script asks for one Duo approval.
 
 ```bash
 python -m src.ingest.wrds_pull
@@ -149,7 +149,7 @@ python -m src.llm.build_stage_table
 
 **The accuracy check (Step 18).** `draw_test_set.py` draws 250 SEC units the model labelled, 50 from each year 2022 to 2026, none of them used in the prompt's worked examples. The reference labels in `labeling/test_250_answers_fable.csv` come from Claude Fable 5.2, which labelled the 250 units blind, following the labelling guide. This was a team decision on 25 Nov 2026 in place of labelling by hand. Published studies find that a strong language model labels text more accurately than crowd workers and agrees with itself more often than trained human labellers agree with each other ([Gilardi, Alizadeh and Kubli, PNAS 2023](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10372638/)). `score_accuracy.py` writes `labeling/test_250.csv` (each test unit with its reference, model and keyword stage) and `results/llm_accuracy.json`, which holds accuracy, Cohen's kappa (agreement beyond what chance would give) and a confusion table, for the model and for the keyword rules.
 
-**The Batch API, a slower alternative.** `label_units_batch.py` sends the same SEC requests through OpenAI's Batch API at half the price, with answers due within 24 hours. In the full run each batch took 4 to 10 hours, and OpenAI lets this account have only 20,000,000 tokens waiting at a time, which is about 2,900 units per batch. So the run switched to live requests after 5,824 units. `run` sends one batch after another, `collect` saves what has ended, and `submit` starts the next batch if there is room. A live run skips units still waiting in a batch, so no unit is paid for twice.
+**The Batch API, a slower alternative.** `label_units_batch.py` sends the same SEC requests through OpenAI's Batch API at half the price, with answers due within 24 hours. In the full run each batch took 4 to 10 hours, and OpenAI lets this account have only 20,000,000 tokens waiting at a time, which is about 2,900 units per batch. So the run switched to live requests after 5,824 units. The script has three commands. `run` sends one batch after another, `collect` saves what has ended, and `submit` starts the next batch if there is room. A live run skips units still waiting in a batch, so no unit is paid for twice.
 
 ```bash
 python -m src.llm.label_units_batch run --source sec
@@ -164,7 +164,7 @@ python -m src.llm.label_units_batch run --source sec
 | `q2_event_study.py` | 24 | Quarter by quarter, how far the AI-exposed firms moved ahead of the least exposed after ChatGPT, with robustness checks | `q2_main.csv`, `q2_robustness.csv`, `q2_event_coefficients.csv` |
 | `q2_usage.py` | 25 | How many firms use AI over time, the gap between talking about AI and using it, and whether users did better than non-users | `q2_usage.csv`, `q2_usage_association.csv`, `q2_usage_checks.csv`, `q2_adoption.csv`, `q2_hype_gap.csv` |
 | `q3_lenders.py` | 26 | Share price, CDS and bond moves around an announcement of capital spending above the analysts' forecast | `q3_reactions.csv` |
-| `q1_customer_payoff.py` | after 22 and 24 | What the builders' US customers must earn back from AI by 2035: the AI bill, the extra corporate profit growth it needs against every 9-year stretch since 1947, the bill per $100 of sales, and the productivity gain. Public statistics only | `q1_customer_payoff.csv`, `q1_profit_growth_history.csv`, `q1_productivity_history.csv` |
+| `q1_customer_payoff.py` | after 22 and 24 | What the US customers of the five builders (Microsoft, Alphabet, Amazon, Meta and Oracle) must earn back from AI by 2035. It gives the AI bill, the extra corporate profit growth it needs against every 9-year stretch since 1947, the bill per $100 of sales, and the productivity gain. Public statistics only | `q1_customer_payoff.csv`, `q1_profit_growth_history.csv`, `q1_productivity_history.csv` |
 
 ```bash
 python -m src.analysis.q1_reverse_dcf
@@ -192,7 +192,7 @@ The paper uses 4 of the charts, drawn again at the width they are printed at, wi
 CAPEX_CONFIG=config/cloud.yaml python -m src.charts.make_charts --paper
 ```
 
-`build_explorer.py` writes the data file of the results explorer, the demo page [`docs/explorer/index.html`](docs/explorer/index.html) (Step 29). It copies the numbers the page's 10 sections show from 19 public result tables and `results/llm_accuracy.json` into `docs/explorer/data.js`, and stops if any row covers fewer than 5 companies. Like `load_bigquery.py`, it only accepts the full run's results. Rerun it whenever those tables change, then open the page by double-clicking it.
+`build_explorer.py` writes the data file of the results explorer [`docs/explorer/index.html`](docs/explorer/index.html) (Step 29). It copies the numbers the page's 10 sections show from 19 public result tables and `results/llm_accuracy.json` into `docs/explorer/data.js`, and stops if any row covers fewer than 5 companies. Like `load_bigquery.py`, it only accepts the full run's results. Rerun it whenever those tables change, then open the page by double-clicking it.
 
 ```bash
 CAPEX_CONFIG=config/cloud.yaml python -m src.charts.build_explorer
@@ -334,7 +334,7 @@ CAPEX_CONFIG=config/cloud.yaml python -m src.analysis.spark_scaling
 
 The first command lists each finished run in `gs://$BUCKET/logs/speed-test/manifest.csv`. If a run fails, the test stops, and running the command again skips the finished runs. The second command writes `results/spark_scaling.csv` with the seconds, speed-up against one machine and cost per GB of each run. It takes today's prices from Google's price list (the Cloud Billing Catalog API). If Google answers that the Cloud Billing API is off for the project, run `gcloud services enable cloudbilling.googleapis.com` once.
 
-**LLM speed and cost table (Step 19).** `llm_runs.py` reads the saved label files of the full run (only their token counts, timings and file times, never the text) and writes `results/llm_runs.csv`, which gives units an hour, tokens, hours and cost per 1,000 units for the live API, the Batch API and vLLM on the L4. Prices come from `data_public/llm_prices.csv`, with the source of each.
+**Language-model speed and cost table (Step 19).** `llm_runs.py` reads the saved label files of the full run (only their token counts, timings and file times, never the text) and writes `results/llm_runs.csv`, which gives units an hour, tokens, hours and cost per 1,000 units for the live API, the Batch API and vLLM on the L4. Prices come from `data_public/llm_prices.csv`, with the source of each.
 
 ```bash
 CAPEX_CONFIG=config/cloud.yaml python -m src.analysis.llm_runs
