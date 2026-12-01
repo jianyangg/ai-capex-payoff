@@ -157,8 +157,10 @@ llm:
       batch_max_enqueued_tokens: null   # call text never goes through the Batch API
 
 sec:
-  # The SEC requires a User-Agent that identifies who is downloading.
-  user_agent: Columbia EECS6893 project jl7590@columbia.edu
+  # The SEC requires a User-Agent that names who is downloading and gives a
+  # contact email. The name is here; the email comes from the environment
+  # variable SEC_CONTACT_EMAIL, so each person who runs the code uses their own.
+  user_agent: Columbia EECS6893 project
   max_rps: 10                       # requests per second across all threads; the SEC blocks faster clients
   download_threads: 8
   # Filings filed in these years are downloaded, both ends included. 2019 gives

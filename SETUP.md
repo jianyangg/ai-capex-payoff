@@ -23,6 +23,7 @@ This guide takes you from a fresh clone to every result in `results/` and the pa
 | Java | 11 or later | Spark, which runs on Java |
 | A WRDS account through Columbia | Username in the `WRDS_USER` environment variable or in `~/.pgpass`, password in `~/.pgpass` | Every `wrds_*` script (company results, earnings calls, lender data) |
 | An OpenAI API key | In the environment variable `OPENAI_API_KEY_2` | Labelling SEC passages with `gpt-6-luna` |
+| Your own email address | In the environment variable `SEC_CONTACT_EMAIL`, e.g. `export SEC_CONTACT_EMAIL=you@example.edu` | Downloading from the SEC, which asks every automated client for a contact email and refuses requests without one. Use your own address, so the SEC contacts you, not us, about your downloads |
 | A Google Colab account with an L4 GPU | Colab Pro is enough | Labelling earnings-call passages with Qwen3-8B |
 | The Google Cloud CLI (`gcloud`) | Any recent version | The full run only |
 | A LaTeX installation with `latexmk` | e.g. MacTeX or TeX Live | Building the paper (or upload `paper/` to Overleaf) |

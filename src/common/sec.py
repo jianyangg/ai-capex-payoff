@@ -9,6 +9,7 @@ so the SEC's two rules for automated clients are written down once:
    for about ten minutes.
 """
 
+import os
 import threading
 import time
 from collections.abc import Callable
@@ -23,9 +24,27 @@ ARCHIVES_URL = "https://www.sec.gov/Archives/"
 REQUEST_TIMEOUT_SECONDS = 60
 
 
+# The contact email is personal, so it is not in the settings files. Each
+# person who downloads from the SEC sets their own in this variable.
+CONTACT_EMAIL_VARIABLE = "SEC_CONTACT_EMAIL"
+
+
 def request_headers(cfg: Config) -> dict[str, str]:
-    """Return the HTTP headers the SEC requires on every request."""
-    return {"User-Agent": cfg.sec.user_agent}
+    """Return the HTTP headers the SEC requires on every request.
+
+    The User-Agent is the project name from the settings plus the contact
+    email from SEC_CONTACT_EMAIL. With no email the SEC refuses every request,
+    so a missing or malformed one stops the run here with a clear message
+    instead of failing later with a 403.
+    """
+    email = os.environ.get(CONTACT_EMAIL_VARIABLE, "").strip()
+    if "@" not in email:
+        raise SystemExit(
+            f"Set {CONTACT_EMAIL_VARIABLE} to your own email before downloading from the SEC, "
+            f"e.g. export {CONTACT_EMAIL_VARIABLE}=you@example.edu. The SEC requires a contact "
+            "email in every request's User-Agent."
+        )
+    return {"User-Agent": f"{cfg.sec.user_agent} {email}"}
 
 
 class RateLimiter:

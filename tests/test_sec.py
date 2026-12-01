@@ -12,7 +12,7 @@ import pytest
 
 from src.common.config import PROJECT_ROOT, Config, load_config
 from src.common.paths import list_files, read_parquet
-from src.common.sec import ARCHIVES_URL, RateLimiter
+from src.common.sec import ARCHIVES_URL, CONTACT_EMAIL_VARIABLE, RateLimiter, request_headers
 from src.ingest.sec_download import (
     ANY,
     CHUNK_BYTES,
@@ -129,6 +129,21 @@ def assert_never_over_limit(send_times: list[float], max_per_second: int) -> Non
     """
     for earlier, later in zip(send_times, send_times[max_per_second:]):
         assert later - earlier >= 1.0
+
+
+def test_user_agent_takes_the_email_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The settings hold only the project name; each person's email comes from the environment.
+    monkeypatch.setenv(CONTACT_EMAIL_VARIABLE, "someone@example.edu")
+    cfg = load_config(PROJECT_ROOT / "config" / "trial.yaml")
+    assert request_headers(cfg) == {"User-Agent": f"{cfg.sec.user_agent} someone@example.edu"}
+    assert "@" not in cfg.sec.user_agent
+
+
+def test_user_agent_without_an_email_stops_the_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The SEC refuses requests with no contact email, so the run stops before the first one.
+    monkeypatch.delenv(CONTACT_EMAIL_VARIABLE, raising=False)
+    with pytest.raises(SystemExit, match=CONTACT_EMAIL_VARIABLE):
+        request_headers(load_config(PROJECT_ROOT / "config" / "trial.yaml"))
 
 
 def test_rate_limiter_never_exceeds_its_limit() -> None:
