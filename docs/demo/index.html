@@ -26,30 +26,32 @@
 -->
 <style>
   /* ------------------------------------------------------------------ tokens
-     The colours, corner radii and font are the results explorer's
-     (docs/explorer/index.html), so the two pages look like one project:
-     one warm grey family, and blue as the only accent hue. The four AI
-     stages share that hue from light to dark.
+     The colours and font are the slide deck's (slides/build_deck.py), so
+     the demo looks like the slides it sits between: a light grey page, the
+     drawing on one white rounded panel, one cool grey family and blue as
+     the only accent hue. The four AI stages share that hue from light to
+     dark.
 
      Sizes are in rem, and one rem is 1/80 of the page's width (see `html`
      below). The page is designed as 80 x 45 rem, i.e. 1280 x 720 pixels with
      a rem of 16 pixels, and every size grows with the screen: on a
      1920 x 1080 projector a rem is 24 pixels and nothing has to reflow. */
   :root {
-    --surface: #ffffff;
-    --fill: #f0eee9;            /* the quiet fill behind a box or a control */
-    --fill-strong: #e5e2db;
-    --text: #1a1916;
-    --text-secondary: #55534e;
-    --text-muted: #6f6d66;
-    --grid: #e9e7e1;
-    --context: #cfcdc6;         /* marks that are background, not the point */
-    --context-strong: #8f8c85;
+    --page: #f5f5f7;            /* the slides' page grey, behind everything */
+    --surface: #ffffff;         /* the white panel the drawing sits on */
+    --fill: #f5f5f7;            /* the quiet fill behind a box or a control */
+    --fill-strong: #e8e8ed;
+    --text: #1d1d1f;
+    --text-secondary: #6e6e73;
+    --text-muted: #86868b;
+    --grid: #e8e8ed;
+    --context: #d2d2d7;         /* marks that are background, not the point */
+    --context-strong: #86868b;
     --accent: #2a78d6;
     --accent-soft: #dbe9fa;     /* the accent as a highlight behind dark text */
     --error-fill: #fdecea;
 
-    --stage-none: #dddbd4;
+    --stage-none: #d2d2d7;
     --stage-talks: #86b6ef;
     --stage-testing: #3987e5;
     --stage-using: #104281;     /* also the fill of the one lit stage box */
@@ -57,6 +59,7 @@
     --radius-swatch: 0.25rem;
     --radius-inner: 0.4375rem;
     --radius-control: 0.625rem;
+    --radius-panel: 1.1rem;     /* the slides' panel corner, 0.22 in at 13.33 in wide */
 
     /* Sizes for a projector seen from the back of a room: nothing the room
        is meant to read is under 15 px at 1280 wide (22 px at 1920). */
@@ -68,7 +71,7 @@
     --type-caption: 1.75rem;    /* 28 px: the one sentence under each step */
     --type-figure: 4.5rem;
     --weight-strong: 650;
-    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    --font: "Helvetica Neue", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
 
     /* Motion, from the ui-polish rules: a surface takes 300 to 450 ms on a
        strong ease-out, content fades in over about 260 ms, and an exit is
@@ -89,7 +92,7 @@
      is smaller, so the 80 x 45 rem page always fits whole in the window. */
   html { font-size: min(calc(100vw / 80), calc(100vh / 45)); }
   body {
-    margin: 0; background: var(--surface); color: var(--text); overflow: hidden;
+    margin: 0; background: var(--page); color: var(--text); overflow: hidden;
     font: var(--type-body)/1.4 var(--font); -webkit-font-smoothing: antialiased;
     display: grid; place-items: center; height: 100vh;
   }
@@ -98,13 +101,22 @@
   .num { font-variant-numeric: tabular-nums lining-nums; }
 
   /* ----------------------------------------------------------- the page grid
-     Five rows: the title line with the replay badge, the 7 stage names, the
+     Five rows: the question and page links, the 7 stage names, the
      slide's title (the caption), the drawing, and the foot line with the clock. */
   #page {
     /* clip: the closed notes drawer waits off the right edge, and without
        this the window could still be scrolled sideways to it. */
-    position: relative; width: 80rem; height: 45rem; padding: 0 1.75rem; overflow: clip;
-    display: grid; grid-template-rows: 2.75rem 4.75rem 4.75rem minmax(0, 1fr) 2.25rem;
+    /* The page fills the whole window. Sizes still come from the 80 x 45 rem
+       design, so on a 16:9 projector nothing changes, and on a taller laptop
+       screen the spare height goes to the panel instead of grey bars. */
+    position: relative; width: 100vw; height: 100vh; padding: 0.75rem 2.5rem 0.25rem; overflow: clip;
+    /* The caption row is at least 4.25rem (two lines) and grows with a
+       longer caption, so the caption pushes the panel down and can never
+       sit on top of it. */
+    /* The caption row is always two caption lines tall (2 x 1.3 x 1.75rem)
+       plus its gap, so the white panel never moves between steps, whether
+       the caption takes one line or two. Captions are written to fit two. */
+    display: grid; grid-template-rows: 2.75rem 4.25rem calc(2 * 1.3 * var(--type-caption) + 1.25rem) minmax(0, 1fr) 3rem;
   }
   .top { display: flex; align-items: center; justify-content: space-between; font-size: var(--type-small); }
   /* The project's one question stays here on every step, small and quiet. */
@@ -112,10 +124,6 @@
   /* On the two beats that print the question large, this small copy steps
      aside so it is not on screen twice. Its space is kept, so nothing moves. */
   .top .project.aside { opacity: 0; visibility: hidden; }
-  /* The badge is on every step: what moves on this page is a replay. It is a
-     coloured word with a small mark, not a pill. */
-  .badge { display: flex; align-items: center; gap: 0.5rem; font-weight: var(--weight-strong); color: var(--stage-using); }
-  .badge svg { width: 1.05rem; height: 1.05rem; }
 
   /* The two project pages share this switcher, so a reader always knows which
      page this is and can reach the other one. The current page gets the one
@@ -123,8 +131,8 @@
   .site { display: flex; align-items: center; gap: 0.25rem; }
   .site-name { font-weight: var(--weight-strong); color: var(--text); margin-right: 0.75rem; }
   .site a { color: var(--text-secondary); text-decoration: none; padding: 0.3rem 0.7rem; border-radius: var(--radius-control); transition: background-color 160ms ease-out, color 160ms ease-out; }
-  .site a:hover { color: var(--text); background: var(--fill); }
-  .site a[aria-current="page"] { color: var(--text); background: var(--fill); font-weight: var(--weight-strong); }
+  .site a:hover { color: var(--text); background: var(--surface); }
+  .site a[aria-current="page"] { color: var(--text); background: var(--surface); font-weight: var(--weight-strong); }
   .site a:focus-visible { outline: 0.1875rem solid var(--accent); outline-offset: 0.125rem; }
 
   /* ---------------------------------------------------------- the stage boxes
@@ -141,12 +149,12 @@
      the space from one name to the next is the same all along the rail, and
      each arrow sits halfway between two names. No fills and no hover: the
      current stage is the one bold, dark name (the lit copy below). */
-  .rail { list-style: none; display: flex; gap: 1.25rem; align-items: flex-start; }
+  .rail { list-style: none; display: flex; gap: 1rem; align-items: flex-start; }
   .rail li { position: relative; flex: 1 1 auto; min-width: 0; }
-  /* The arrow between two boxes, centred in the 1.25rem gap: the chevron's
+  /* The arrow between two boxes, centred in the 1rem gap: the chevron's
      drawn box is 0.5rem, and rotating it pushes its point 0.1rem right. */
   .rail li + li::before {
-    content: ""; position: absolute; left: -0.95rem; top: 1.875rem; width: 0.5rem; height: 0.5rem;
+    content: ""; position: absolute; left: -0.85rem; top: 1.875rem; width: 0.5rem; height: 0.5rem;
     border-top: 0.125rem solid var(--context-strong); border-right: 0.125rem solid var(--context-strong);
     transform: rotate(45deg);
   }
@@ -179,7 +187,7 @@
   /* The lit copy has the page's own white behind it, so it covers the quiet
      name underneath, and the current name shows bold and dark with its tool
      line. Bold plus the extra line marks it, not colour alone. */
-  .rail-lit .box { background: var(--surface); color: var(--text-secondary); }
+  .rail-lit .box { background: var(--page); color: var(--text-secondary); }
   .rail-lit .box-name { color: var(--text); font-weight: var(--weight-strong); }
     .rail.proof .box-state { display: flex; }
   /* A skipped stage loses its fill: an empty box next to six filled ones,
@@ -194,9 +202,11 @@
      just after, so two are never readable at once. Because these are plain
      transitions on opacity, a second key press mid-fade simply retargets
      them from where they are. */
-  #stage { position: relative; min-height: 0; margin-top: 0.5rem; }
+  /* The stage is the slides' white panel: rounded, no line, no shadow. Each
+     scene sits inside it with the panel's own padding. */
+  #stage { position: relative; min-height: 0; background: var(--surface); border-radius: var(--radius-panel); }
   .scene {
-    position: absolute; inset: 0; opacity: 0; visibility: hidden;
+    position: absolute; inset: 1.5rem 2rem; opacity: 0; visibility: hidden;
     transition: opacity var(--t-exit) var(--ease-in), visibility 0s linear var(--t-exit);
   }
   /* The next scene starts as the old one is nearly gone, so the stage is
@@ -217,7 +227,7 @@
   /* ---- step 0, the map: the three kinds of source */
   #scene-map h1 { font-size: 3rem; line-height: 1.1; letter-spacing: -0.02em; font-weight: var(--weight-strong); margin-top: 1.25rem; }
   .sources { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; margin-top: 2.5rem; }
-  .source-well { background: var(--fill); border-radius: var(--radius-control); padding: 1.4rem 1.5rem 1.6rem; }
+  .source-well { background: var(--surface); border-radius: var(--radius-control); padding: 1.4rem 1.5rem 1.6rem; }
   .source-name { display: flex; align-items: center; gap: 0.6rem; font-size: 1.75rem; line-height: 1.2; font-weight: var(--weight-strong); }
   .source-name svg { width: 1.5rem; height: 1.5rem; }
   .source-what { font-size: var(--type-lead); line-height: 1.35; margin-top: 0.9rem; color: var(--text-secondary); }
@@ -302,8 +312,11 @@
      so the empty line kept for the one after it is given back. The one
      before stays, so the snippet itself does not move between steps 2 and 3. */
   .card #after { display: none; }
-  /* From step 3 the paragraph is a snippet: it sits on a quiet well. */
+  /* From step 3 the paragraph is a snippet: it sits on a quiet well. The
+     report's page frame goes, since the snippet is no longer a page, so the
+     frame does not show as an empty band above the well. */
   .card .passage-text { background: var(--fill); }
+  .card .excerpt { box-shadow: none; transition: box-shadow var(--t-fade) var(--ease-out); }
   .passage-text mark.ai { background: var(--accent-soft); color: var(--text); font-weight: var(--weight-strong); padding: 0.05em 0.08em; border-radius: 0.2em; }
   /* The evidence sentence is underlined, and only once the model has spoken. */
   .passage-text .evidence { text-decoration: none; }
@@ -323,7 +336,7 @@
   .verdict-check svg { width: 1.1rem; height: 1.1rem; flex: none; }
 
   /* ---- step 3, the score */
-  #scene-score { display: grid; grid-template-columns: minmax(0, 1fr) 27rem; column-gap: 3.5rem; padding-top: 0.75rem; }
+  #scene-score { display: grid; grid-template-columns: minmax(0, 1fr) 27rem; column-gap: 3.5rem; align-content: center; }
   .score-title { font-size: var(--type-lead); font-weight: var(--weight-strong); }
   .score-rows { margin-top: 1.4rem; display: grid; gap: 1.6rem; }
   .score-name { font-size: var(--type-lead); }
@@ -345,17 +358,17 @@
   .verdict-check.miss { margin-top: 0.4rem; }
 
   /* ---- step 4, the licensed lane */
-  #scene-lane { display: grid; grid-template-columns: 1fr 5rem 1fr 5rem 1fr; grid-template-rows: auto auto; align-content: start; align-items: stretch; padding: 1.5rem 1rem 0; }
+  #scene-lane { display: grid; grid-template-columns: 1fr 5rem 1fr 5rem 1fr; grid-template-rows: auto auto; align-content: center; align-items: stretch; padding: 1.5rem 1rem 0; }
   .lane-box { border-radius: var(--radius-control); padding: 1.5rem 1.6rem; min-height: 15.5rem; }
   .lane-box h2 { display: flex; align-items: center; gap: 0.6rem; font-size: 1.6rem; line-height: 1.2; font-weight: var(--weight-strong); }
   .lane-box h2 svg { width: 1.5rem; height: 1.5rem; flex: none; }
   .lane-box p { font-size: var(--type-body); line-height: 1.4; margin-top: 0.6rem; }
   /* The locked box is the dark one: what is inside is not shown. */
   .lane-box.locked { background: var(--text); color: #ffffff; }
-  .lane-box.locked p { color: #dddbd4; }
+  .lane-box.locked p { color: var(--context); }
   .lane-box.open { background: var(--fill); }
   .redacted { margin-top: 1.1rem; display: grid; gap: 0.45rem; }
-  .redacted i { height: 0.7rem; border-radius: 0.125rem; background: #55534e; }
+  .redacted i { height: 0.7rem; border-radius: 0.125rem; background: var(--text-secondary); }
   .lane-arrow { justify-self: center; align-self: center; width: 2.6rem; height: 2.6rem; color: var(--context-strong); }
   .lane-count { font-size: 3.25rem; line-height: 1; font-weight: var(--weight-strong); letter-spacing: -0.02em; font-variant-numeric: tabular-nums lining-nums; margin-top: 1rem; }
   .lane-rule { grid-column: 1 / 4; grid-row: 2; margin-top: 1.9rem; font-size: var(--type-body); color: var(--text-secondary); display: flex; align-items: center; gap: 0.5rem; }
@@ -370,7 +383,9 @@
   #scene-lane > :nth-child(6) { grid-column: 5; }
 
   /* ---- steps 5 and 6, the charts: the drawing on the left, the figure on the right */
-  .chart-scene { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; column-gap: 2.5rem; }
+  /* On a screen taller than 16:9 the panel has spare height, so the chart
+     and its figure sit in the middle of the panel instead of at its top. */
+  .chart-scene { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; column-gap: 2.5rem; align-content: center; }
   .chart-title { font-size: var(--type-body); font-weight: var(--weight-strong); }
   .chart-sub { font-size: var(--type-small); color: var(--text-secondary); }
   .chart { position: relative; margin-top: 0.4rem; }
@@ -394,7 +409,7 @@
     appearance: none; -webkit-appearance: none; display: block; width: 100%; min-height: 3rem;
     font: inherit; font-size: var(--type-small); color: var(--text); padding: 0 2.75rem 0 1rem; border: 0;
     border-radius: var(--radius-control); cursor: pointer; text-overflow: ellipsis;
-    background: var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9' fill='none' stroke='%2355534e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 1rem center / 0.875rem auto;
+    background: var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9' fill='none' stroke='%236e6e73' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 1rem center / 0.875rem auto;
     transition: background-color 150ms ease-out;
   }
   select:hover { background-color: var(--fill-strong); }
@@ -411,13 +426,18 @@
   #fly-card {
     width: 35.5rem; padding: 0.8rem 1rem; border-radius: var(--radius-control); overflow: hidden;
     background: var(--fill); color: var(--text); font-size: var(--type-read); line-height: 1.42;
-    box-shadow: 0 0.0625rem 0.125rem rgba(26, 25, 22, 0.10), 0 0.75rem 2rem rgba(26, 25, 22, 0.16);
+    box-shadow: 0 0.0625rem 0.125rem rgba(29, 29, 31, 0.10), 0 0.75rem 2rem rgba(29, 29, 31, 0.16);
     transform-origin: 50% 50%;
   }
   #fly-card .fly-head { font-size: var(--type-small); line-height: 1.3; color: var(--text-secondary); margin-bottom: 0.35rem; }
   #fly-card .fly-head strong { color: var(--text); font-weight: var(--weight-strong); }
   #fly-card .fly-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  #fly-card .fly-stage { display: inline-block; margin-top: 0.45rem; font-weight: var(--weight-strong); color: var(--stage-using); }
+  #fly-card .fly-stage { margin-top: 0.55rem; padding-top: 0.5rem; border-top: 0.0625rem solid var(--context); color: var(--text-secondary); }
+  #fly-card .fly-stage strong { font-weight: var(--weight-strong); color: var(--stage-using); }
+  /* While the card waits for the press that sends it into the chart, it can
+     also be clicked. */
+  #fly.waiting, #fly.waiting #fly-drop { pointer-events: auto; }
+  #fly.waiting #fly-card { cursor: pointer; }
 
   /* ---- step 6, the bar */
   .payoff-rows { display: grid; gap: 1.1rem; margin-top: 0.5rem; }
@@ -472,23 +492,35 @@
      around it. It is swapped with a short fade, never moved. On the two
      big-question steps the title row is hidden and the drawing takes its
      room. */
-  .says { grid-row: 3; align-self: start; }
+  /* The caption keeps a clear gap above the panel, like the slides' title
+     and sentence above their panel. */
+  .says { grid-row: 3; align-self: start; padding-bottom: 1.25rem; }
   #stage { grid-row: 4; }
   #page.big-question .says { display: none; }
   #page.big-question #stage { grid-row: 3 / 5; }
+  /* On the two big-question steps the question is the slide's title, so it
+     sits on the grey page like a slide title, with no panel behind it. */
+  #page.big-question #stage { background: transparent; }
+  #page.big-question .scene { inset: 0.5rem 0 0; }
   #caption {
-    font-size: var(--type-caption); line-height: 1.24; font-weight: var(--weight-strong); letter-spacing: -0.015em;
+    font-size: var(--type-caption); line-height: 1.3; font-weight: var(--weight-strong); letter-spacing: -0.015em;
     max-width: 70rem; text-wrap: pretty;
   }
+  #caption mark { background: none; color: var(--accent); }
+  /* The four system views (Spark, the language models, Airflow and the whole
+     system) live in systems.html and are shown here in a frame, so the same
+     page also works on its own. */
+  #scene-system iframe { display: block; width: 100%; height: 100%; border: 0; background: transparent; }
   #caption.swap { animation: caption-in 260ms var(--ease-out); }
   @keyframes caption-in { from { opacity: 0; } to { opacity: 1; } }
   #map-lead { font-size: var(--type-lead); line-height: 1.4; color: var(--text-secondary); margin-top: 0.75rem; max-width: 56rem; }
 
   /* ------------------------------------------------------------------- foot */
-  .foot { grid-row: 5; display: flex; align-items: center; justify-content: space-between; font-size: var(--type-note); color: var(--text-muted); }
+  .foot { grid-row: 5; display: flex; align-items: center; padding: 0 0.5rem; justify-content: space-between; font-size: var(--type-note); color: var(--text-muted); }
   .foot-left { display: flex; align-items: center; gap: 0.75rem; }
+  .foot-right { display: flex; align-items: center; gap: 1.5rem; }
   .nav { width: 2rem; height: 2rem; border: 0; border-radius: var(--radius-inner); background: transparent; color: var(--text-secondary); cursor: pointer; display: grid; place-items: center; }
-  .nav:hover { background: var(--fill); color: var(--text); }
+  .nav:hover { background: var(--surface); color: var(--text); }
   .nav:active { transform: scale(0.97); }
   .nav:focus-visible { outline: 0.1875rem solid var(--accent); outline-offset: 0.0625rem; }
   .nav svg { width: 1rem; height: 1rem; }
@@ -501,7 +533,7 @@
      shadow. Key d opens and closes it, and Escape closes it. */
   #drawer {
     position: absolute; top: 0; right: 0; bottom: 0; width: 30rem; padding: 1.5rem 1.75rem; background: var(--surface); z-index: 5;
-    box-shadow: -0.0625rem 0 0.125rem rgba(26, 25, 22, 0.12), -0.75rem 0 2rem rgba(26, 25, 22, 0.14);
+    box-shadow: -0.0625rem 0 0.125rem rgba(29, 29, 31, 0.12), -0.75rem 0 2rem rgba(29, 29, 31, 0.14);
     transform: translateX(105%); visibility: hidden; overflow-y: auto;
     transition: transform 300ms ease-in, visibility 0s linear 300ms;
   }
@@ -539,15 +571,16 @@
 </svg>
 
 <div id="page">
+  <!-- The project's question names the page at the top left, and the page
+       switcher sits at the right. Which run this replays is fine print in
+       the foot. -->
   <header class="top">
+    <span class="project" id="question"></span>
     <nav class="site" aria-label="Project pages">
-      <span class="site-name">AI Capex Payoff</span>
       <a href="../demo/index.html" aria-current="page">Pipeline demo</a>
       <a href="../explorer/index.html">Results explorer</a>
       <a href="../../paper/main.pdf">Paper</a>
     </nav>
-    <span class="project" id="question"></span>
-    <span class="badge"><svg><use href="#i-replay"/></svg><span id="badge-text"></span></span>
   </header>
 
   <div class="rail-wrap">
@@ -713,6 +746,10 @@
     </section>
 
     <!-- Step 7, last beat: the answer to the question -->
+    <section class="scene" id="scene-system">
+      <iframe id="system-frame" src="systems.html?embed=1" title="The systems behind the run"></iframe>
+    </section>
+
     <section class="scene" id="scene-answer">
       <p class="answer-question question-text"></p>
       <p class="answer-big">Not visibly yet</p>
@@ -743,7 +780,10 @@
       <button class="nav" id="next" type="button" aria-label="Next"><svg><use href="#i-right"/></svg></button>
       <span id="where"></span>
     </div>
-    <span id="clock" class="num" aria-label="Time since the replay started">0:00</span>
+    <div class="foot-right">
+      <span id="badge-text"></span>
+      <span id="clock" class="num" aria-label="Time since the replay started">0:00</span>
+    </div>
   </footer>
 
   <aside id="drawer" aria-label="Detail for questions" aria-hidden="true">

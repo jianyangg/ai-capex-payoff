@@ -195,21 +195,28 @@ const QUESTION = "Is Big Tech's AI spending paying off?";
 const BEATS = [
   { id: "map", step: 0, box: null, scene: "map", bigQuestion: true,
     builds: [["#scene-map .source-well", 500, 140]],
-    caption: () => `No public dataset says which companies use AI, so we built our own from three sources. We follow one paragraph of one company report through all ${DATA.stages.length} stages.` },
+    caption: () => `No public dataset says which companies use AI, so we built one from three sources. We follow one paragraph of one report through all ${DATA.stages.length} stages.` },
+  // `system` beats show one view of systems.html in a frame (0 the whole
+  // system, 1 Spark, 2 the language models, 3 Airflow). Words in *stars* in
+  // a caption are shown in the accent colour.
+  { id: "world", step: 0, box: "overview", scene: "system", system: 0,
+    caption: () => "118.3 GB of SEC reports and a 65 GB table of earnings calls pass through these machines and end as 23 tables." },
   { id: "in", step: 1, box: "download", scene: "paper", paper: { left: "filing", middle: "counter" },
     builds: [["#counter .sizes", 600, 0]],
-    caption: () => "A Python script downloaded every annual and quarterly report from the SEC. Here is part of one." },
+    caption: () => "A Python script downloads every annual and quarterly report from the SEC. This is part of one." },
   { id: "spark", step: 2, box: "spark", scene: "paper", paper: { left: "filing", middle: "passage", right: "spark-facts", example: "main", found: true, neighbours: true, live: true },
-    caption: () => `Spark, a tool that splits one job across many computers, read every report in ${stageOf("spark").minutes} minutes on ${FACTS.spark_workers} workers. It kept each paragraph that mentions AI, with the paragraph before and after it.` },
+    caption: () => `Spark searched every report in ${stageOf("spark").minutes} minutes on ${FACTS.spark_workers} workers. It kept each paragraph that mentions AI.` },
+  { id: "cluster", step: 2, box: "spark", scene: "system", system: 1,
+    caption: () => "Spark cuts the 51,829 reports into 400 pieces and spreads them over 8 workers, which search them side by side. Each grey dot is one report." },
   { id: "snippet", step: 3, box: "snippets", scene: "paper", paper: { middle: "passage", right: "snippet-facts", example: "main", card: true },
     builds: [["#snippet-facts", 450, 0]],
     caption: () => "Each kept paragraph becomes a snippet, i.e. one company's evidence for one quarter." },
   { id: "label", step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "main", card: true, verdict: true },
     builds: [["#verdict-model", 500, 0]],
-    caption: () => "A language model labels each snippet with one of four AI stages and underlines the sentence it based the label on." },
+    caption: () => "A language model gives each snippet one of four AI stages and underlines the sentence it used." },
   { id: "talks", step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "talks", card: true, verdict: true },
     builds: [["#verdict-model", 500, 0]],
-    caption: () => "This snippet only mentions AI as a risk, so the label is talks." },
+    caption: () => "This snippet mentions AI only as a risk, so the label is talks." },
   { id: "none", step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "none", card: true, verdict: true },
     builds: [["#verdict-model", 500, 0]],
     caption: () => "Here \"generative\" describes cash flow, not AI, so the label is no AI." },
@@ -218,25 +225,29 @@ const BEATS = [
     caption: () => "A trial is labelled testing, because the company does not use AI yet." },
   { id: "keyword", step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "testing", card: true, verdict: true, rule: true },
     builds: [["#verdict-rule", 450, 0]],
-    caption: () => `A simple keyword rule sees "${keywordWord()}" and labels the snippet using, but here the word is about a browser.` },
+    caption: () => `A keyword rule sees "${keywordWord()}" and labels the snippet using, but here the word refers to a browser.` },
   { id: "score", step: 3, box: "label_sec", scene: "score",
     builds: [["#scene-score .honest > *", 700, 500]],
-    caption: () => `On the test set the model got ${percent(DATA.accuracy.model.accuracy)} right and the keyword rule ${percent(DATA.accuracy.keyword_rule.accuracy)}. The model still fell short of the agreement target we set in advance.` },
+    caption: () => `On the test set the model got ${percent(DATA.accuracy.model.accuracy)} right and the keyword rule ${percent(DATA.accuracy.keyword_rule.accuracy)}. The model still missed the agreement target we set in advance.` },
   { id: "lane", step: 4, box: "label_calls", scene: "lane",
     builds: [["#scene-lane > :nth-child(n+3)", 400, 220]],
-    caption: () => "Earnings calls are licensed data, so their text is never shown. A model on our own GPU labelled them." },
+    caption: () => "Earnings call transcripts are licensed, so their text is never shown. A model on our own GPU labels them." },
+  { id: "race", step: 4, box: "label_calls", scene: "system", system: 2,
+    caption: () => "Public *SEC* snippets went to the OpenAI API. Licensed *WRDS* call snippets stayed on our own *vLLM* server, for a twentieth of the cost but twice the time." },
   { id: "crowd", step: 5, box: "stage_table", scene: "crowd",
-    caption: () => `The share of companies using AI went from ${percent(FACTS.share_using_2022)} in 2022 to ${percent(FACTS.share_using_2025)} in ${DATA.adoption.last_year}, once the labels are joined by company and quarter.` },
+    caption: () => `Joined by company and quarter, the labels show the share of companies using AI rose from ${percent(FACTS.share_using_2022)} in 2022 to ${percent(FACTS.share_using_2025)} in ${DATA.adoption.last_year}.` },
   { id: "gap", step: 6, box: "analysis", scene: "gap",
     builds: [["#scene-gap .side", 700, 0]],
-    caption: () => `After ChatGPT, the companies most exposed to AI gained ${oneDecimal(DATA.margin.main.effect * 100)} points of margin over the least exposed. That gain is too uncertain to call a payoff.` },
+    caption: () => `After ChatGPT, margins of the companies most exposed to AI rose ${oneDecimal(DATA.margin.main.effect * 100)} points more than the least exposed. The gap may be chance.` },
   { id: "payoff", step: 6, box: "analysis", scene: "payoff",
     builds: [["#scene-payoff .side", 700, 0]],
-    caption: () => `To justify the share prices of the five AI builders (Microsoft, Alphabet, Amazon, Meta and Oracle), US company profits must grow ${percent(DATA.payoff.needed)} a year. They usually grow ${percent(DATA.payoff.usual)}.` },
-  { id: "proof", step: 7, box: null, scene: "proof", proof: true,
+    caption: () => `To justify the share prices of the five AI builders, US company profits must grow ${percent(DATA.payoff.needed)} a year. They usually grow ${percent(DATA.payoff.usual)}.` },
+  { id: "airflow", step: 7, box: "airflow", scene: "system", system: 3, proof: true,
+    caption: () => "Airflow starts all 23 tasks in order from one trigger. Next step runs one task, Play the rest runs them all." },
+  { id: "proof", step: 7, box: "airflow", scene: "proof", proof: true,
     builds: [["#proof-list li", 600, 160]],
-    caption: () => "Airflow, the tool that schedules the pipeline's tasks, reran the whole pipeline from one trigger. Every result came out byte for byte the same." },
-  { id: "shot", step: 7, box: null, scene: "proof", proof: true, shot: true,
+    caption: () => "Airflow reran the whole pipeline from one trigger, and every result came out byte for byte the same." },
+  { id: "shot", step: 7, box: "airflow", scene: "proof", proof: true, shot: true,
     caption: () => "This is Airflow's own graph of that run." },
   // The replay ends on the paper's one-line answer (its Conclusion). No "why"
   // line and no caption here: the question sits right above the answer, and
@@ -253,7 +264,15 @@ const rail = $("rail");
 const railItems = {};
 // Stages whose rerun task only reused labels made earlier (see the box state below).
 const LABELLED_BEFORE_RERUN = new Set(["label_sec", "label_calls"]);
-for (const stage of DATA.stages) {
+// Two boxes that are not pipeline stages join the seven: the overview of
+// all the machines first, and Airflow, which runs every stage, last. They
+// follow the order the replay visits them in.
+const RAIL = [
+  { id: "overview", name: "Overview", extra: true, state: "9 systems", label: "Overview of the systems the run uses" },
+  ...DATA.stages,
+  { id: "airflow", name: "Airflow", extra: true, state: "82 min", label: "Airflow ran all 23 tasks in 1 hour 22 minutes" },
+];
+for (const stage of RAIL) {
   const item = element("li");
   const box = element("button", "box");
   box.type = "button";
@@ -264,6 +283,16 @@ for (const stage of DATA.stages) {
   box.append(name);
   // The state line of the last step: a shape and a word, from the Airflow run.
   const state = element("span", "box-state");
+  if (stage.extra) {
+    state.append(icon("i-tick"), element("span", "num", stage.state));
+    box.append(state);
+    box.setAttribute("aria-label", stage.label);
+    box.addEventListener("click", () => go(BEATS.findIndex((beat) => beat.box === stage.id)));
+    item.append(box);
+    rail.append(item);
+    railItems[stage.id] = item;
+    continue;
+  }
   const skipped = stage.airflow.state === "skipped";
   // The two labelling stages ran for hours before the rerun, and the rerun's
   // tasks only reused their labels (49 s and 35 s). Showing those seconds would
@@ -581,8 +610,14 @@ const crowd = (function buildCrowd() {
   if (eventX === undefined) fail(`the adoption chart has no quarter ${ADOPTION.event_quarter}`);
   svg.append("line").attr("x1", eventX).attr("x2", eventX).attr("y1", margin.top - 8).attr("y2", CHART.height - margin.bottom).attr("stroke", TEXT).attr("stroke-width", 2);
   svg.append("text").attr("class", "mark-label").attr("x", eventX + 7).attr("y", margin.top - 12).text(`ChatGPT, ${plainDate(FACTS.chatgpt_release)}`);
+  // A bracket beside each band's name spans that band's height in the last
+  // quarter, so a name points at its own band even when names are pushed
+  // apart. Its two short ends point back at the chart.
+  const BRACKET_X = CHART.width - margin.right + 9;
+  const brackets = svg.append("g").selectAll("path").data(STACK_ORDER).join("path").attr("class", "band-bracket")
+    .attr("fill", "none").attr("stroke", TEXT).attr("stroke-width", 1.5);
   const labels = svg.append("g").selectAll("text").data(STACK_ORDER).join("text").attr("class", "band-label")
-    .attr("x", CHART.width - margin.right + 10).attr("dominant-baseline", "middle").text((stage) => STAGE_WORDS[stage].name);
+    .attr("x", BRACKET_X + 9).attr("dominant-baseline", "middle").text((stage) => STAGE_WORDS[stage].name);
   // The dot our paragraph became: the main example's own quarter and stage.
   const dotQuarter = quarterOf(MAIN.filed);
   const dot = svg.append("g").attr("opacity", 0);
@@ -592,6 +627,7 @@ const crowd = (function buildCrowd() {
   dot.append("circle").attr("class", "spot").attr("r", 7).attr("fill", token("--surface")).attr("stroke", TEXT).attr("stroke-width", 2.5);
   dot.append("text").attr("class", "mark-label");
   dot.append("text").attr("class", "dot-sub");
+  dot.append("text").attr("class", "dot-sub dot-stage");
 
   let dotPlace = null; // where the dot sits, in drawing units; null when the sector shown has no dot
   function draw(code, animate) {
@@ -606,6 +642,13 @@ const crowd = (function buildCrowd() {
     let floor = Infinity;
     const places = last.map((point) => { const place = Math.min(y((point[0] + point[1]) / 2), floor - 19); floor = place; return place; });
     labels.data(places).interrupt("move").transition("move").duration(duration).ease(d3.easeCubicOut).attr("y", (place) => place);
+    // Each bracket runs from its band's top to its bottom, 1.5 units short at
+    // both ends so two neighbouring brackets never touch.
+    const bracket = (point) => {
+      const top = y(point[1]) + 1.5, bottom = Math.max(top + 1, y(point[0]) - 1.5);
+      return `M${BRACKET_X - 5},${top}H${BRACKET_X}V${bottom}H${BRACKET_X - 5}`;
+    };
+    brackets.data(last).interrupt("move").transition("move").duration(duration).ease(d3.easeCubicOut).attr("d", bracket);
     const latest = series.quarters[series.quarters.length - 1];
     $("crowd-title").textContent = "Share of companies at each AI stage, by quarter";
     // Which sectors are left out for being too small is in the step's notes (key d).
@@ -617,9 +660,11 @@ const crowd = (function buildCrowd() {
       dotPlace = { x: x(dotQuarter), y: y(row.share_using / 2) };
       const labelY = y(0.56);
       dot.attr("transform", `translate(${dotPlace.x},${dotPlace.y})`);
-      dot.select("line").attr("x1", 0).attr("y1", -8).attr("x2", 0).attr("y2", labelY - dotPlace.y + 26);
+      dot.select("line").attr("x1", 0).attr("y1", -8).attr("x2", 0).attr("y2", labelY - dotPlace.y + 45);
       dot.select(".mark-label").attr("x", -4).attr("y", labelY - dotPlace.y).text("Our paragraph");
-      dot.select(".dot-sub").attr("x", -4).attr("y", labelY - dotPlace.y + 19).attr("fill", TEXT).text(`${MAIN.company}, ${spacedQuarter(dotQuarter)}`);
+      dot.select(".dot-sub:not(.dot-stage)").attr("x", -4).attr("y", labelY - dotPlace.y + 19).attr("fill", TEXT).text(`${MAIN.company}, ${spacedQuarter(dotQuarter)}`);
+      // The third line ties the dot to its band: the model's label is the band it sits in.
+      dot.select(".dot-stage").attr("x", -4).attr("y", labelY - dotPlace.y + 38).attr("fill", TEXT).text("labelled using");
     } else {
       dotPlace = null;
     }
@@ -638,9 +683,13 @@ const crowd = (function buildCrowd() {
   // company line, its first lines and the stage the model gave it.
   const head = element("p", "fly-head");
   head.append(element("strong", "", MAIN.company), document.createTextNode(`, ${MAIN.form} filed ${plainDate(MAIN.filed)}`));
-  const stage = element("span", "fly-stage", STAGE_WORDS[MAIN.model_stage].name);
+  // The label line says plainly which stage the model gave the snippet,
+  // since that stage is the band the dot lands in.
+  const stage = element("p", "fly-stage");
+  stage.append(document.createTextNode("The model labelled it "), element("strong", "", STAGE_WORDS[MAIN.model_stage].name.toLowerCase()),
+    document.createTextNode(", so it goes in that band."));
   $("fly-card").append(head, element("p", "fly-text", MAIN.passage), stage);
-  return { svg, clip, dot, labels, margin, select, draw, place: () => dotPlace };
+  return { svg, clip, dot, labels, brackets, margin, select, draw, place: () => dotPlace };
 })();
 
 // --------------------------------------------------- building: the gap chart
@@ -824,7 +873,10 @@ function cancelMotion() {
   for (const bar of $("filing-bars").children) bar.classList.remove("read");
   crowd.clip.interrupt().attr("width", CHART.width);
   crowd.labels.interrupt().attr("opacity", 1);
+  crowd.brackets.interrupt().attr("opacity", 1);
   crowd.dot.interrupt();
+  crowdFlight = null;
+  $("fly").classList.remove("waiting");
   crowd.dot.selectAll("line, text, .spot").interrupt().attr("opacity", 1);
   crowd.dot.select(".ring").interrupt().attr("opacity", 0).attr("r", 7);
 }
@@ -885,19 +937,21 @@ function playScan() {
   });
 }
 
-// Step 5: the chart draws from left to right behind the snippet card the
-// room read in step 3, which waits where it sat then. The card then drops
-// into the chart on a curve, shrinking and rounding into the dot that marks
-// our paragraph among all the company-quarters, and the dot lands with one
-// spreading ring before its label fades in. One thing moves at a time: the
-// chart draws while the card is still, and the card flies once it is drawn.
+// Step 5 happens in two presses. On entering the step, the chart draws from
+// left to right behind the snippet card the room read in step 3, and the
+// card waits there, saying which stage the model gave it. The next press
+// (or a click on the card) sends it into the chart: it drops on a curve,
+// shrinking and rounding into the dot that marks our paragraph in the
+// "using" band, and the dot lands with one spreading ring before its label
+// fades in. Only the press after that moves to the next step, so the
+// presenter can talk over the card for as long as needed.
 const DRAW_MS = 900;
-const CARD_HOLD_MS = 950;  // from the scene's start until the card leaves
 const FLY_MS = 950;
+let crowdFlight = null;  // the flight waiting for a press, or null
 function playCrowd() {
   crowd.clip.attr("width", 0).transition().delay(SCENE_IN_MS).duration(DRAW_MS).ease(d3.easeCubicOut).attr("width", CHART.width);
-  // The bands' names sit past the right edge, so they wait until the drawing has reached them.
-  crowd.labels.attr("opacity", 0).transition().delay(SCENE_IN_MS + DRAW_MS * 0.7).duration(260).attr("opacity", 1);
+  // The bands' names and brackets sit past the right edge, so they wait until the drawing has reached them.
+  for (const part of [crowd.labels, crowd.brackets]) part.attr("opacity", 0).transition().delay(SCENE_IN_MS + DRAW_MS * 0.7).duration(260).attr("opacity", 1);
   const place = crowd.place();
   if (!place) return;
   // Where the dot is in the scene, worked out from the drawing's own units.
@@ -916,44 +970,50 @@ function playCrowd() {
   const startX = 17.75 * rem, startY = 4.55 * rem;
   const endX = targetX - width / 2, endY = targetY - height / 2;
   const dotSize = 14 * unit;
-  const leave = CARD_HOLD_MS, land = CARD_HOLD_MS + FLY_MS;
 
   const spot = crowd.dot.select(".spot"), labelParts = crowd.dot.selectAll("line, text");
   crowd.dot.attr("opacity", 1);
   spot.attr("opacity", 0);
   labelParts.attr("opacity", 0);
-  // The card fades in with the scene and waits.
-  animate($("fly"), [
-    { opacity: 0, transform: `translateX(${startX}px)`, offset: 0 },
-    { opacity: 1, transform: `translateX(${startX}px)`, offset: 300 / land },
-    { opacity: 1, transform: `translateX(${startX}px)`, offset: leave / land },
-    { opacity: 1, transform: `translateX(${endX}px)`, offset: 0.96 },
-    { opacity: 0, transform: `translateX(${endX}px)` },
-  ], { duration: land, delay: SCENE_IN_MS, easing: "linear" });
-  // The flight bends: across on an ease-out, down on an ease-in, so the card
-  // first slides toward the chart's left and then drops onto its quarter.
-  animate($("fly"), [{ transform: `translateX(${startX}px)` }, { transform: `translateX(${endX}px)` }],
-    { duration: FLY_MS, delay: SCENE_IN_MS + leave, easing: EASE_OUT, fill: "backwards" });
-  animate($("fly-drop"), [{ transform: `translateY(${startY}px)` }, { transform: `translateY(${endY}px)` }],
-    { duration: FLY_MS, delay: SCENE_IN_MS + leave, easing: "cubic-bezier(0.55, 0.055, 0.675, 0.19)", fill: "both" });
-  // Shrink to the dot: evenly at first so the text stays a card, then
-  // squeezed to a round dot of the dot's own size in the last stretch,
-  // turning the dark of the dot's ring as it goes.
-  // Each stretch has its own curve (the keyframe's `easing`), so the card
-  // stays readable for most of the flight and only becomes the dot at the end.
-  animate(card, [
-    { transform: "scale(1)", borderRadius: "0.625rem", backgroundColor: token("--fill"), easing: EASE_IN_OUT },
-    { transform: "scale(0.3)", borderRadius: "1.25rem", backgroundColor: token("--fill"), offset: 0.7, easing: "cubic-bezier(0.55, 0.055, 0.675, 0.19)" },
-    { transform: `scale(${dotSize / width}, ${dotSize / height})`, borderRadius: "50%", backgroundColor: TEXT },
-  ], { duration: FLY_MS, delay: SCENE_IN_MS + leave, easing: "linear", fill: "both" });
-  // Landing: the real dot takes over, one ring spreads from it, then the label.
-  later(SCENE_IN_MS + land - 60, () => {
-    spot.transition().duration(120).attr("opacity", 1);
-    crowd.dot.select(".ring").attr("r", 7).attr("opacity", 0.7)
-      .transition().duration(700).ease(d3.easeCubicOut).attr("r", 30).attr("opacity", 0);
-    labelParts.transition().delay(180).duration(300).ease(d3.easeCubicOut).attr("opacity", 1);
-  });
+  // The card fades in with the scene and stays until the press.
+  animate($("fly"), [{ opacity: 0, transform: `translateX(${startX}px)` }, { opacity: 1, transform: `translateX(${startX}px)` }],
+    { duration: 300, delay: SCENE_IN_MS, easing: EASE_OUT, fill: "forwards" });
+  animate($("fly-drop"), [{ transform: `translateY(${startY}px)` }, { transform: `translateY(${startY}px)` }], { duration: 1, fill: "forwards" });
+  $("fly").classList.add("waiting");
+
+  crowdFlight = () => {
+    crowdFlight = null;
+    $("fly").classList.remove("waiting");
+    // The flight bends: across on an ease-out, down on an ease-in, so the card
+    // first slides toward the chart's left and then drops onto its quarter.
+    // It fades out over the last few percent as the real dot takes over.
+    animate($("fly"), [
+      { opacity: 1, transform: `translateX(${startX}px)`, easing: EASE_OUT },
+      { opacity: 1, transform: `translateX(${endX}px)`, offset: 0.96 },
+      { opacity: 0, transform: `translateX(${endX}px)` },
+    ], { duration: FLY_MS, fill: "forwards" });
+    animate($("fly-drop"), [{ transform: `translateY(${startY}px)` }, { transform: `translateY(${endY}px)` }],
+      { duration: FLY_MS, easing: "cubic-bezier(0.55, 0.055, 0.675, 0.19)", fill: "forwards" });
+    // Shrink to the dot: evenly at first so the text stays a card, then
+    // squeezed to a round dot of the dot's own size in the last stretch,
+    // turning the dark of the dot's ring as it goes. Each stretch has its own
+    // curve (the keyframe's `easing`), so the card stays readable for most of
+    // the flight and only becomes the dot at the end.
+    animate(card, [
+      { transform: "scale(1)", borderRadius: "0.625rem", backgroundColor: token("--fill"), easing: EASE_IN_OUT },
+      { transform: "scale(0.3)", borderRadius: "1.25rem", backgroundColor: token("--fill"), offset: 0.7, easing: "cubic-bezier(0.55, 0.055, 0.675, 0.19)" },
+      { transform: `scale(${dotSize / width}, ${dotSize / height})`, borderRadius: "50%", backgroundColor: TEXT },
+    ], { duration: FLY_MS, easing: "linear", fill: "both" });
+    // Landing: the real dot takes over, one ring spreads from it, then the label.
+    later(FLY_MS - 60, () => {
+      spot.transition().duration(120).attr("opacity", 1);
+      crowd.dot.select(".ring").attr("r", 7).attr("opacity", 0.7)
+        .transition().duration(700).ease(d3.easeCubicOut).attr("r", 30).attr("opacity", 0);
+      labelParts.transition().delay(180).duration(300).ease(d3.easeCubicOut).attr("opacity", 1);
+    });
+  };
 }
+$("fly-card").addEventListener("click", () => { if (crowdFlight) crowdFlight(); });
 // If a replay is cancelled half way, the dot must still end up visible.
 function settleCrowd() { crowd.dot.attr("opacity", crowd.place() ? 1 : 0); }
 
@@ -998,6 +1058,9 @@ function show(forward) {
 
   // The rail: one lit box, or every box with its done or skipped mark.
   rail.classList.toggle("proof", Boolean(beat.proof));
+  // The highlighted copy shows the same state lines, so the lit Airflow box
+  // on the last step keeps its time.
+  railLit.classList.toggle("proof", Boolean(beat.proof));
   for (const [id, item] of Object.entries(railItems)) {
     const lit = beat.box === id;
     item.classList.toggle("lit", lit);
@@ -1016,7 +1079,13 @@ function show(forward) {
   // The caption is the slide's title, swapped in place with a short fade. It
   // never slides. On the two beats that print the question large, the title
   // row gives its room to the scene, and step 0's text sits under the question.
-  caption.textContent = beat.bigQuestion ? "" : beat.caption();
+  // Built from text nodes, never innerHTML, so a caption cannot add markup.
+  caption.textContent = "";
+  if (!beat.bigQuestion) {
+    beat.caption().split("*").forEach((part, k) => {
+      if (part) caption.append(k % 2 ? element("mark", "", part) : part);
+    });
+  }
   $("page").classList.toggle("big-question", Boolean(beat.bigQuestion));
   if (beat.id === "map") $("map-lead").textContent = beat.caption();
   caption.classList.remove("swap");
@@ -1034,6 +1103,8 @@ function show(forward) {
   $("back").disabled = current === 0;
   $("next").disabled = current === BEATS.length - 1;
 
+  showSystem(beat);
+
   // The replays play only when the beat is entered going forward, and never
   // when the viewer has asked for less motion.
   if (forward && !calm.matches) {
@@ -1043,6 +1114,37 @@ function show(forward) {
     playBuilds(beat);
   }
 }
+
+// The system frame plays its view each time a system beat is shown, in
+// either direction, and stops when the demo moves to another beat. The
+// demo's rem goes with it, so the frame's text is the demo's size. If the
+// frame has not loaded yet, the beat is sent once it says it is ready.
+const systemFrame = $("system-frame");
+let systemReady = false;
+function showSystem(beat) {
+  if (!systemReady) return;
+  const view = beat.system === undefined ? -1 : beat.system;
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  // One frame later, so the scene is laid out and the Spark canvas has its size.
+  requestAnimationFrame(() => systemFrame.contentWindow.postMessage({ view, rem }, "*"));
+}
+window.addEventListener("message", (event) => {
+  if (event.source !== systemFrame.contentWindow || !event.data) return;
+  if (event.data.systemsReady) {
+    if (systemReady) return;
+    systemReady = true;
+    showSystem(BEATS[current]);
+  }
+  // Keys pressed while the frame has focus come here, so the clicker and the
+  // arrows still move the demo.
+  else if (typeof event.data.systemsKey === "string") handleKey(event.data.systemsKey);
+});
+// The frame can finish loading before this script runs, and then its first
+// "ready" is sent before anyone listens. Asking it now, and again when it
+// loads, covers both orders. Answers after the first change nothing.
+const pingSystem = () => systemFrame.contentWindow.postMessage({ ping: true }, "*");
+pingSystem();
+systemFrame.addEventListener("load", pingSystem);
 
 // The keyword rule's verdict, shown under the model's on the one beat about the rule.
 function showRule(config) {
@@ -1058,6 +1160,8 @@ function showRule(config) {
 }
 
 function go(target) {
+  // On step 5, while the card waits, the forward press sends it into the chart.
+  if (crowdFlight && target === current + 1) { crowdFlight(); return; }
   const next = Math.max(0, Math.min(BEATS.length - 1, target));
   if (next === current) return;
   const forward = next === current + 1;
@@ -1107,6 +1211,10 @@ document.addEventListener("keydown", (event) => {
     if (key !== "PageDown" && key !== "PageUp") return;
     event.target.blur();
   }
+  if (handleKey(key)) event.preventDefault();
+});
+// One key's action. Returns false for a key the demo does not use.
+function handleKey(key) {
   if (key === "ArrowRight" || key === "PageDown" || key === " ") go(current + 1);
   else if (key === "ArrowLeft" || key === "PageUp") go(current - 1);
   else if (key === "Home") go(0);
@@ -1117,9 +1225,9 @@ document.addEventListener("keydown", (event) => {
   } else if (key === "d" || key === "D") toggleDrawer();
   else if (key === "c" || key === "C") clock.hidden = !clock.hidden;
   else if (key === "Escape") toggleDrawer(false);
-  else return;
-  event.preventDefault();
-});
+  else return false;
+  return true;
+}
 $("back").addEventListener("click", () => go(current - 1));
 $("next").addEventListener("click", () => go(current + 1));
 

@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Capex Payoff, the systems behind the run</title>
+<!--
+  A prototype of the "system view" for the live demo. It shows the machines
+  that did the work in the run of 26 Nov 2026, one view per system:
+    0  the whole system, drawn as the machines themselves, with the data
+       passing through them once and three machines you can look inside
+    1  Spark on Dataproc reading the SEC reports
+    2  the two ways the snippets were labelled, raced against each other
+    3  Airflow starting each task in turn, on the same drawing as view 0
+
+  Where the numbers come from. Every count, size, time and cost on the page
+  is from the run: README.md, the paper, results/llm_runs.csv and
+  data_public/airflow_cloud_run_tasks.csv (Airflow's own task times). Two
+  things are drawn, not recorded: which Spark worker takes which piece and how
+  long each piece takes, and when each single language-model request starts
+  and ends. The page says so where it matters.
+
+  It opens by double-clicking, with no server and no internet. Nothing here
+  reads or shows WRDS text: call snippets are drawn as grey bars only.
+
+  Keys: 0 to 3 pick a view, arrows step through them, r replays the current one.
+-->
+<style>
+  :root {
+    --page: #f5f5f7; --surface: #ffffff; --fill: #f5f5f7; --fill-strong: #e8e8ed;
+    --text: #1d1d1f; --text-secondary: #6e6e73; --text-muted: #86868b;
+    --context: #d2d2d7; --context-strong: #aeaeb2;
+    --accent: #2a78d6; --accent-soft: #dbe9fa; --navy: #104281;
+    --radius-control: 0.625rem; --radius-panel: 1.1rem;
+    --font: "Helvetica Neue", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  * { box-sizing: border-box; }
+  /* One rem is 1/80 of the window's width or 1/45 of its height, as in the demo. */
+  html { font-size: min(calc(100vw / 80), calc(100vh / 45)); }
+  body { margin: 0; background: var(--page); color: var(--text); font: 1.125rem/1.4 var(--font); -webkit-font-smoothing: antialiased; overflow: hidden; }
+  p, h1 { margin: 0; }
+  button { font: inherit; color: inherit; }
+  .num { font-variant-numeric: tabular-nums lining-nums; }
+
+  #page { width: 100vw; height: 100vh; padding: 0.75rem 2.5rem 1.25rem; display: grid; grid-template-rows: 2.75rem auto minmax(0, 1fr); }
+  .top { display: flex; align-items: center; justify-content: space-between; font-size: 1.0625rem; }
+  .site-name { font-weight: 650; }
+  .tabs { display: flex; gap: 0.25rem; }
+  .tabs button { border: 0; background: transparent; color: var(--text-secondary); padding: 0.35rem 0.85rem; border-radius: var(--radius-control); cursor: pointer; transition: background-color 160ms ease-out, color 160ms ease-out; }
+  .tabs button:hover { color: var(--text); background: var(--surface); }
+  .tabs button[aria-selected="true"] { color: var(--text); background: var(--surface); font-weight: 650; }
+  .tabs button:focus-visible { outline: 0.1875rem solid var(--accent); outline-offset: 0.125rem; }
+  .note { font-size: 0.9375rem; color: var(--text-muted); }
+
+  #caption { font-size: 1.75rem; line-height: 1.3; font-weight: 650; letter-spacing: -0.015em; max-width: 72rem; padding: 1.25rem 0; min-height: 6.05rem; text-wrap: pretty; }
+  #caption mark { background: none; color: var(--accent); }
+  #caption.swap { animation: fade-in 300ms var(--ease-out); }
+  @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+  #stage { position: relative; background: var(--surface); border-radius: var(--radius-panel); min-height: 0; overflow: hidden; }
+  .view { position: absolute; inset: 1.5rem 2rem; opacity: 0; visibility: hidden; transition: opacity 180ms ease-in, visibility 0s linear 180ms; }
+  .view.on { opacity: 1; visibility: visible; transition: opacity 360ms var(--ease-out) 100ms, visibility 0s; }
+  svg.draw { display: block; width: 100%; height: 100%; }
+  svg.draw text { font-family: var(--font); fill: var(--text); }
+
+  /* ---- the drawing of the machines (views 0 and 3)
+     Each machine is built from boxes seen from above at an angle: a white
+     top, a light left side and a darker right side, lit from the top left.
+     A machine at work gets a soft blue glow under it and its lights turn
+     blue. */
+  .world .ft { fill: #ffffff; }
+  .world .fy { fill: #ececf0; }
+  .world .fx { fill: #dcdce1; }
+  .world .box polygon { stroke: #c7c7cc; stroke-width: 0.7; stroke-linejoin: round; }
+  .world .sys polygon, .world .sys line { transition: fill 320ms ease-out, stroke 320ms ease-out; }
+  .world .led .ft, .world .led .fy, .world .led .fx { fill: #e8e8ed; }
+  .world .on .led .ft { fill: var(--accent); }
+  .world .on .led .fy { fill: #2366b8; }
+  .world .on .led .fx { fill: #1b4f91; }
+  /* The cluster's workers light one after another, not all at once. */
+  .world .on .wk:not(.lit) .ft, .world .on .wk:not(.lit) .fy, .world .on .wk:not(.lit) .fx { fill: #e8e8ed; }
+  .world .screen .fy { fill: #3a3a3c; }
+  .world .on .screen .fy { fill: var(--navy); }
+  .world .ledline { stroke: #c7c7cc; stroke-width: 2.2; stroke-linecap: round; }
+  .world .on .ledline { stroke: var(--accent); }
+  .world .paperline { stroke: #d2d2d7; stroke-width: 1.6; stroke-linecap: round; }
+  .world .on .paperline { stroke: #86b6ef; }
+  .world .datafill { fill: var(--accent-soft); opacity: 0; transition: opacity 400ms ease-out; }
+  .world .on .datafill { opacity: 1; }
+  .world .glow { opacity: 0; transition: opacity 500ms ease-out; }
+  .world .on .glow { opacity: 1; }
+  .world .shadow { fill: rgba(29, 29, 31, 0.08); }
+  .world .name { font-size: 17px; font-weight: 650; text-anchor: middle; }
+  .world .count { font-size: 15px; fill: var(--text-secondary); text-anchor: middle; font-variant-numeric: tabular-nums lining-nums; }
+  .world .click { cursor: pointer; }
+  .world .click:hover .name, .world .click:focus-visible .name { fill: var(--accent); }
+  .world .click:focus { outline: none; }
+  /* A white edge round each name keeps it readable where a pipe passes behind it. */
+  .world .name, .world .count, .world .hint, .world .key { paint-order: stroke; stroke: #ffffff; stroke-width: 6px; stroke-linejoin: round; }
+  .world .hint { font-size: 13.5px; fill: var(--accent); font-weight: 650; text-anchor: middle; opacity: 0; transition: opacity 300ms ease-out; }
+  .world.ready .hint { opacity: 1; }
+  .world .pipe { fill: none; stroke: #ececf0; stroke-width: 11; stroke-linecap: round; }
+  .world .pipe.licensed { stroke: #d8d8de; stroke-dasharray: 1 13; stroke-width: 7; }
+  .world .key { font-size: 14px; fill: var(--text-secondary); }
+
+  /* ---- view 1, Spark */
+  #spark { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; column-gap: 2.25rem; height: 100%; }
+  #spark canvas { width: 100%; height: 100%; display: block; }
+  .side { display: grid; align-content: start; gap: 1.4rem; }
+  .figure { font-size: 3.25rem; line-height: 1; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums lining-nums; }
+  .figure-text { font-size: 1.0625rem; color: var(--text-secondary); margin-top: 0.3rem; line-height: 1.35; }
+  #spark .side { gap: 1.25rem; align-content: start; padding-top: 0.2rem; }
+  #spark .figure { font-size: 2.5rem; }
+  .side-head { font-size: 1.0625rem; font-weight: 650; margin-bottom: 0.45rem; }
+  .side-head .blue { color: var(--accent); }
+  .steps { margin: 0; padding-left: 1.3rem; font-size: 1rem; line-height: 1.4; color: var(--text-secondary); }
+  .steps li + li { margin-top: 0.2rem; }
+  .vs-row { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) 3.6rem; align-items: center; gap: 0.6rem; font-size: 0.9375rem; color: var(--text-secondary); }
+  .vs-row + .vs-row { margin-top: 0.45rem; }
+  .vs-track { height: 0.55rem; border-radius: 0.3rem; background: var(--fill-strong); overflow: hidden; }
+  .vs-bar { height: 100%; width: 0; border-radius: 0.3rem; background: var(--context-strong); }
+  .vs-bar.blue { background: var(--accent); }
+  .vs-row .num { text-align: right; color: var(--text); }
+  .vs-note { font-size: 0.9375rem; color: var(--text-secondary); margin-top: 0.5rem; line-height: 1.35; }
+  .side .foot { font-size: 0.9375rem; color: var(--text-muted); line-height: 1.4; }
+  #replay {
+    position: absolute; right: 1rem; bottom: 0.75rem; z-index: 3; display: flex; align-items: center; gap: 0.35rem;
+    border: 0; background: transparent; color: var(--text-muted); font-size: 0.9375rem; padding: 0.3rem 0.6rem;
+    border-radius: var(--radius-control); cursor: pointer; opacity: 0; pointer-events: none;
+    transition: opacity 300ms ease-out, background-color 160ms ease-out, color 160ms ease-out;
+  }
+  #replay svg { width: 0.85rem; height: 0.85rem; }
+  #replay.on { opacity: 1; pointer-events: auto; }
+  #replay:hover { color: var(--text); background: var(--fill); }
+  #replay:active { transform: scale(0.97); }
+  #replay:focus-visible { outline: 0.1875rem solid var(--accent); outline-offset: 0.125rem; }
+
+  /* ---- view 3, Airflow */
+  #airflow { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; grid-template-rows: minmax(0, 1fr) auto; column-gap: 2rem; row-gap: 0.75rem; height: 100%; }
+  #airflow .world { grid-column: 1; grid-row: 1; min-height: 0; }
+  .now { grid-column: 2; grid-row: 1; display: grid; align-content: center; gap: 1.6rem; }
+  .now-label { font-size: 0.9375rem; color: var(--text-muted); }
+  .now-what { font-size: 1.75rem; line-height: 1.2; font-weight: 650; letter-spacing: -0.01em; min-height: 4.2rem; margin-top: 0.2rem; }
+  .now-task { font-family: ui-monospace, Menlo, monospace; font-size: 0.9375rem; color: var(--text-secondary); margin-top: 0.4rem; }
+  .now-took { font-size: 1.0625rem; color: var(--text-secondary); margin-top: 0.2rem; min-height: 1.5rem; }
+  .af-buttons { display: flex; gap: 0.6rem; }
+  .af-buttons button { border: 0; border-radius: var(--radius-control); padding: 0.55rem 1rem; font-size: 1rem; font-weight: 650; cursor: pointer; transition: background-color 160ms ease-out, opacity 200ms ease-out; }
+  .af-buttons button:active { transform: scale(0.97); }
+  .af-buttons button:focus-visible { outline: 0.1875rem solid var(--accent); outline-offset: 0.125rem; }
+  .af-buttons button:disabled { opacity: 0.4; cursor: default; transform: none; }
+  #af-next { background: var(--accent); color: #fff; }
+  #af-next:hover:not(:disabled) { background: #2366b8; }
+  #af-all { background: var(--fill); color: var(--text); }
+  #af-all:hover:not(:disabled) { background: var(--fill-strong); }
+  /* ---- inside the pipeline demo (systems.html?embed=1)
+     The demo gives the frame its own caption, panel and keys, so this page
+     shows only the drawing, on a clear background, edge to edge. */
+  .embed body { background: transparent; }
+  .embed .top, .embed #caption { display: none; }
+  .embed #page { padding: 0; grid-template-rows: minmax(0, 1fr); }
+  .embed #stage { background: transparent; border-radius: 0; }
+  .embed .view { inset: 0; }
+  /* The demo's stage is shorter, so the Airflow panel is set tighter there. */
+  .embed .now { gap: 0.9rem; }
+  .embed .now .figure { font-size: 2.25rem; }
+  .embed .now-what { font-size: 1.4rem; min-height: 3.4rem; }
+  .embed .now .figure-text { margin-top: 0.15rem; }
+  #strip { grid-column: 1 / 3; grid-row: 2; width: 100%; height: auto; }
+</style>
+</head>
+<body>
+<div id="page">
+  <header class="top">
+    <span class="site-name">AI Capex Payoff</span>
+    <nav class="tabs" role="tablist" aria-label="Systems">
+      <button role="tab" data-view="0">The whole system</button>
+      <button role="tab" data-view="1">Spark</button>
+      <button role="tab" data-view="2">Language models</button>
+      <button role="tab" data-view="3">Airflow</button>
+    </nav>
+    <span class="note">Prototype. Keys 0 to 3, r replays</span>
+  </header>
+
+  <p id="caption"></p>
+
+  <main id="stage">
+    <!-- One quiet replay button for every view. It shows only once the
+         current view's animation has finished. -->
+    <button id="replay" type="button" aria-label="Replay this view"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10a6 6 0 106-6H6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M9 1L6 4l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Replay</button>
+    <section class="view" id="v0"><svg class="draw world" id="world" viewBox="0 0 1400 640" preserveAspectRatio="xMidYMid meet"></svg></section>
+
+    <section class="view" id="v1">
+      <div id="spark">
+        <canvas id="spark-canvas"></canvas>
+        <div class="side">
+          <div>
+            <p class="side-head">What <span class="blue">worker 1</span> does with each piece</p>
+            <ol class="steps">
+              <li>Gets its next piece, about 130 reports</li>
+              <li>Turns each report into plain paragraphs</li>
+              <li>Keeps each paragraph that mentions AI, plus the one before and after it</li>
+              <li>Adds them to the blue pile and starts again</li>
+            </ol>
+            <p class="foot" style="margin-top: 0.5rem">The totals are real. Which worker took which piece is made up for the drawing.</p>
+          </div>
+          <div>
+            <p class="side-head">Same job, one machine against Spark</p>
+            <div class="vs-row"><span>One machine</span><div class="vs-track"><div class="vs-bar" id="vs-one"></div></div><span class="num" id="vs-one-s">0 s</span></div>
+            <div class="vs-row"><span>8 workers</span><div class="vs-track"><div class="vs-bar blue" id="vs-eight"></div></div><span class="num" id="vs-eight-s">0 s</span></div>
+            <p class="vs-note">Speed test on the 2024 reports, 0.91 GB. Spark was 2.03 times as fast, but cost about twice as much per GB.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="v2"><svg class="draw" id="llm" viewBox="0 0 1400 560" preserveAspectRatio="xMidYMid meet"></svg></section>
+
+    <section class="view" id="v3">
+      <div id="airflow">
+        <svg class="draw world" id="world-af" viewBox="0 0 1400 640" preserveAspectRatio="xMidYMid meet"></svg>
+        <div class="now">
+          <div>
+            <p class="now-label" id="af-label">Now running</p>
+            <p class="now-what" id="af-what"></p>
+            <p class="now-task" id="af-task"></p>
+            <p class="now-took num" id="af-took"></p>
+          </div>
+          <div><div class="figure num" id="af-done">0</div><div class="figure-text">of 23 tasks finished</div></div>
+          <div><div class="figure num" id="af-clock">0:00</div><div class="figure-text">hours and minutes into the run</div></div>
+          <div class="af-buttons">
+            <button type="button" id="af-next">Next step</button>
+            <button type="button" id="af-all">Play the rest</button>
+          </div>
+        </div>
+        <svg id="strip" viewBox="0 0 1400 60" preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+"use strict";
+/* ------------------------------------------------------------------ helpers */
+const NS = "http://www.w3.org/2000/svg";
+const $ = (id) => document.getElementById(id);
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+// Opened inside the pipeline demo as systems.html?embed=1 (see the end of this file).
+const EMBED = new URLSearchParams(location.search).has("embed");
+if (EMBED) document.documentElement.classList.add("embed");
+const fmt = (n) => Math.round(n).toLocaleString("en-GB");
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+const easeOut = (f) => 1 - Math.pow(1 - clamp01(f), 3);
+
+// An SVG element with its attributes, appended to a parent.
+function el(parent, tag, attrs = {}, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text !== undefined) e.textContent = text;
+  parent.appendChild(e);
+  return e;
+}
+
+// A seeded random number generator (mulberry32), so every replay draws the
+// same schedule instead of a new one each time.
+function seeded(seed) {
+  return () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// The replay button shows only once the current view has finished playing.
+// Airflow has its own buttons, and its last button becomes Replay, so the
+// shared replay link is never shown there.
+const setDone = (on) => $("replay").classList.toggle("on", on && current !== 3);
+
+// Each view owns one animation loop. Starting a view stops the last one, so
+// two loops never draw at once. The step function returns false to stop,
+// which also brings up the replay button.
+let stopLoop = () => {};
+function loop(step) {
+  stopLoop();
+  let alive = true, id = 0;
+  const t0 = performance.now();
+  const frame = (now) => {
+    if (!alive) return;
+    if (step((now - t0) / 1000) !== false) id = requestAnimationFrame(frame); else setDone(true);
+  };
+  id = requestAnimationFrame(frame);
+  stopLoop = () => { alive = false; cancelAnimationFrame(id); };
+}
+
+/* ----------------------------------------------- the drawing of the machines
+   Isometric drawing: a point (x, y, z) in the room, with z up, lands on the
+   screen at ((x - y) cos 30, (x + y) sin 30 - z). Every machine is drawn
+   around its own floor centre and then moved into place. */
+const COS = Math.cos(Math.PI / 6), SIN = 0.5;
+const P = (x, y, z = 0) => [(x - y) * COS, (x + y) * SIN - z];
+const pts = (...ps) => ps.map((p) => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ");
+
+// A box from (x, y, z) that is w wide, d deep and h tall. Only the three
+// faces a viewer can see are drawn: the top, the +y side and the +x side.
+function box(g, x, y, z, w, d, h, cls = "") {
+  const b = el(g, "g", { class: "box " + cls }), zt = z + h;
+  el(b, "polygon", { class: "fy", points: pts(P(x, y + d, z), P(x + w, y + d, z), P(x + w, y + d, zt), P(x, y + d, zt)) });
+  el(b, "polygon", { class: "fx", points: pts(P(x + w, y, z), P(x + w, y + d, z), P(x + w, y + d, zt), P(x + w, y, zt)) });
+  el(b, "polygon", { class: "ft", points: pts(P(x, y, zt), P(x + w, y, zt), P(x + w, y + d, zt), P(x, y + d, zt)) });
+  return b;
+}
+function line(g, a, b, cls) { return el(g, "line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], class: cls }); }
+// A circle lying flat shows as an ellipse 1.22 r wide and 0.71 r tall.
+const flat = (r) => [r * COS * Math.SQRT2, r * SIN * Math.SQRT2];
+
+// The machines. Each draws itself around its floor centre (0, 0).
+const DRAW = {
+  // A stack of report pages.
+  sec(g) {
+    for (let i = 0; i < 7; i++) box(g, -36 + (i % 2) * 2, -46, i * 5.5, 72, 92, 3.8);
+    const zt = 6 * 5.5 + 3.8;
+    for (let k = 0; k < 6; k++) line(g, P(-26, -34 + k * 12, zt), P(k === 5 ? 6 : 22, -34 + k * 12, zt), "paperline");
+  },
+  // A storage bucket: a cylinder whose top turns blue once data lands in it.
+  gcs(g, refs, svgId) {
+    const r = 50, h = 66, [rx, ry] = flat(r);
+    el(g, "path", { d: `M${-rx},${-h} L${-rx},0 A${rx},${ry} 0 0 0 ${rx},0 L${rx},${-h} Z`, fill: `url(#cyl${svgId})`, stroke: "#c7c7cc", "stroke-width": 0.7 });
+    el(g, "path", { d: `M${-rx},${-h * 0.45} A${rx},${ry} 0 0 0 ${rx},${-h * 0.45}`, fill: "none", stroke: "#c7c7cc", "stroke-width": 1 });
+    el(g, "ellipse", { cx: 0, cy: -h, rx, ry, fill: "#ffffff", stroke: "#c7c7cc", "stroke-width": 0.7 });
+    el(g, "ellipse", { class: "datafill", cx: 0, cy: -h, rx: rx * 0.8, ry: ry * 0.8 });
+  },
+  // A cluster: a driver at the back and 8 workers, each with a light on top.
+  dataproc(g, refs) {
+    box(g, -96, -66, 0, 192, 132, 8);
+    box(g, -88, -54, 8, 24, 108, 70);
+    box(g, -86, -50, 78, 20, 100, 3, "led");
+    refs.workers = [];
+    for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) {
+      const x = -50 + c * 36, y = -54 + r * 58;
+      box(g, x, y, 8, 28, 46, 44);
+      refs.workers.push(box(g, x + 3, y + 3, 52, 22, 40, 3, "led wk"));
+    }
+  },
+  // A laptop, its screen dark until it works.
+  laptop(g) {
+    box(g, -46, -34, 0, 92, 68, 5);
+    box(g, -40, -26, 5, 80, 46, 0.6);
+    box(g, -46, -38, 5, 92, 4, 64, "screen");
+  },
+  // OpenAI's servers: three racks with rows of lights.
+  api(g) {
+    for (let i = 0; i < 3; i++) {
+      const x = -62 + i * 42, y = -38, w = 34, d = 76, h = 104;
+      box(g, x, y, 0, w, d, h);
+      for (let k = 0; k < 8; k++) line(g, P(x + 5, y + d, 14 + k * 11), P(x + w - 5, y + d, 14 + k * 11), "ledline");
+    }
+  },
+  // A graphics card: a long body, cooling fins on top, a fan and a light strip.
+  gpu(g) {
+    box(g, -86, -30, 0, 172, 60, 34);
+    for (let i = 0; i < 14; i++) line(g, P(-78 + i * 8, -24, 34), P(-78 + i * 8, 24, 34), "paperline");
+    const [rx, ry] = flat(20), c = P(46, 0, 34);
+    el(g, "ellipse", { cx: c[0], cy: c[1], rx, ry, fill: "#f5f5f7", stroke: "#c7c7cc" });
+    box(g, -74, 30, 8, 120, 2, 7, "led");
+    box(g, 86, -30, 0, 5, 60, 40);
+  },
+  // WRDS: a vault, for data the licence keeps locked. The dial is a circle
+  // drawn on the vault's front face.
+  wrds(g) {
+    box(g, -44, -44, 0, 88, 88, 78);
+    const dial = [];
+    for (let k = 0; k < 28; k++) { const a = (k / 28) * 2 * Math.PI; dial.push(P(Math.cos(a) * 18, 44, 40 + Math.sin(a) * 18)); }
+    el(g, "polygon", { points: pts(...dial), fill: "#f5f5f7", stroke: "#aeaeb2", "stroke-width": 1.4 });
+    for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI; line(g, P(Math.cos(a) * 14, 44, 40 + Math.sin(a) * 14), P(-Math.cos(a) * 14, 44, 40 - Math.sin(a) * 14), "paperline"); }
+    box(g, 26, 44, 34, 8, 2, 12, "led");
+  },
+  // BigQuery: three stacked tables, the top one ruled into cells.
+  bq(g) {
+    for (let i = 0; i < 3; i++) box(g, -48, -48, i * 16, 96, 96, 10, i === 2 ? "led" : "");
+    const z = 2 * 16 + 10;
+    for (let k = 1; k < 3; k++) {
+      line(g, P(-48 + k * 32, -48, z), P(-48 + k * 32, 48, z), "ledline");
+      line(g, P(-48, -48 + k * 32, z), P(48, -48 + k * 32, z), "ledline");
+    }
+  },
+};
+
+// Where each machine stands, what it is called, what it ends up holding and
+// when the data reaches it in view 0. The counts are the run's (README.md and
+// the paper's "Data and preparation").
+const SYSTEMS = [
+  { id: "sec",      draw: "sec",      x: 100,  y: 285, name: "SEC EDGAR",              count: [51829, " reports"],                    at: 0.0 },
+  { id: "gcs",      draw: "gcs",      x: 285,  y: 285, name: "Google Cloud Storage",   count: [7.63, " GB stored"],                   at: 0.6, decimals: 2 },
+  { id: "dataproc", draw: "dataproc", x: 500,  y: 285, name: "Spark on Dataproc",      count: [61888, " AI paragraphs"],              at: 1.2, view: 1 },
+  { id: "wrds",     draw: "wrds",     x: 560,  y: 505, name: "WRDS",                   count: [65, " GB of calls, searched there"],   at: 1.2 },
+  { id: "units",    draw: "laptop",   x: 715,  y: 285, name: "pandas, cut snippets",   count: [109419, " snippets"],                  at: 2.0 },
+  { id: "api",      draw: "api",      x: 915,  y: 150, name: "OpenAI API",             count: [57407, " SEC labels"],                 at: 2.6, view: 2 },
+  { id: "gpu",      draw: "gpu",      x: 935,  y: 475, name: "Colab L4 GPU",           count: [52012, " call labels"],                at: 2.6, view: 2 },
+  { id: "join",     draw: "laptop",   x: 1120, y: 285, name: "pandas, join and test",  count: [52054, " rows"],                       at: 3.4 },
+  { id: "bq",       draw: "bq",       x: 1300, y: 285, name: "BigQuery",               count: [23, " public tables"],                 at: 4.0 },
+];
+// The lines data runs along. Licensed call text only runs on dotted lines,
+// which stay on machines we run.
+const PIPES = [
+  ["sec", "gcs"], ["gcs", "dataproc"], ["dataproc", "units"], ["wrds", "units", true],
+  ["units", "api"], ["units", "gpu", true], ["api", "join"], ["gpu", "join"], ["join", "bq"],
+];
+const LABEL_Y = 66;   // how far under its floor centre a machine's name sits
+
+function buildWorld(svg, { counts = true, clickable = true } = {}) {
+  svg.textContent = "";
+  const defs = el(svg, "defs");
+  const cyl = el(defs, "linearGradient", { id: "cyl" + svg.id, x1: 0, x2: 1, y1: 0, y2: 0 });
+  [["0", "#e3e3e8"], ["0.45", "#ffffff"], ["1", "#d6d6dc"]].forEach(([o, c]) => el(cyl, "stop", { offset: o, "stop-color": c }));
+  const glow = el(defs, "radialGradient", { id: "glow" + svg.id });
+  el(glow, "stop", { offset: "0", "stop-color": css("--accent"), "stop-opacity": 0.28 });
+  el(glow, "stop", { offset: "1", "stop-color": css("--accent"), "stop-opacity": 0 });
+  const blur = el(defs, "filter", { id: "soft" + svg.id, x: "-50%", y: "-50%", width: "200%", height: "200%" });
+  el(blur, "feGaussianBlur", { stdDeviation: 6 });
+
+  const byId = Object.fromEntries(SYSTEMS.map((s) => [s.id, s]));
+  // Pipes first, so the machines stand on top of their ends.
+  const pipes = PIPES.map(([a, b, licensed]) => {
+    const A = byId[a], B = byId[b], mx = (A.x + B.x) / 2;
+    const path = el(svg, "path", { class: "pipe" + (licensed ? " licensed" : ""), d: `M${A.x},${A.y} C${mx},${A.y} ${mx},${B.y} ${B.x},${B.y}` });
+    return { from: a, licensed, path, len: 0, dots: [], activeAt: null };
+  });
+  const dotLayer = el(svg, "g");
+  for (const p of pipes) {
+    p.len = p.path.getTotalLength();
+    for (let k = 0; k < 4; k++) p.dots.push(el(dotLayer, "circle", { r: p.licensed ? 4 : 4.5, fill: p.licensed ? css("--text-muted") : css("--accent"), opacity: 0 }));
+  }
+
+  // Machines from the back of the room to the front, so nearer ones overlap farther ones.
+  const sys = {};
+  const machines = el(svg, "g"), labels = el(svg, "g");
+  for (const s of [...SYSTEMS].sort((a, b) => a.y - b.y)) {
+    const g = el(machines, "g", { class: "sys" + (clickable && s.view ? " click" : ""), transform: `translate(${s.x},${s.y})` });
+    el(g, "ellipse", { class: "glow", cx: 0, cy: 0, rx: 130, ry: 70, fill: `url(#glow${svg.id})` });
+    el(g, "ellipse", { class: "shadow", cx: 6, cy: 4, rx: 96, ry: 44, filter: `url(#soft${svg.id})` });
+    const refs = {};
+    DRAW[s.draw](el(g, "g"), refs, svg.id);
+    // Names go on a layer above every machine and pipe, so nothing covers them.
+    const lg = el(labels, "g", { transform: `translate(${s.x},${s.y})` });
+    el(lg, "text", { class: "name", x: 0, y: LABEL_Y + 22 }, s.name);
+    const count = counts ? el(lg, "text", { class: "count", x: 0, y: LABEL_Y + 42 }, "") : null;
+    if (clickable && s.view) {
+      el(lg, "text", { class: "hint", x: 0, y: LABEL_Y + (counts ? 62 : 42) }, "Look inside");
+      lg.classList.add("click");
+      lg.addEventListener("click", () => zoomInto(svg, s, s.view));
+      g.setAttribute("tabindex", 0); g.setAttribute("role", "button"); g.setAttribute("aria-label", "Look inside " + s.name);
+      const open = () => zoomInto(svg, s, s.view);
+      g.addEventListener("click", open);
+      g.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
+    }
+    sys[s.id] = { g, refs, count, on: false };
+  }
+
+  // The key, bottom left.
+  const key = el(svg, "g", { transform: "translate(20, 30)" });
+  el(key, "line", { x1: 0, y1: -5, x2: 30, y2: -5, stroke: css("--accent"), "stroke-width": 4, "stroke-linecap": "round" });
+  el(key, "text", { class: "key", x: 40, y: 0 }, "public SEC text");
+  el(key, "line", { x1: 168, y1: -5, x2: 198, y2: -5, stroke: css("--text-muted"), "stroke-width": 4, "stroke-dasharray": "1 8", "stroke-linecap": "round" });
+  el(key, "text", { class: "key", x: 208, y: 0 }, "licensed call text, only on machines we run");
+
+  return {
+    svg, sys, pipes,
+    set(id, on, t) {
+      const s = sys[id];
+      if (s.on === on) return;
+      s.on = on; s.g.classList.toggle("on", on);
+      for (const p of pipes) if (p.from === id) p.activeAt = on ? t : null;
+    },
+    // Dots enter a pipe one after another from its source, then keep flowing.
+    flow(t) {
+      for (const p of pipes) p.dots.forEach((d, k) => {
+        const u = p.activeAt === null ? -1 : (t - p.activeAt) * 0.9 - k / p.dots.length;
+        if (u < 0) { d.setAttribute("opacity", 0); return; }
+        const pt = p.path.getPointAtLength((u % 1) * p.len);
+        d.setAttribute("cx", pt.x); d.setAttribute("cy", pt.y); d.setAttribute("opacity", 1);
+      });
+    },
+    workers(fn) { sys.dataproc.refs.workers.forEach((b, i) => b.classList.toggle("lit", fn(i))); },
+  };
+}
+
+/* ---------------------------------------------------- view 0, the whole run
+   The data passes through once in about 5 seconds: each machine lights up
+   when the data reaches it and counts up to what it held in the run. After
+   that the data keeps flowing gently and every machine stays lit. */
+const BASE_VIEWBOX = [0, 0, 1400, 640];
+
+function playWorld() {
+  // Inside the demo the machines do not open other views, since the demo
+  // shows each system on its own step.
+  const world = buildWorld($("world"), EMBED ? { counts: true, clickable: false } : undefined);
+  world.svg.setAttribute("viewBox", BASE_VIEWBOX.join(" "));
+  world.svg.classList.remove("ready");
+  const COUNT_SECONDS = 0.8;
+  const dp = SYSTEMS.find((s) => s.id === "dataproc");
+  const frame = (t) => {
+    for (const s of SYSTEMS) {
+      if (t >= s.at) world.set(s.id, true, s.at);
+      const [to, unit] = s.count, f = easeOut((t - s.at) / COUNT_SECONDS);
+      world.sys[s.id].count.textContent = t < s.at ? "" : (s.decimals ? (to * f).toFixed(s.decimals) : fmt(to * f)) + unit;
+    }
+    world.workers((i) => t >= dp.at + i * 0.08);
+    if (t > 4.6) { world.svg.classList.add("ready"); setDone(true); }
+    world.flow(t);
+  };
+  if (calm.matches) { frame(10); setDone(true); return; }
+  loop(frame);
+}
+
+// Clicking a machine moves the camera into it before its own view opens.
+function zoomInto(svg, s, view) {
+  const from = BASE_VIEWBOX, to = [s.x - 200, s.y - 160, 400, 183];
+  const t0 = performance.now(), DUR = calm.matches ? 0 : 950;
+  const step = (now) => {
+    const f = DUR ? Math.min(1, (now - t0) / DUR) : 1, e = f * f * (3 - 2 * f);
+    svg.setAttribute("viewBox", from.map((v, i) => v + (to[i] - v) * e).join(" "));
+    if (f < 1) requestAnimationFrame(step); else show(view);
+  };
+  requestAnimationFrame(step);
+}
+
+/* ------------------------------------------------------------ view 1, Spark
+   The run's job: 51,829 reports in Google Cloud Storage, cut into 400 pieces
+   (config/cloud.yaml, shuffle_partitions), read by 8 e2-standard-2 workers
+   with 2 cores each, so 16 pieces are read at a time. Each grey dot is one
+   report and each blue dot one AI paragraph kept, at their real counts. */
+const SPARK = { reports: 51829, kept: 61888, pieces: 400, workers: 8, minutes: 14.7, seconds: 7 };
+// The speed test (results/spark_scaling.csv, mean of two runs each): the
+// 2024 reports, 0.91 GB, on one e2-highmem-4 machine with 4 cores, against
+// a cluster of 8 e2-standard-2 workers. After the main run, the two bars
+// grow at their real ratio over VS_SECONDS.
+const VS = { one: 606, eight: 298 };
+const VS_SECONDS = 2.4;
+
+function playSpark() {
+  const canvas = $("spark-canvas");
+  const dpr = devicePixelRatio || 1;
+  const W = canvas.clientWidth, H = canvas.clientHeight;
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const font = css("--font");
+
+  // Where everything sits: the bucket on the left, the cluster in the
+  // middle, the kept paragraphs on the right.
+  const top = 54, bottom = H - 4;
+  const bucket = { x: 0, y: top, w: W * 0.24, h: bottom - top };
+  const pile = { x: W * 0.76, y: top, w: W * 0.24, h: bottom - top };
+  const mid = { x: W * 0.29, w: W * 0.42 };
+  const driver = { x: mid.x, y: top, w: mid.w, h: 58 };
+  const cols = 2, rows = 4, gap = 12;
+  const wy = driver.y + driver.h + 18, wh = (bottom - wy - gap * (rows - 1)) / rows, ww = (mid.w - gap) / cols;
+  const workers = Array.from({ length: SPARK.workers }, (_, i) => ({ x: mid.x + (i % cols) * (ww + gap), y: wy + Math.floor(i / cols) * (wh + gap), w: ww, h: wh }));
+  const cores = workers.flatMap((w) => [0, 1].map((c) => ({ x: w.x + 14, y: w.y + 32 + c * ((w.h - 40) / 2), w: w.w - 28, h: Math.max(8, (w.h - 50) / 2) })));
+
+  // A grid of one dot per item, filling a box as tightly as the count allows.
+  function grid(b, n) {
+    const pitch = Math.sqrt((b.w * b.h) / n), perRow = Math.max(1, Math.floor(b.w / pitch)), size = Math.max(1, pitch * 0.72);
+    return { pitch, perRow, size, at: (i) => [b.x + (i % perRow) * pitch, b.y + Math.floor(i / perRow) * pitch] };
+  }
+  const gIn = grid(bucket, SPARK.reports), gOut = grid(pile, SPARK.kept);
+
+  // The two dot fields live on their own canvases and change only where a
+  // piece moved, so a frame never redraws 100,000 dots.
+  function layer() { const c = document.createElement("canvas"); c.width = canvas.width; c.height = canvas.height; const x = c.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); return { c, x }; }
+  const inL = layer(), outL = layer();
+  inL.x.fillStyle = css("--context-strong");
+  for (let i = 0; i < SPARK.reports; i++) { const [x, y] = gIn.at(i); inL.x.fillRect(x, y, gIn.size, gIn.size); }
+  const firstOf = (p) => Math.ceil((p * SPARK.reports) / SPARK.pieces);
+
+  // Each of the 16 cores takes the next piece as soon as it is free. Piece
+  // times vary around their mean, then the schedule is scaled so the last
+  // piece ends at SPARK.seconds.
+  const rand = seeded(26112026), free = new Array(cores.length).fill(0), pieces = [];
+  for (let p = 0; p < SPARK.pieces; p++) {
+    let c = 0; for (let k = 1; k < free.length; k++) if (free[k] < free[c]) c = k;
+    const dur = 0.55 + rand() * 0.9;
+    pieces.push({ core: c, start: free[c], end: free[c] + dur, state: 0 });
+    free[c] += dur;
+  }
+  const scale = SPARK.seconds / Math.max(...free);
+  for (const p of pieces) { p.start *= scale; p.end *= scale; }
+
+  const packets = [];
+  let taken = 0, done = 0;
+  const TRAVEL = 0.4;
+  const rr = (x, y, w, h, r) => { ctx.beginPath(); ctx.roundRect(x, y, Math.max(0, w), h, Math.min(r, Math.max(0, w) / 2)); };
+
+  function frame(t) {
+    for (let p = 0; p < pieces.length; p++) {
+      const s = pieces[p], core = cores[s.core];
+      if (s.state === 0 && t >= s.start) {
+        s.state = 1; taken++;
+        inL.x.fillStyle = css("--fill-strong");
+        for (let i = firstOf(p); i < firstOf(p + 1); i++) { const [x, y] = gIn.at(i); inL.x.fillRect(x, y, gIn.size, gIn.size); }
+        const [bx, by] = gIn.at(firstOf(p));
+        packets.push({ x0: bx, y0: by, x1: core.x, y1: core.y + core.h / 2, t0: t, color: css("--context-strong") });
+      }
+      if (s.state === 1 && t >= s.end) {
+        // The piece's kept paragraphs get the next stretch of the grid, and a
+        // few dots fly to that exact stretch. It is painted in when they land.
+        const a = Math.round((done / SPARK.pieces) * SPARK.kept);
+        done++;
+        s.state = 2;
+        const b = Math.round((done / SPARK.pieces) * SPARK.kept);
+        for (let k = 0; k < 3; k++) {
+          const [tx, ty] = gOut.at(a + Math.floor(((k + 0.5) / 3) * (b - a)));
+          packets.push({ x0: core.x + core.w, y0: core.y + core.h / 2, x1: tx, y1: ty, t0: t + k * 0.04, color: css("--accent"), fill: k === 2 ? [a, b] : null });
+        }
+      }
+    }
+    const outTarget = Math.round((done / SPARK.pieces) * SPARK.kept);
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(inL.c, 0, 0, W, H);
+    ctx.drawImage(outL.c, 0, 0, W, H);
+    ctx.font = `650 15px ${font}`; ctx.fillStyle = css("--text");
+    ctx.fillText("Google Cloud Storage", bucket.x, 18);
+    const clockMin = (Math.min(t, SPARK.seconds) / SPARK.seconds) * SPARK.minutes;
+    const clockSec = Math.round(clockMin * 60);
+    const clockText = `${Math.floor(clockSec / 60)}:${String(clockSec % 60).padStart(2, "0")} of 14:42 minutes`;
+    ctx.fillText("Spark on Dataproc", mid.x, 18);
+    // Under each heading, its live count: reports read, the job's clock, and
+    // AI paragraphs kept.
+    ctx.font = `14px ${font}`; ctx.fillStyle = css("--text-secondary");
+    ctx.fillText(`${fmt((done / SPARK.pieces) * SPARK.reports)} of 51,829 reports read`, bucket.x, 38);
+    ctx.fillText(clockText, mid.x, 38);
+    ctx.fillText(`${fmt(outTarget)} of 61,888 kept`, pile.x, 38);
+    ctx.font = `650 15px ${font}`; ctx.fillStyle = css("--text");
+    ctx.fillText("AI paragraphs kept", pile.x, 18);
+
+    // The driver hands out the pieces, and its bar fills as they go out.
+    ctx.fillStyle = css("--fill"); rr(driver.x, driver.y, driver.w, driver.h, 10); ctx.fill();
+    ctx.fillStyle = css("--text"); ctx.font = `650 14px ${font}`;
+    ctx.fillText("Driver", driver.x + 14, driver.y + 22);
+    ctx.fillStyle = css("--text-secondary"); ctx.font = `14px ${font}`;
+    const handed = `${taken} of ${SPARK.pieces} pieces handed out`;
+    ctx.fillText(handed, driver.x + driver.w - 14 - ctx.measureText(handed).width, driver.y + 22);
+    ctx.fillStyle = css("--fill-strong"); rr(driver.x + 14, driver.y + 34, driver.w - 28, 9, 4.5); ctx.fill();
+    ctx.fillStyle = css("--accent"); rr(driver.x + 14, driver.y + 34, (driver.w - 28) * (taken / SPARK.pieces), 9, 4.5); ctx.fill();
+
+    workers.forEach((w, i) => {
+      ctx.fillStyle = css("--fill"); rr(w.x, w.y, w.w, w.h, 10); ctx.fill();
+      // Worker 1 is outlined in blue: the side panel says what it does.
+      if (i === 0) { ctx.strokeStyle = css("--accent"); ctx.lineWidth = 2; rr(w.x + 1, w.y + 1, w.w - 2, w.h - 2, 9); ctx.stroke(); }
+      ctx.fillStyle = i === 0 ? css("--accent") : css("--text"); ctx.font = `650 14px ${font}`;
+      ctx.fillText(`Worker ${i + 1}`, w.x + 14, w.y + 21);
+      ctx.fillStyle = css("--text-muted"); ctx.font = `13px ${font}`;
+      ctx.fillText("2 cores", w.x + w.w - 14 - ctx.measureText("2 cores").width, w.y + 21);
+    });
+    cores.forEach((c, ci) => {
+      ctx.fillStyle = css("--fill-strong"); rr(c.x, c.y, c.w, c.h, 4); ctx.fill();
+      const s = pieces.find((p) => p.core === ci && t >= p.start && t < p.end);
+      if (s) { ctx.fillStyle = css("--navy"); rr(c.x, c.y, c.w * ((t - s.start) / (s.end - s.start)), c.h, 4); ctx.fill(); }
+    });
+    for (let k = packets.length - 1; k >= 0; k--) {
+      const p = packets[k], f = (t - p.t0) / TRAVEL;
+      if (f < 0) continue;
+      if (f >= 1) {
+        if (p.fill) {
+          outL.x.fillStyle = css("--accent");
+          for (let i = p.fill[0]; i < p.fill[1]; i++) { const [x, y] = gOut.at(i); outL.x.fillRect(x, y, gOut.size, gOut.size); }
+        }
+        packets.splice(k, 1); continue;
+      }
+      const e = easeOut(f);
+      ctx.fillStyle = p.color; ctx.fillRect(p.x0 + (p.x1 - p.x0) * e - 3, p.y0 + (p.y1 - p.y0) * e - 3, 6, 6);
+    }
+
+
+    // The comparison starts once the run ends. Both bars use one scale, the
+    // one machine's 606 s, so the 8 workers' bar stops at about half.
+    const v = clamp01((t - SPARK.seconds - TRAVEL) / VS_SECONDS) * VS.one;
+    const one = Math.min(v, VS.one), eight = Math.min(v, VS.eight);
+    $("vs-one").style.width = `${(one / VS.one) * 100}%`;
+    $("vs-eight").style.width = `${(eight / VS.one) * 100}%`;
+    $("vs-one-s").textContent = `${Math.round(one)} s`;
+    $("vs-eight-s").textContent = `${Math.round(eight)} s`;
+    return t < SPARK.seconds + TRAVEL + VS_SECONDS + 0.1;
+  }
+
+  if (calm.matches) {
+    // With reduced motion nothing flies, so the whole pile is painted at once.
+    outL.x.fillStyle = css("--accent");
+    for (let i = 0; i < SPARK.kept; i++) { const [x, y] = gOut.at(i); outL.x.fillRect(x, y, gOut.size, gOut.size); }
+    frame(SPARK.seconds + TRAVEL + VS_SECONDS + 0.1); setDone(true); return;
+  }
+  loop(frame);
+}
+
+/* -------------------------------------------------- view 2, language models
+   A race between the two ways the snippets were labelled, at the run's real
+   speeds (results/llm_runs.csv). 6 seconds stand for the GPU's 5.9 hours, so
+   the API finishes at about the halfway mark. Each lane's labels, cost and
+   tokens grow at that lane's real rate and stop at its real total.
+     gpt-6-luna, OpenAI live API, 7 requests at a time:
+       51,583 labels in 2.95 hours, US$28.84 at list prices
+     Qwen3-8B on vLLM, one Colab L4 GPU, 32 requests at a time:
+       52,012 labels in 5.95 hours, US$1.38 of GPU time
+   A request takes 1.3 seconds on the API and 13.2 seconds on the GPU on
+   average (mean_request_seconds), so the GPU's boxes fill about 10 times as
+   slowly. When each single request starts and ends is drawn, not recorded. */
+const RACE = {
+  seconds: 6,
+  lanes: [
+    { name: "OpenAI API", lines: ["gpt-6-luna, run by OpenAI", "public *SEC* report snippets", "7 requests at a time", "1.3 s per request on average"],
+      slots: 7, cols: 7, slotW: 88, slotH: 62, request: 1.33, labels: 51583, hours: 2.948, usd: 28.84, tokensPer: 5310, costNote: "at list prices" },
+    { name: "Google Colab, L4 GPU", lines: ["Qwen3-8B on our own *vLLM* server", "licensed *WRDS* call snippets", "32 requests at a time", "13.2 s per request on average"],
+      slots: 32, cols: 8, slotW: 74, slotH: 40, request: 13.17, labels: 52012, hours: 5.945, usd: 1.38, tokensPer: 5497, costNote: "of GPU time", locked: true },
+  ],
+};
+
+function playLlm() {
+  const svg = $("llm");
+  svg.textContent = "";
+  svg.setAttribute("viewBox", EMBED ? "0 0 1400 515" : "0 0 1400 560");
+  const hoursPerSecond = RACE.lanes[1].hours / RACE.seconds;
+  const REQUEST_SCALE = 0.13;   // seconds of animation per real second of one request
+  const clock = el(svg, "text", { x: 1400, y: 22, "text-anchor": "end", class: "num", style: "font-size: 17px; fill: var(--text-secondary)" }, "");
+
+  let y = 48;
+  const lanes = RACE.lanes.map((L) => {
+    const rows = Math.ceil(L.slots / L.cols), x0 = 330, g = 10;
+    const gridW = L.cols * (L.slotW + g) - g, gridH = rows * (L.slotH + g) - g;
+    el(svg, "text", { x: 0, y: y + 22, style: "font-size: 21px; font-weight: 650" }, L.name);
+    // Words wrapped in *stars* are drawn bold and dark, so the system and the
+    // data source of each lane stand out (SEC on the API, WRDS on vLLM).
+    L.lines.forEach((s, i) => {
+      const t = el(svg, "text", { x: 0, y: y + 50 + i * 23, style: "font-size: 17px; fill: var(--text-secondary)" }, "");
+      s.split("*").forEach((part, k) => {
+        if (part) el(t, "tspan", k % 2 ? { style: "font-weight: 700; fill: var(--text)" } : {}, part);
+      });
+    });
+    if (L.locked) {
+      el(svg, "rect", { x: x0 - 16, y: y - 14, width: gridW + 32, height: gridH + 76, rx: 14, fill: "none", stroke: css("--text-muted"), "stroke-width": 1.6, "stroke-dasharray": "6 6" });
+      el(svg, "text", { x: x0, y: y + gridH + 52, style: "font-size: 14px; fill: var(--text-secondary)" }, "Call text never leaves this box. Only the label comes out.");
+    }
+    const boxes = [];
+    for (let i = 0; i < L.slots; i++) {
+      const bx = x0 + (i % L.cols) * (L.slotW + g), by = y + Math.floor(i / L.cols) * (L.slotH + g);
+      el(svg, "rect", { x: bx, y: by, width: L.slotW, height: L.slotH, rx: 8, fill: css("--fill") });
+      // The snippet inside a box is drawn as grey bars, never as text.
+      for (let k = 0; k < 2; k++) el(svg, "rect", { x: bx + 8, y: by + 9 + k * 8, width: L.slotW - 16 - k * 16, height: 3, rx: 1.5, fill: css("--context") });
+      const bar = el(svg, "rect", { x: bx + 8, y: by + L.slotH - 12, width: 0, height: 5, rx: 2.5, fill: css("--navy") });
+      boxes.push({ bar, w: L.slotW - 16, start: 0, dur: 0 });
+    }
+    // The lane's progress to its total, under its boxes.
+    const py = y + gridH + 18;
+    el(svg, "rect", { x: x0, y: py, width: gridW, height: 8, rx: 4, fill: css("--fill-strong") });
+    const progress = el(svg, "rect", { x: x0, y: py, width: 0, height: 8, rx: 4, fill: css("--accent") });
+
+    const sx = 1100;
+    const labels = el(svg, "text", { x: sx, y: y + 30, class: "num", style: "font-size: 40px; font-weight: 650; letter-spacing: -0.5px" }, "0");
+    el(svg, "text", { x: sx, y: y + 54, style: "font-size: 15px; fill: var(--text-secondary)" }, `of ${fmt(L.labels)} labels`);
+    const cost = el(svg, "text", { x: sx, y: y + 98, class: "num", style: "font-size: 32px; font-weight: 650" }, "$0.00");
+    el(svg, "text", { x: sx, y: y + 120, style: "font-size: 15px; fill: var(--text-secondary)" }, L.costNote);
+    const tokens = el(svg, "text", { x: sx, y: y + 148, class: "num", style: "font-size: 15px; fill: var(--text-muted)" }, "");
+    const lane = { L, boxes, progress, gridW, labels, cost, tokens, doneAt: L.hours / hoursPerSecond, rand: seeded(L.slots), per: L.request * REQUEST_SCALE };
+    // Inside the demo the stage is shorter, so the lanes sit closer together.
+    y += Math.max(gridH + (L.locked ? 76 : 40), 160) + (EMBED ? 50 : 100);
+    return lane;
+  });
+
+  const frame = (t) => {
+    clock.textContent = `${(Math.min(t, RACE.seconds) * hoursPerSecond).toFixed(1)} hours of labelling`;
+    for (const ln of lanes) {
+      const f = clamp01(t / ln.doneAt), finished = t >= ln.doneAt;
+      ln.labels.textContent = fmt(ln.L.labels * f);
+      ln.cost.textContent = "$" + (ln.L.usd * f).toFixed(2);
+      const tokens = fmt((ln.L.labels * ln.L.tokensPer * f) / 1e6);
+      ln.tokens.textContent = finished ? `Done in ${ln.L.hours.toFixed(1)} hours, ${tokens} million tokens read` : `${tokens} million tokens read`;
+      ln.tokens.style.fill = finished ? css("--accent") : css("--text-muted");
+      ln.progress.setAttribute("width", (ln.gridW * f).toFixed(1));
+      for (const b of ln.boxes) {
+        if (finished) { b.bar.setAttribute("width", 0); continue; }
+        if (t >= b.start + b.dur) {
+          b.start = b.dur ? b.start + b.dur : -ln.rand() * ln.per;   // the first round starts part-way through
+          b.dur = ln.per * (0.75 + ln.rand() * 0.5);
+        }
+        b.bar.setAttribute("width", (b.w * clamp01((t - b.start) / b.dur)).toFixed(1));
+      }
+    }
+    return t < RACE.seconds + 0.2;
+  };
+  if (calm.matches) { frame(RACE.seconds + 1); setDone(true); return; }
+  loop(frame);
+}
+
+/* ---------------------------------------------------------- view 3, Airflow
+   The run of 26 Nov 2026, task by task, in Airflow's real order and with its
+   real times (data_public/airflow_cloud_run_tasks.csv). Airflow ran one task
+   at a time, and each task lights the machine it ran on.
+
+   Playing the 1 h 22 min run at one even speed would leave the screen still
+   for most of it, since two tasks take 71 of the 82 minutes. So every task
+   gets the same screen time, TASK_SECONDS, long enough to read its name. The
+   clock and the strip at the bottom stay in real time, so the long tasks
+   still show as long there.
+
+   The presenter moves through the run with two buttons. "Next step" starts
+   one task (Space does the same), and "Play the rest" runs every remaining
+   task on its own, TASK_SECONDS each. The whole room stays in view, so the
+   audience always sees where each task sits in the system. */
+const TASK_SECONDS = 1.0;
+const TASKS = [
+  ["wrds_sample", "skipped", "15:56:42.446", "15:56:42.573", "Pick the companies", ["wrds"]],
+  ["public_download", "skipped", "15:56:43.816", "15:56:43.964", "Download public statistics", ["join"]],
+  ["wrds_lenders", "skipped", "15:56:45.190", "15:56:45.303", "Pull lender data", ["wrds"]],
+  ["sec_index", "skipped", "15:56:46.550", "15:56:46.648", "List the SEC reports", ["sec"]],
+  ["wrds_calls", "skipped", "15:56:47.856", "15:56:48.000", "Search the earnings calls", ["wrds"]],
+  ["wrds_pull", "skipped", "15:56:49.622", "15:56:49.830", "Pull company accounts", ["wrds"]],
+  ["exposure", "success", "15:56:51.232", "15:57:23.969", "Score each industry's AI exposure", ["join"]],
+  ["q3_lenders", "success", "15:57:25.428", "15:57:42.198", "Q3, do markets react", ["join"]],
+  ["sec_download", "skipped", "15:57:45.756", "15:57:45.859", "Download the SEC reports", ["sec", "gcs"]],
+  ["panel", "success", "15:57:47.010", "15:57:54.593", "Build the company table", ["join"]],
+  ["q1_reverse_dcf", "success", "15:57:55.646", "15:58:00.017", "Q1, work back from share prices", ["join"]],
+  ["spark_extract", "success", "15:58:01.223", "16:17:19.777", "Find the AI paragraphs with Spark", ["gcs", "dataproc"]],
+  ["q2_event_study", "success", "16:17:21.239", "17:09:46.284", "Q2, margins before and after ChatGPT", ["join"]],
+  ["q1_base_rate", "success", "17:09:47.716", "17:09:54.677", "Q1, how often profits grew that fast", ["join"]],
+  ["build_units", "success", "17:09:58.085", "17:14:05.610", "Cut the snippets", ["units"]],
+  ["q1_customer_payoff", "success", "17:14:07.262", "17:14:12.595", "Q1, the profit growth customers need", ["join"]],
+  ["label_sec", "success", "17:14:16.182", "17:15:04.869", "Collect the SEC labels", ["api"]],
+  ["wait_for_call_labels", "success", "17:15:06.018", "17:15:40.932", "Collect the call labels", ["gpu"]],
+  ["keyword_baseline", "success", "17:15:43.550", "17:16:14.529", "Label with the keyword rule", ["units"]],
+  ["stage_table", "success", "17:16:18.189", "17:17:03.313", "Join the labels by company", ["join"]],
+  ["llm_runs", "success", "17:17:04.847", "17:17:38.722", "Compare the models' speed and cost", ["join"]],
+  ["q2_usage", "success", "17:17:42.256", "17:18:02.715", "Q2, the heaviest AI users", ["join"]],
+  ["charts", "success", "17:18:05.566", "17:18:29.627", "Draw the charts and tables", ["join", "bq"]],
+];
+
+function playAirflow() {
+  const w = buildWorld($("world-af"), { counts: false, clickable: false });
+  const secs = (s) => { const [h, m, x] = s.split(":"); return +h * 3600 + +m * 60 + +x; };
+  const T0 = secs(TASKS[0][2]), T1 = secs(TASKS[TASKS.length - 1][3]);
+  const tasks = TASKS.map(([id, state, a, b, what, on]) => ({ id, state, start: secs(a) - T0, end: secs(b) - T0, what, on }));
+
+  // The strip: the whole run in real time, one segment per task that ran.
+  const strip = $("strip");
+  strip.textContent = "";
+  const sw = 1400, sx = (s) => (s / (T1 - T0)) * sw;
+  el(strip, "rect", { x: 0, y: 6, width: sw, height: 20, rx: 6, fill: css("--fill") });
+  for (const t of tasks) if (t.state === "success") t.seg = el(strip, "rect", { x: sx(t.start), y: 6, width: Math.max(2, sx(t.end) - sx(t.start)), height: 20, fill: css("--fill-strong") });
+  for (const [id, text] of [["spark_extract", "Spark, 19 min"], ["q2_event_study", "Q2 test, 52 min"]]) {
+    const t = tasks.find((k) => k.id === id);
+    el(strip, "text", { x: sx(t.start) + 8, y: 48, style: "font-size: 15px; fill: var(--text-secondary)" }, text);
+  }
+  el(strip, "text", { x: sw, y: 48, "text-anchor": "end", style: "font-size: 15px; fill: var(--text-secondary)" }, "The run in real time, 1 h 22 min");
+  const head = el(strip, "rect", { x: 0, y: 0, width: 3, height: 32, rx: 1.5, fill: css("--text") });
+  const fmtTook = (s) => (s < 60 ? `took ${Math.round(s)} s` : `took ${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, "0")} s`);
+
+  // The state of the replay. `idx` is the task on screen: -1 before the
+  // first one, tasks.length once all are done. `since` is when that task
+  // came up, so its clock and its workers animate from then. In `auto` mode
+  // the next task comes up TASK_SECONDS after the last one.
+  let idx = -1, since = 0, auto = false, now = 0, shown = -2, endAt = Infinity;
+  const next = $("af-next"), all = $("af-all");
+  function advance() {
+    if (idx >= tasks.length) return;
+    idx++; since = now;
+    if (idx === tasks.length) {
+      endAt = now; next.disabled = true;
+      all.disabled = false; all.textContent = "Replay"; all.onclick = () => show(3);
+    }
+  }
+  next.disabled = all.disabled = false;
+  all.textContent = "Play the rest";
+  const advanceTo = (n) => { while (idx < n) advance(); };
+  next.onclick = () => { auto = false; advance(); };
+  all.onclick = () => { auto = true; all.disabled = true; advance(); };
+  airflowNext = () => next.click();
+
+  const frame = (t) => {
+    now = t;
+    if (auto && idx < tasks.length && t - since >= TASK_SECONDS) advance();
+    const cur = idx >= 0 && idx < tasks.length ? tasks[idx] : null;
+    const finished = idx >= tasks.length;
+    const real = cur ? cur.start + (cur.end - cur.start) * clamp01((t - since) / TASK_SECONDS) : finished ? T1 - T0 : 0;
+    for (const s of SYSTEMS) w.set(s.id, cur ? cur.state === "success" && cur.on.includes(s.id) : finished, t);
+    w.workers((n) => finished || (cur && cur.on.includes("dataproc") && t - since >= n * 0.08));
+    w.flow(t);
+    for (const s of tasks) if (s.seg) s.seg.setAttribute("fill", s === cur ? css("--accent") : real >= s.end ? css("--navy") : css("--fill-strong"));
+    head.setAttribute("x", Math.min(sw - 3, sx(real)));
+    const m = Math.round(real / 60);
+    $("af-clock").textContent = `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
+    $("af-done").textContent = cur ? idx : finished ? tasks.length : 0;
+    if (idx !== shown) {
+      shown = idx;
+      $("af-label").textContent = idx < 0 ? "Ready" : cur ? (cur.state === "skipped" ? "Skipped on purpose, so the input stays the same" : "Now running") : "Finished";
+      $("af-what").textContent = idx < 0 ? "Press Next step to start task 1 of 23" : cur ? cur.what : "All 23 tasks, from one trigger";
+      $("af-task").textContent = idx < 0 ? "" : cur ? cur.id : "16 ran, 7 skipped, none failed";
+      $("af-took").textContent = cur ? (cur.state === "skipped" ? "" : fmtTook(cur.end - cur.start)) : finished ? "1 h 22 min in all" : "";
+    }
+    // After the last task the data keeps flowing a moment, then the loop stops.
+    return t < endAt + 2;
+  };
+  if (calm.matches) { advanceTo(tasks.length); frame(1); return; }
+  loop(frame);
+}
+let airflowNext = () => {};
+
+/* ---------------------------------------------------------------- switching */
+const VIEWS = [
+  { caption: "118.3 GB of SEC reports and a 65 GB table of earnings calls pass through these machines and end as 23 tables.", play: playWorld },
+  { caption: "Spark cuts the 51,829 reports into 400 pieces and spreads them over 8 workers, which search them side by side. Each grey dot is one report.", play: playSpark },
+  { caption: "Public *SEC* snippets went to the OpenAI API. Licensed *WRDS* call snippets stayed on our own *vLLM* server, for a twentieth of the cost but twice the time.", play: playLlm },
+  { caption: "Airflow starts all 23 tasks in order from one trigger. This replays the run of 26 Nov 2026.", play: playAirflow },
+];
+let current = -1;
+function show(i) {
+  current = i;
+  document.querySelectorAll(".view").forEach((v, k) => v.classList.toggle("on", k === i));
+  document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", +b.dataset.view === i));
+  setDone(false);
+  const cap = $("caption");
+  // Same *star* markup as the lane text. Built from text nodes, not innerHTML,
+  // so a caption can never inject markup.
+  cap.textContent = "";
+  VIEWS[i].caption.split("*").forEach((part, k) => {
+    if (!part) return;
+    if (k % 2) { const b = document.createElement("mark"); b.textContent = part; cap.append(b); }
+    else cap.append(part);
+  });
+  cap.classList.remove("swap"); void cap.offsetWidth; cap.classList.add("swap");
+  // A view is laid out before it plays, so the Spark canvas knows its size.
+  requestAnimationFrame(() => VIEWS[i].play());
+}
+document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => show(+b.dataset.view)));
+$("replay").addEventListener("click", () => show(current));
+addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (EMBED) {
+    // In the demo, n steps the Airflow run and a focused button keeps its own
+    // Space and Enter. Every other key belongs to the demo, so it is passed up.
+    if (e.key === "n" && current === 3) airflowNext();
+    else if ((e.key === " " || e.key === "Enter") && e.target.closest("button")) return;
+    else parent.postMessage({ systemsKey: e.key }, "*");
+    e.preventDefault();
+    return;
+  }
+  if (/^[0-3]$/.test(e.key)) show(+e.key);
+  else if (e.key === "r") show(current);
+  // A focused button already answers Space itself, so only take Space elsewhere.
+  else if (e.key === " " && current === 3 && !e.target.closest("button")) { e.preventDefault(); airflowNext(); }
+  else if (e.key === "ArrowRight") show(Math.min(3, current + 1));
+  else if (e.key === "ArrowLeft") show(Math.max(0, current - 1));
+});
+addEventListener("resize", () => { if (current === 1) show(1); });
+
+// The demo tells the frame which view to play ({ view: 0 to 3 }) and the
+// size of its own rem, so text here matches the demo's text. { view: -1 }
+// stops the animation when the demo moves to another step. Only messages
+// from the page that holds this frame are taken.
+if (EMBED) {
+  addEventListener("message", (e) => {
+    if (e.source !== parent || !e.data) return;
+    // The demo may start after this frame has loaded and miss the first
+    // "ready", so it asks again with { ping: true }.
+    if (e.data.ping) { parent.postMessage({ systemsReady: true }, "*"); return; }
+    if (typeof e.data.view !== "number") return;
+    if (e.data.rem) document.documentElement.style.fontSize = `${e.data.rem}px`;
+    if (e.data.view < 0) { stopLoop(); current = -1; return; }
+    show(e.data.view);
+  });
+  parent.postMessage({ systemsReady: true }, "*");
+} else {
+  show(0);
+}
+</script>
+</body>
+</html>
