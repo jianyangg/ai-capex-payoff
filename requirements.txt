@@ -44,5 +44,9 @@ wildboottest==0.3.2
 scikit-learn==1.9.1
 matplotlib==3.11.2
 
+# Slides (slides/make_slide_charts.py draws the pictures, slides/build_deck.py builds the deck)
+python-pptx==1.0.2
+pillow==13.0.0
+
 # Tests
 pytest==9.2.0
