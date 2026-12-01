@@ -35,7 +35,7 @@ The course's own dates come from 2026 Lecture 11, slides 2 to 4, checked against
 - [ ] Check the course's Google Sheet (linked in the 13 Nov CourseWorks announcement) for a final-presentation sign-up tab, and add the project's row if one is open. The 21 Sep announcement said sign-up tabs for the proposal and final presentations would be added there.
 - [ ] Write the project information for the course website and send it with the slides before the talk (the upload link is still to be posted).
 - [ ] Fit the demo into the 8-minute slot. The offline replay in `docs/demo/` has 17 steps for its 3-minute clock (`docs/demo/demo.js`), so cut it to 10 to 12, rewrite Step 32 of the execution plan around the replay instead of a live Dataproc job, rehearse with a timer, and record a backup screen capture.
-- [ ] The YouTube video, at most 10 minutes, due 18 Dec. A voice-over of the slides plus the demo recording would do.
+- [ ] The YouTube video, at most 10 minutes, due 18 Dec. The parts, recording steps and upload checklist are in the team's video plan, kept out of the repository.
 - [ ] The Airflow task graph (paper Fig. 7) is at column width, so its task names print small. A wider figure did not fit in 9 pages; recheck if space frees up.
 
 ## Open-source the code (before 18 Dec)
@@ -43,10 +43,10 @@ The course's own dates come from 2026 Lecture 11, slides 2 to 4, checked against
 The code is due on 18 Dec and the paper links to the repository, so these come before the final paper. Do them in this order.
 
 - [ ] Rewrite the WRDS section of the execution plan for a public reader, and check the git history for data files and secrets.
-- [ ] Move the SEC contact email in `config/cloud.yaml` and `config/trial.yaml` to an environment variable, and document it in SETUP.md (Step 31).
-- [ ] Add an MIT LICENSE file that says the WRDS data is not covered, so the code counts as open source.
+- [x] Move the SEC contact email in `config/cloud.yaml` and `config/trial.yaml` to the environment variable `SEC_CONTACT_EMAIL`, documented in SETUP.md (Step 31, 1 Dec 2026). Earlier commits still hold the old address, by the team's choice.
+- [x] Add an MIT LICENSE file that says the WRDS data is not covered, so the code counts as open source (1 Dec 2026).
 - [ ] The clean-machine check of SETUP.md (Step 31 item 4).
-- [ ] Make the repository public.
+- [x] Make the repository public, with the HTML pages served by GitHub Pages (1 Dec 2026).
 
 ## Later, not now
 

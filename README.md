@@ -2,7 +2,7 @@
 
 Is Big Tech's AI spending paying off? This is the final project for EECS E6893 Big Data Analytics (Columbia, Fall 2026) by Jian Yang Lim, Vy Dang and William Deng.
 
-Start with [the paper](paper/main.pdf), [the results explorer](docs/explorer/index.html), [the live demo](docs/demo/index.html) and [the walkthrough](docs/walkthrough.html). The three pages open from a clone by double-clicking, because GitHub shows HTML files as source code.
+Start with [the paper](paper/main.pdf), [the results explorer](https://jianyangg.github.io/ai-capex-payoff/docs/explorer/), [the live demo](https://jianyangg.github.io/ai-capex-payoff/docs/demo/) and [the walkthrough](https://jianyangg.github.io/ai-capex-payoff/docs/walkthrough.html). The three pages run in the browser from these links, which GitHub Pages serves from this repository. In a clone they also open by double-clicking.
 
 ## The answer
 
@@ -181,8 +181,8 @@ No WRDS data went to an AI service we do not run ourselves. Claude never saw a W
 
 ## What is not done yet
 
-- The paper is drafted in [`paper/main.tex`](paper/main.tex) (9 pages, built as [`paper/main.pdf`](paper/main.pdf)). It still needs the three authors' UNIs and the video link, and the repository its link points to is not public yet.
-- The live demo page is built ([`docs/demo/index.html`](docs/demo/index.html)). The slides, the YouTube video and making the code public are not.
+- The paper is drafted in [`paper/main.tex`](paper/main.tex) (9 pages, built as [`paper/main.pdf`](paper/main.pdf)). It still needs the three authors' UNIs and the video link.
+- The live demo page is built ([`docs/demo/index.html`](docs/demo/index.html)). The YouTube video is not.
 
 | Date | Milestone | Status |
 |---|---|---|
