@@ -426,7 +426,7 @@ def build_deck():
     deck = Presentation()
     deck.slide_width = Inches(SLIDE_WIDTH)
     deck.slide_height = Inches(SLIDE_HEIGHT)
-    # The order of the talk. The live demo runs after the labelling slide.
+    # The order of the talk. The live demo runs between the system slide and the labelling slide.
     for make_slide in (title_slide, questions_slide, required_revenue_slide, profit_growth_slide, data_slide,
                        system_slide, labelling_slide, margin_slide, markets_slide, conclusion_slide):
         make_slide(deck)

@@ -73,13 +73,13 @@
 \title{What the AI Builders' Share Prices Require, and Whether Their Customers Are Earning It}
 
 \author{
-\IEEEauthorblockN{Jian Yang Lim \todo{UNI of Jian Yang Lim}}
+\IEEEauthorblockN{Jian Yang Lim (jl7590)}
 \IEEEauthorblockA{Columbia University}
 \and
-\IEEEauthorblockN{Vy Dang \todo{UNI of Vy Dang}}
+\IEEEauthorblockN{Vy Dang (vkd2108)}
 \IEEEauthorblockA{Columbia University}
 \and
-\IEEEauthorblockN{William Deng \todo{UNI of William Deng}}
+\IEEEauthorblockN{William Deng (wd2341)}
 \IEEEauthorblockA{Columbia University}
 }
 
@@ -119,7 +119,7 @@ The paper makes two contributions beyond the answers to Q1 to Q3.
 
 \textbf{Top-down AI spending gaps.} Cahn at Sequoia~\cite{cahn2024sequoia} scaled Nvidia's revenue up to what end customers must pay and arrived at a \$600bn revenue gap in mid-2024. Goldman Sachs~\cite{goldman2024genai} collected views on whether about \$1tn of spending would earn a return. Both start from spending rather than market prices, and neither asks whether the buyers of AI gain.
 
-\textbf{Which jobs and firms AI touches.} Eloundou et al.~\cite{eloundou2024gpts,eloundou2023gpts} rate how much of each job's tasks a large language model can do, and Felten, Raj and Seamans~\cite{felten2021aioe,felten2023language} score exposure from the abilities each job needs. Eisfeldt, Schubert and Zhang~\cite{eisfeldt2023genai} find that share prices of firms with more exposed workforces rose after ChatGPT. That is a change in expectations, and Q2 asks whether results followed. Babina et al.~\cite{babina2024ai} find that firms that invested more in AI grew more, mainly through new products. Studies of single tasks find large gains~\cite{brynjolfsson2025work,noy2023experimental}, but Acemoglu~\cite{acemoglu2025simple} scales them up to the economy and finds at most 0.66\% more total factor productivity over ten years.
+\textbf{Which jobs and firms AI touches.} Eloundou et al.~\cite{eloundou2024gpts} rate how much of each job's tasks a large language model can do, and Felten, Raj and Seamans~\cite{felten2021aioe,felten2023language} score exposure from the abilities each job needs. Eisfeldt, Schubert and Zhang~\cite{eisfeldt2023genai} find that share prices of firms with more exposed workforces rose after ChatGPT. That is a change in expectations, and Q2 asks whether results followed. Babina et al.~\cite{babina2024ai} find that firms that invested more in AI grew more, mainly through new products. Studies of single tasks find large gains~\cite{brynjolfsson2025work,noy2023experimental}, but Acemoglu~\cite{acemoglu2025simple} scales them up to the economy and finds at most 0.66\% more total factor productivity over ten years.
 
 \textbf{Labelling text with language models.} Hassan et al.~\cite{hassan2019political} showed that earnings-call text can measure a firm's exposure to political risk quarter by quarter. Gilardi et al.~\cite{gilardi2023chatgpt} and Bermejo et al.~\cite{bermejo2025llms} found that language models matched expert labels better than paid human coders. These studies compare models with human coders on existing coding tasks. We use a model to build a new measure, an ordered stage of AI use per passage, and turn it into a quarterly panel of firms.
 
@@ -151,7 +151,7 @@ Debt prices & Bond trades (TRACE) and the price of insuring debt (CDS, from Mark
 Annual and quarterly reports & 51,829 reports (10-K and 10-Q) of the study firms, 2019 to 2026, 118.3 GB of HTML & AI labels \\
 \midrule
 \multicolumn{3}{@{}l}{\textbf{Public statistics and the builders' own pages}} \\
-Jobs by industry & US job counts by industry, May 2022, and AI exposure ratings of jobs~\cite{eloundou2023gpts,felten2023language} & Q2 \\ \addlinespace[3pt]
+Jobs by industry & US job counts by industry, May 2022, and AI exposure ratings of jobs~\cite{eloundou2024gpts,felten2023language} & Q2 \\ \addlinespace[3pt]
 National accounts & US corporate profits, inflation, Treasury yields, output and output per hour, 1947 to 2025 & Q1 \\ \addlinespace[3pt]
 Builders' reports & AI revenue figures and the US share of revenue, read by hand & Q1 \\
 \bottomrule
@@ -164,7 +164,7 @@ Builders' reports & AI revenue figures and the US share of revenue, read by hand
 
 \textbf{Company panel.} A pandas script builds the three outcomes Q2 tests, with one row per firm per calendar quarter from 2019 Q1. Operating margin is operating income before depreciation divided by sales, bounded to $[-1, 1]$ so that a firm with almost no sales cannot dominate the average. Revenue per employee is yearly sales over yearly staff, in logs, since staff counts are reported once a year. Forecast revisions are analysts raising their earnings forecast minus those cutting it, per 100 analysts, averaged over the quarter. We clip revenue per employee and forecast revisions at their 1st and 99th percentiles, so that a handful of extreme values cannot drive the result. Quarters with zero or negative sales are dropped.
 
-\textbf{AI exposure score.} Each industry gets a score for how much of its workers' tasks a language model could do. Industries are 4-digit NAICS codes, the US industry classification (e.g. 5132 is software publishers). An industry's score is the average of its jobs' exposure ratings from Eloundou et al.~\cite{eloundou2023gpts}, where people rated each job's tasks, weighted by the US job counts of May 2022, before ChatGPT. Firms in the top third of the score are the high-AI group (563 firms in the main test) and firms in the bottom third the low-AI group (588 firms). We leave the middle third out of the main test. Two other ratings serve as checks, the same paper's ratings made by GPT-4, and a score from Felten, Raj and Seamans~\cite{felten2023language} built from the abilities each job needs.
+\textbf{AI exposure score.} Each industry gets a score for how much of its workers' tasks a language model could do. Industries are 4-digit NAICS codes, the US industry classification (e.g. 5132 is software publishers). An industry's score is the average of its jobs' exposure ratings from Eloundou et al.~\cite{eloundou2024gpts}, where people rated each job's tasks, weighted by the US job counts of May 2022, before ChatGPT. Firms in the top third of the score are the high-AI group (563 firms in the main test) and firms in the bottom third the low-AI group (588 firms). We leave the middle third out of the main test. Two other ratings serve as checks, the same paper's ratings made by GPT-4, and a score from Felten, Raj and Seamans~\cite{felten2023language} built from the abilities each job needs.
 
 \textbf{The new AI-stage dataset.} This dataset says how far each firm has got with AI in each quarter. The labelled passages (Section~\ref{sec:labelling}) give each firm a stage in each quarter, in the order \none{} $<$ \talks{} $<$ \testing{} $<$ \using{}. \talks{} means the text only mentions AI as a trend, risk or plan. \testing{} means a pilot or a product not yet on sale. \using{} means AI runs in the firm's own operations or in a product customers can buy. A firm's stage in a quarter is the higher of its filing stage and its call stage, and a quarter with a filing but no AI passage is \none{}. The result covers 52,054 quarters of 1,762 firms, and 1,141 firms reach \using{} at least once. The share of these quarters at \using{} rose every year, from 12.0\% in 2022 to 17.3\% in 2023, 22.9\% in 2024 and 28.3\% in 2025.
 
@@ -547,7 +547,7 @@ The label reference is a language model, so it may share blind spots with the mo
 \section{Conclusion}
 % =====================================================================
 
-For AI spending to pay off at the level the builders' share prices assume, US company profits must grow faster than they ever have when starting from a record high. In the middle case the five builders would sell \$3.2tn of AI a year by 2035, about 50 times the AI revenue Microsoft and Amazon report today and about 7 times what the four big cloud businesses sell now. US businesses would pay \$1.92 of every \$100 of their sales for it, and to earn that back their profits would have to grow 6.2\% a year after inflation to 2035. That happened in only 2 of 70 nine-year stretches since 1947, and both started from a slump. Early signs point the right way. Customers are adopting AI quickly, and margins at AI-exposed firms rose 2.1 points more than at other firms, against the roughly 1 point needed. That gap could still be chance. Share, bond and CDS prices show no measurable reaction when the builders spend more than expected.
+For AI spending to pay off at the level the builders' share prices assume, US company profits must grow faster than they ever have when starting from a record high. In the middle case the five builders would sell \$3.2tn of AI a year by 2035, about 50 times the AI revenue Microsoft and Amazon report today and about 7 times what the four big cloud businesses sell now. US businesses would pay \$1.92 of every \$100 of their sales for it, and to earn that back their profits would have to grow 6.2\% a year after inflation to 2035. That happened in only 2 of 70 nine-year stretches since 1947, and both started from a slump. Early signs point the right way. Customers are adopting AI quickly, and margins at AI-exposed firms rose 2.1 points more than at other firms, against the roughly 1 point needed. That gap could still be chance. Surveys of firms show the same small effect. Nearly 9,000 executives in seven countries report that AI added only about 0.2\% a year to labour productivity growth over the past three years~\cite{yotzov2026firm}. In McKinsey's 2026 survey, 80\% of 1,719 respondents said AI made them more productive, but only 37\% said it had added anything to their firm's profit, the same share as in 2025~\cite{mckinsey2026state}. Share, bond and CDS prices show no measurable reaction when the builders spend more than expected.
 
 Future work could re-run Q2 each quarter through Airflow to track the margin gap, give the call labels a blind test, and add foreign and private buyers of AI to Q1.
 
