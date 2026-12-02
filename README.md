@@ -8,39 +8,39 @@ Start with [the paper](paper/main.pdf), [the results explorer](https://jianyangg
 
 **Not visibly yet. For it to pay off at the level today's share prices assume, US company profits must grow faster than they ever have when starting from a record high.**
 
-- **What the share prices require (Q1).** The share prices of Microsoft, Alphabet, Amazon, Meta and Oracle (called the five builders below) on 23 Nov 2026 only make sense if AI brings them $1.7tn to $6.8tn of revenue a year by 2035, $3.2tn in the middle case. No US company of similar size has kept up that growth for nine years since 1980. In the middle case, US businesses would pay about $1.3tn for AI in 2035, so their profits would have to grow 6.2% a year after inflation for nine years, against the usual 3.3%. That happened in only 2 of the 70 nine-year stretches since 1947, namely 1958 to 1967 (7.1%) and 2001 to 2010 (6.9%). Both started from a dip, so part of their growth may be a rebound. The AI case has no such head start, since it starts from 2025, when profits were the highest on record.
-- **Whether customers are gaining (Q2).** Companies are adopting AI fast. Counting each company once per quarter, the share whose filings or calls show AI in regular use rose from 12.0% in 2022 to 28.3% in 2025. But firms in AI-exposed industries show no clear gain since ChatGPT (operating margin +2.1 points, p 0.16). The heaviest users are ahead by 7.8% on revenue per employee, a link rather than proof.
+- **What the share prices require (Q1).** The share prices of Microsoft, Alphabet, Amazon, Meta and Oracle (called the five builders below) on 23 Nov 2026 only make sense if AI brings them $1.7tn to $6.8tn of revenue a year by 2035, $3.2tn in the middle case. No US firm of similar size has kept up that growth for nine years since 1980. In the middle case, US businesses would pay about $1.3tn for AI in 2035, so their profits would have to grow 6.2% a year after inflation for nine years, against the usual 3.3%. That happened in only 2 of the 70 nine-year stretches since 1947, namely 1958 to 1967 (7.1%) and 2001 to 2010 (6.9%). Both started just after a fall in profits, so part of their growth may be a rebound. The AI case has no such head start, since it starts from 2025, when profits were the highest on record.
+- **Whether customers are gaining (Q2).** Firms are adopting AI fast. Counting each firm once per quarter, the share whose filings or calls show AI in regular use rose from 12.0% in 2022 to 28.3% in 2025. But firms in AI-exposed industries show no clear gain since ChatGPT (operating margin +2.1 points, p 0.16). The heaviest users are ahead by 7.8% on revenue per employee, a link rather than proof.
 - **Whether investors react (Q3).** Shareholders and lenders show no measurable reaction to the builders spending more than analysts expected.
 
 So AI spending has not visibly paid off yet, and it is too early to rule out that it will. The middle case asks the five builders to sell about 50 times the AI revenue Microsoft and Amazon report today, and asks US profits to grow faster than they ever have from a record high. Margins at AI-exposed firms are 2.1 points ahead against the roughly 1 point needed, but that could still be chance, so the margin gap is the number to watch as new quarters arrive.
 
 ## How we answered it
 
-The project reads SEC filings, earnings calls and market data for 1,764 US companies. A Spark job pulls the passages that mention AI out of the filings. Language models then label how far each company has got with AI, from only talking about it to using it in regular work. The analysis uses those labels and the companies' results to answer three questions:
+The project reads SEC filings, earnings calls and market data for 1,764 US firms. A Spark job pulls the passages that mention AI out of the filings. Language models then label how far each firm has got with AI, from only talking about it to using it in regular work. The analysis uses those labels and the firms' results to answer three questions:
 
-1. **Q1.** How much AI revenue do the share prices of Microsoft, Alphabet, Amazon, Meta and Oracle require, and has any large company ever grown that fast?
-2. **Q2.** Did companies in AI-exposed industries pull ahead after ChatGPT's release on 30 Nov 2022, and do the companies that actually use AI do better than the ones that don't?
-3. **Q3.** Do shareholders and lenders react when these companies spend more than analysts expected?
+1. **Q1.** How much AI revenue do the share prices of Microsoft, Alphabet, Amazon, Meta and Oracle require, and has any large firm ever grown that fast?
+2. **Q2.** Did firms in AI-exposed industries pull ahead after ChatGPT's release on 30 Nov 2022, and do the firms that actually use AI do better than the ones that don't?
+3. **Q3.** Do shareholders and lenders react when these firms spend more than analysts expected?
 
 ## What the full run found
 
-Every number below comes from the full run and is in a table in `results/`. The trial's number is given next to it where the two differ, since 106 companies are far fewer than 1,764 and some trial results moved. All p-values come from the scripts named in [SETUP.md](SETUP.md), step 7, and are wild cluster bootstrap p-values unless stated.
+Every number below comes from the full run and is in a table in `results/`. The trial's number is given next to it where the two differ, since 106 firms are far fewer than 1,764 and some trial results moved. All p-values come from the scripts named in [SETUP.md](SETUP.md), step 7, and are wild cluster bootstrap p-values unless stated.
 
 ### The AI labels
 
 109,419 AI passages were labelled with a stage. `gpt-6-luna` labelled the 57,407 passages from SEC filings, and Qwen3-8B, run on our own Colab GPU, labelled the 52,012 from earnings calls, since call text is licensed and may not go to a hosted model. On 250 SEC test passages, the model got 81.2% of stages right (Cohen's kappa 0.605, i.e. agreement beyond what chance would give), against 58.4% (kappa 0.076) for fixed keyword rules. The plan's bar was a kappa of 0.7, so the labels fall short of it, and the paper reports that as it is. The reference labels for the test come from Claude Fable 5.2 working blind from the labelling guide, a team decision in place of labelling by hand. Call labels have no blind test. The model is cautious. It calls 49 test passages `using` (AI in regular use for a named purpose) where the reference has 66, and 43 of its 49 are right. So it misses about a third of real users. Those firms end up counted as non-users, which probably makes every gap between users and non-users below smaller than it really is.
 
-Counting each company once per quarter, the share at `using` rose every year, from 12.0% in 2022 to 17.3% in 2023, 22.9% in 2024 and 28.3% in 2025. 2026 is left out of that comparison because only part of the year is reported so far. 1,141 of the 1,762 labelled firms reach `using` at least once ([`stage_by_industry_quarter.csv`](results/stage_by_industry_quarter.csv)).
+Counting each firm once per quarter, the share at `using` rose every year, from 12.0% in 2022 to 17.3% in 2023, 22.9% in 2024 and 28.3% in 2025. 2026 is left out of that comparison because only part of the year is reported so far. 1,141 of the 1,762 labelled firms reach `using` at least once ([`stage_by_industry_quarter.csv`](results/stage_by_industry_quarter.csv)).
 
 ### Q1. What the share prices require
 
 | | Full run | Trial |
 |---|---|---|
 | AI revenue a year needed by 2035 to justify the five builders' prices | $1.7tn to $6.8tn (prices of 23 Nov 2026) | $1.6tn to $6.5tn (prices of 20 Nov 2026) |
-| Of 506 companies with at least $31bn of real sales in some year since 1980, how many kept 20% real growth a year for 9 years | 12 | 12 |
+| Of 506 firms with at least $31bn of real sales in some year since 1980, how many kept 20% real growth a year for 9 years | 12 | 12 |
 | The most the five largest firms ever sold together in one year | $3.05tn (2025 dollars, in 2012) | Same |
 
-The required revenue is at the level of the five largest firms' all-time record combined sales, and almost no large company has ever grown fast enough to get there.
+The required revenue is at the level of the five largest firms' all-time record combined sales, and almost no large firm has ever grown fast enough to get there.
 
 ### From the builders' revenue to their customers' profits
 
@@ -52,7 +52,7 @@ The required revenue is at the level of the five largest firms' all-time record 
 | Central | $1.34tn | $1.92 | 28% | 6.2% | 3% (2 of 70) |
 | High | $3.77tn | $5.42 | 105% | 11.9% | None |
 
-The two stretches that reached the central case's 6.2% are 1958 to 1967 (7.1%, the best on record) and 2001 to 2010 (6.9%). Both started from a dip. In dollars, profits fell 11% in 1958 and 5% in 2001, so part of each stretch's growth may be a rebound. The AI case starts from 2025, when profits were the highest on record ($4.02tn), so it has no such head start and the bar is harder than the count of 2 suggests (BEA corporate profits, FRED `A051RC1A027NBEA`). Fast profit growth did not always lift share prices. After inflation, the S&P 500 rose 6.2% a year in 1958 to 1967 but fell 2.8% a year in 2001 to 2010, since it started just after the dot-com peak of 2000 (Robert Shiller's free monthly S&P 500 data). The results explorer draws both lines since 1947, from [`q1_profits_and_prices.csv`](results/q1_profits_and_prices.csv). In the high case profits would have to double, which has never happened.
+The two stretches that reached the central case's 6.2% are 1958 to 1967 (7.1%, the best on record) and 2001 to 2010 (6.9%). Both started just after a fall in profits. Profits fell 11% in 1958 and 5% in 2001, so part of each stretch's growth may be a rebound. The AI case starts from 2025, when profits were the highest on record ($4.02tn), so it has no such head start and the bar is harder than the count of 2 suggests (BEA corporate profits, FRED `A051RC1A027NBEA`). Fast profit growth did not always lift share prices. After inflation, the S&P 500 rose 6.2% a year in 1958 to 1967 but fell 2.8% a year in 2001 to 2010, since it started just after the dot-com peak of 2000 (Robert Shiller's free monthly S&P 500 data). The results explorer draws both lines since 1947, from [`q1_profits_and_prices.csv`](results/q1_profits_and_prices.csv). In the high case profits would have to double, which has never happened.
 
 The profit figures count the gain before the AI bill is paid, i.e. the extra cash flow AI must create. Profits are BEA corporate profits (FRED `A051RC1A027NBEA`), projected to 2035 at their own 1995 to 2025 growth. As a cross-check in productivity terms, the central case needs output per hour worked to grow about 0.5 points a year faster, about a third of the extra growth of the 1995 to 2004 computer and internet boom. The chart is [`q1_customer_payoff`](results/figures/q1_customer_payoff.png), and the tables are [`q1_customer_payoff.csv`](results/q1_customer_payoff.csv), [`q1_profit_growth_history.csv`](results/q1_profit_growth_history.csv) and [`q1_productivity_history.csv`](results/q1_productivity_history.csv). The Q1 charts are [`q1_required_path`](results/figures/q1_required_path.png), [`q1_base_rate`](results/figures/q1_base_rate.png) and [`q1_level_check`](results/figures/q1_level_check.png).
 
@@ -73,7 +73,7 @@ The AI labels show who actually adopted. Among the most exposed firms, counting 
 
 ### Q3. Do shareholders and lenders react?
 
-None of the 40 estimates has a clustered p-value below 0.05, and the smallest is 0.25, the same answer as in the trial. The estimates cover share price, CDS (the price of insuring a company's debt) and bond reactions to capital spending above the analysts' forecast, for 22 builders (the five plus chip, server, network and data-centre firms), for all events and for heavy and light borrowers ([`q3_reactions`](results/figures/q3_reactions.png)). With a few hundred events the intervals are wide, so moderate reactions cannot be ruled out.
+None of the 40 estimates has a clustered p-value below 0.05, and the smallest is 0.25, the same answer as in the trial. The estimates cover share price, CDS (the price of insuring a firm's debt) and bond reactions to capital spending above the analysts' forecast, for 22 builders (the five plus chip, server, network and data-centre firms), for all events and for heavy and light borrowers ([`q3_reactions`](results/figures/q3_reactions.png)). With a few hundred events the intervals are wide, so moderate reactions cannot be ruled out.
 
 ## How the system is built
 
@@ -84,7 +84,7 @@ None of the 40 estimates has a clustered p-value below 0.05, and the smallest is
 | Pull company, call and lender data | SQL on WRDS | Laptop | 1,764 firms, 2019 to 2026 |
 | Label SEC passages | `gpt-6-luna` through the OpenAI API | Laptop | 57,407 passages, about 4.9 a second |
 | Label call passages | Qwen3-8B on vLLM | Colab, one L4 GPU | 52,012 passages, 2.43 a second |
-| Analysis | pandas, pyfixest, SciPy | Laptop | 52,054 rows, one per company and quarter |
+| Analysis | pandas, pyfixest, SciPy | Laptop | 52,054 rows, one per firm and quarter |
 | Run every step in order | Airflow 2.10.5 | Laptop | 23 tasks, of which 16 ran and the 7 download tasks were skipped on purpose, 1 h 22 min ([screenshot](docs/screenshots/airflow_cloud_run.png)) |
 | Query the results | BigQuery | Google Cloud | 23 public tables, dataset `capex` |
 
@@ -111,7 +111,7 @@ Four times the CPUs made the job twice as fast, at almost twice the cost per GB.
 
 ## Run it yourself
 
-Follow [SETUP.md](SETUP.md) to install the code and run every step, on a laptop or on Google Cloud. The same code ran twice. The laptop trial (14 to 23 Nov 2026) used 106 companies, i.e. the 6 Big Tech firms plus 100 drawn at random. The full run on Google Cloud (24 to 26 Nov 2026) used all 1,764 study firms. Only a settings file differs between the two. The WRDS steps need your own WRDS account.
+Follow [SETUP.md](SETUP.md) to install the code and run every step, on a laptop or on Google Cloud. The same code ran twice. The laptop trial (14 to 23 Nov 2026) used 106 firms, i.e. the 6 Big Tech firms plus 100 drawn at random. The full run on Google Cloud (24 to 26 Nov 2026) used all 1,764 study firms. Only a settings file differs between the two. The WRDS steps need your own WRDS account.
 
 ## How to read this repository
 
@@ -149,7 +149,7 @@ Other places to look:
 | `src/ingest/` | Scripts that download SEC filings and public files, and pull tables from WRDS |
 | `src/spark/` | The Spark job that pulls AI passages out of the filings, and its checks |
 | `src/llm/` | The labelling prompt and scripts (live and Batch API), the keyword baseline, the accuracy check and the stage table |
-| `src/analysis/` | The company panel, one script for each question, the Spark speed test's and labelling runs' tables, and `paper_stats.py`, which works out the paper's intervals and tests |
+| `src/analysis/` | The firm panel, one script for each question, the Spark speed test's and labelling runs' tables, and `paper_stats.py`, which works out the paper's intervals and tests |
 | `src/charts/` | `make_charts.py`, which draws every figure (with `--paper`, the paper's figures in its STIX font), `build_explorer.py`, which bundles the public result tables into the explorer page, `build_demo.py`, which does the same for the live demo page, and `load_bigquery.py` |
 | `dags/` | The Airflow pipeline |
 | `scripts/` | The Dataproc scripts for the Spark job and the Spark speed test |
@@ -167,7 +167,7 @@ Other places to look:
 Most of the data comes from WRDS (Wharton Research Data Services) under Columbia's licence, so four rules apply to everything this repository holds or publishes.
 
 - No WRDS data goes into git. `.gitignore` keeps out `data/`, every Parquet file and every CSV file except the labelling files, `data_public/` and the result tables.
-- Every published number is a total over at least 5 companies, and smaller groups are dropped, counts included. Each analysis script, each chart, the explorer build and the BigQuery loader check this before writing.
+- Every published number is a total over at least 5 firms, and smaller groups are dropped, counts included. Each analysis script, each chart, the explorer build and the BigQuery loader check this before writing.
 - Earnings-call text is WRDS data, so it is only ever read by a model we run ourselves (Qwen3-8B in Colab). Text from SEC filings is public and goes to a hosted model.
 - Quotes come from SEC filings and company investor pages only, never from earnings calls.
 

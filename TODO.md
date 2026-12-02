@@ -28,10 +28,11 @@ Everything left until the end of the project. Step numbers are those of [`docs/e
 
 The course's own dates come from 2026 Lecture 11, slides 2 to 4, checked against the course page and CourseWorks on 30 Nov. The talk is on Fri 11 Dec in Mudd 833, in one of two sessions (4:10 to 6:40 pm or 7 to 9:30 pm, still marked TBD). Each group gets about 8 minutes including the demo and questions, with at most 10 slides, and must stay for its whole session. The professor's attendance policy (CourseWorks, 15 Sep) expects every team member onsite for the final presentation. The slides and project information go to the course website before the talk. The paper (IEEE double column, fewer than 10 pages), the code and a YouTube video of at most 10 minutes are due Fri 18 Dec, through a link still to be posted.
 
-- [ ] Fill in the paper's 5 placeholders, which the draft build counts on page 1. These are the three authors' UNIs (waiting on Vy and William), the video link, and making the repository at the paper's link (github.com/jianyangg/ai-capex-payoff) public. If the code is released as a new clean repository instead (Step 31), the link changes too.
+- [x] Fill in the authors' UNIs and make the repository at the paper's link public (1 Dec 2026).
+- [ ] Fill in the paper's last placeholder, the YouTube link.
 - [ ] Then set `\finaltrue` in `paper/main.tex`, so the red "Draft build" box goes and the build refuses any placeholder left.
 - [ ] Submit the final paper (due 18 Dec); it is 9 pages (Step 30). The submission link is still to be posted.
-- [ ] Slides for 11 Dec, at most 10, one for each point the talk is graded on: goal and novelty, data and the three Vs (say what velocity means here: new filings and calls each quarter, and the Airflow re-run), what was hard, methods, the system (reuse paper Fig. 6 and the Dataproc and Spark screenshots), and the demo. For data, also say that the AI-stage table is a new dataset, since the rubric asks whether the data is new or existing.
+- [x] Slides for 11 Dec, in `slides/ai-capex-payoff-slides.pdf` (10 slides), with the talk script in `slides/speaker-notes.md`, kept out of the repository. The brief was at most 10, one for each point the talk is graded on: goal and novelty, data and the three Vs (say what velocity means here: new filings and calls each quarter, and the Airflow re-run), what was hard, methods, the system (reuse paper Fig. 6 and the Dataproc and Spark screenshots), and the demo. For data, also say that the AI-stage table is a new dataset, since the rubric asks whether the data is new or existing.
 - [ ] Check the course's Google Sheet (linked in the 13 Nov CourseWorks announcement) for a final-presentation sign-up tab, and add the project's row if one is open. The 21 Sep announcement said sign-up tabs for the proposal and final presentations would be added there.
 - [ ] Write the project information for the course website and send it with the slides before the talk (the upload link is still to be posted).
 - [ ] Fit the demo into the 8-minute slot. The offline replay in `docs/demo/` has 17 steps for its 3-minute clock (`docs/demo/demo.js`), so cut it to 10 to 12, rewrite Step 32 of the execution plan around the replay instead of a live Dataproc job, rehearse with a timer, and record a backup screen capture.
@@ -42,7 +43,8 @@ The course's own dates come from 2026 Lecture 11, slides 2 to 4, checked against
 
 The code is due on 18 Dec and the paper links to the repository, so these come before the final paper. Do them in this order.
 
-- [ ] Rewrite the WRDS section of the execution plan for a public reader, and check the git history for data files and secrets.
+- [x] Check the git history for data files and secrets (1 Dec 2026). No call text, call ids or WRDS files were found.
+- [ ] Rewrite the WRDS section of the execution plan for a public reader.
 - [x] Move the SEC contact email in `config/cloud.yaml` and `config/trial.yaml` to the environment variable `SEC_CONTACT_EMAIL`, documented in SETUP.md (Step 31, 1 Dec 2026). Earlier commits still hold the old address, by the team's choice.
 - [x] Add an MIT LICENSE file that says the WRDS data is not covered, so the code counts as open source (1 Dec 2026).
 - [ ] The clean-machine check of SETUP.md (Step 31 item 4).
@@ -50,6 +52,6 @@ The code is due on 18 Dec and the paper links to the repository, so these come b
 
 ## Later, not now
 
-- [ ] Update the test count in the README's AI assistance section from 631 to 635 (that section is kept word for word, so only with the team's OK).
+- [ ] Update the test count in the README's AI assistance section to the current 637 (that section is kept word for word, so only with the team's OK).
 - [ ] Pin the vLLM version in `notebooks/label_calls_colab.ipynb`, the one package without a pinned version.
 - [ ] Delete the WRDS data from the bucket and from every laptop at the end of term, as the WRDS licence asks. The trial's public results in `results/trial/` are not WRDS data and stay.
