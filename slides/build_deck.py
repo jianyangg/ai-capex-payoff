@@ -260,6 +260,8 @@ def questions_slide(deck):
 def required_revenue_slide(deck):
     # $3.2tn, $1.7tn to $6.8tn, 18 paths, 23 Nov 2026, "none since 1980": paper, Abstract and
     # Results "Q1. What the share prices require". "About 50 times": paper, Conclusion.
+    # Railways: paper, Results Q1 (Odlyzko 2010). Revenue went from 6m pounds in 1845 to 15m in 1852,
+    # while share prices implied 60m by 1850 or 1852.
     slide = new_slide(deck, "Q1", "What the share prices assume",
                       "We worked backwards from the share prices on 23 Nov 2026 to the AI revenue "
                       "that would justify them (a reverse DCF)")
@@ -270,8 +272,9 @@ def required_revenue_slide(deck):
     add_rows(slide, 5.05, [
         ("Range", "$1.7tn to $6.8tn across the 18 cases we tried"),
         ("Today", "About 50 times the AI revenue Microsoft and Amazon report now"),
-        ("History", "No US company this size has grown that fast for nine years since 1980"),
-    ], row_height=0.6, size=SMALL_SIZE, label_width=1.7)
+        ("Since 1980", "No US company this size has grown that fast for nine years"),
+        ("Railways", "British investors in 1845 priced in 39% to 58% a year. Revenue grew 14%"),
+    ], row_height=0.5, size=SMALL_SIZE, label_width=1.7)
 
 
 def profit_growth_slide(deck):
@@ -404,7 +407,7 @@ def conclusion_slide(deck):
     add_rows(slide, 2.55, [
         (QUESTIONS[0][1], "US profits must grow faster than they ever have from a record high"),
         (QUESTIONS[1][1], "Margins rose 2.1 points more, about 1 was needed, maybe chance"),
-        (QUESTIONS[2][1], "Shares, bonds and debt insurance show no measurable reaction"),
+        (QUESTIONS[2][1], "No measurable reaction, so markets aren't worried yet"),
     ], row_height=0.8, size=SMALL_SIZE, label_width=4.1, label_colour=TEXT)
     # End on what would change the answer rather than a "Questions?" card:
     # the margin gap is already above the 1 point needed, but p = 0.16, so it
@@ -414,10 +417,14 @@ def conclusion_slide(deck):
     add_text(slide, MARGIN_X, 5.1, CONTENT_WIDTH, 0.5,
              "Watch the margin gap. If it lasts, the answer changes",
              26, bold=True, colour=ACCENT)
-    add_text(slide, MARGIN_X, 5.85, CONTENT_WIDTH, 0.6,
-             "Limits. The required revenue rests on assumed discount rates and margins, and the AI labels "
-             "were checked against another language model, not against people.",
-             SMALL_SIZE, colour=TEXT_SECONDARY, line_spacing=1.2)
+    # Electricity: paper, Conclusion (David 1990). A slow start has happened before, which is
+    # why "not visibly yet" is not the same as "never".
+    add_text(slide, MARGIN_X, 5.7, CONTENT_WIDTH, 0.4,
+             "Electricity took four decades to lift factory productivity. Share prices give AI until 2035",
+             SMALL_SIZE, colour=TEXT)
+    add_text(slide, MARGIN_X, 6.2, CONTENT_WIDTH, 0.4,
+             "Limits. Assumed discount rates and margins, and labels checked by a model, not by people",
+             SMALL_SIZE, colour=TEXT_SECONDARY)
     add_text(slide, MARGIN_X, 6.75, CONTENT_WIDTH, 0.3,
              "Code and demo at github.com/jianyangg/ai-capex-payoff", SMALL_SIZE, colour=TEXT_TERTIARY)
 

@@ -72,6 +72,7 @@
   <tr><td><strong>Q3</strong> Do shareholders and lenders react when the builders spend more than analysts expected?</td><td>23 AI builders, i.e. the five plus chip, server, network and data-centre firms such as Nvidia, Broadcom and Equinix</td><td>How share prices, bond prices and the price of insuring the firms' debt move when a builder announces its spending</td></tr>
 </table>
 <p>Q1 works out how big the bill is and what customers must earn to pay it. Q2 checks whether those customers are getting value from AI yet. Q3 checks whether the people paying for the buildout, i.e. shareholders and lenders, are worried.</p>
+<p>The bill is large by historical standards too. Van Nieuwerburgh (NBER working paper 35865, 2026) expects US AI spending to average 3.22% of GDP a year over 2025 to 2032. US railroads took 2.24% of GDP in 1870 to 1890, telecom and fibre 1.10% in 1996 to 2003, and electrification 0.50% in 1905 to 1925.</p>
 
 <!-- ============================================================ -->
 <h2 id="pipeline">How the steps fit together</h2>
@@ -345,6 +346,7 @@
   <tr><td>$234bn</td><td class="num">27</td><td class="num">0</td><td class="num">0</td></tr>
 </table>
 <p>For the five builders, the required real growth is 43% to 65% a year from the $62bn start, or 13% to 30% from the $469bn start. A second version that adds Nvidia needs up to 72%. No comparable firm has ever grown that fast, in any of the 36 settings we tried. Since 0 of the 27 very large firms did it, we can say with 95% confidence that fewer than 10.5% of such firms would manage it.</p>
+<p>A whole industry has been priced for growth like this before. In 1845 British railways earned £6m a year, and their share prices implied £60m by 1850 or 1852, i.e. 39% to 58% a year. Revenue reached £15m in 1852, or 14% a year. It passed £60m only decades later, with £109.4m in 1905 (Odlyzko, "Collective hallucinations and inefficient markets", 2010).</p>
 <figure>
 <img src="../results/figures/q1_base_rate.png" alt="Base rate chart">
 <figcaption>The required growth, in orange, is far higher than anything large firms have achieved.</figcaption>
@@ -463,6 +465,7 @@
   <tr><td>Analyst forecast revisions</td><td class="num">+2.7 points</td><td class="num">−1.8 to 7.3</td><td class="num">0.29</td><td class="num">6.5 points</td></tr>
 </table>
 <p>None of the three outcomes moves by a statistically significant amount, and none passes the equivalence test either. So the result is open, and it doesn't show that AI had no effect. The full run can detect a margin effect of 3.5 points, against 7.8 points in the laptop trial of 70 firms. That is more than twice as sharp, but still too coarse to catch small effects. The margin gap of +2.1 points also shows no sign yet that AI costs are cutting into margins.</p>
+<p>A slow start is not new. Electricity raised US factory productivity only from the early 1920s, about four decades after the first central power station (Paul David, American Economic Review, 1990). Today's share prices give AI until 2035, 13 years after ChatGPT.</p>
 <figure>
 <img src="../results/figures/q2_event_study.png" alt="Event study chart">
 <figcaption>Each dot is the gap between the two groups in that quarter, minus the gap's average before ChatGPT. The grey band covers effects too small for the data to detect.</figcaption>
@@ -497,6 +500,7 @@
 <p>If the AI buildout is a bad bet, shareholders and lenders should get nervous when a builder spends more than analysts expected. Q3 checks whether they do.</p>
 
 <h3>How the test works</h3>
+<p>Q3 uses 23 builders rather than the five from Q1, for three reasons. Five firms are too few to cluster errors by firm, i.e. to allow for one firm's events being related to each other. They would leave only 4 other firms to compare each bond and CDS move against. And they can't be split into heavy and light borrowers with at least 5 firms in each group, the smallest group we publish. For chip and network firms, the surprise is in their own capex, not data-centre spending.</p>
 <ol>
   <li><strong>The surprise.</strong> Each quarter, analysts forecast how much a builder will spend on capex. The surprise is the actual capex minus the analysts' last average forecast before the announcement, as a percentage of that forecast. So a "10-point surprise" means the builder spent 10% more than analysts expected. We only use forecasts from at least 3 analysts. Surprises are also capped at their 5th and 95th percentiles, because a tiny forecast can turn a normal quarter into a surprise above 1,000%.</li>
   <li><strong>The reaction.</strong> We measure how three prices move from the day before the announcement to the day after.
@@ -529,7 +533,7 @@
 </figure>
 
 <h3>What the test found</h3>
-<p>The test covers 310 share price events for 22 builders, 246 bond events for 18 builders and 195 CDS events for 16 builders. We ran 40 estimates in all. They cover all events together, heavy against light borrowers, two other ways of measuring the surprise, and the change in the logarithm of the CDS spread. None of the 40 has a p-value below 0.05, and the smallest is 0.25. So neither shareholders nor lenders react measurably when the builders spend more than expected, and heavy borrowers are treated the same as light ones. For lenders, the intervals are narrow in real terms. Even at their edges, a 10-point surprise moves the CDS spread by at most 0.26 basis points and bond prices by at most 0.029%. For shareholders the interval is wider, up to 0.69% of the share price for a 10-point surprise, so a moderate share price reaction can't be ruled out.</p>
+<p>The test covers 310 share price events for 22 builders, 246 bond events for 18 builders and 195 CDS events for 16 builders. We ran 40 estimates in all. They cover all events together, heavy against light borrowers, two other ways of measuring the surprise, and the change in the logarithm of the CDS spread. None of the 40 has a p-value below 0.05, and the smallest is 0.25. So neither shareholders nor lenders react measurably when the builders spend more than expected, and heavy borrowers are treated the same as light ones. The people funding the buildout are not yet worried. For lenders, the intervals are narrow in real terms. Even at their edges, a 10-point surprise moves the CDS spread by at most 0.26 basis points and bond prices by at most 0.029%. For shareholders the interval is wider, up to 0.69% of the share price for a 10-point surprise, so a moderate share price reaction can't be ruled out.</p>
 <figure>
 <img src="../results/figures/q3_reactions.png" alt="Q3 reactions chart">
 </figure>

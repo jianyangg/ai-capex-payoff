@@ -1979,7 +1979,7 @@ function answerChain() {
     `${payoffVerdict(payoff).slice(0, -1)} (${stretchesReaching(payoff)} of ${DATA.profit_history.length} nine-year stretches).`,
     `Customers are adopting AI, ${unclear ? "but their results show no clear gain yet" : "and their results have clearly changed"}.`,
     reactions.n_clear === 0
-      ? "Shareholders and lenders show no measurable reaction when a builder spends more than analysts expected."
+      ? "Shareholders and lenders show no measurable reaction when a builder spends more than analysts expected, so the people funding the buildout are not yet worried."
       : `Shareholders and lenders react in ${reactions.n_clear} of ${reactions.n_estimates} tests when a builder spends more than analysts expected.`,
   ];
 }
@@ -1990,7 +1990,10 @@ function fillAnswer() {
   const margin = oneOf(DATA.exposure_effects, "outcome", MARGIN_OUTCOME).main;
   d3.select("#answer-limit").text(
     "So the spending has not visibly paid off. It is too early to rule out that it will, since " +
-    `the data could only detect a margin gain of ${effectText(MARGIN_OUTCOME, margin.mde).replace("+", "")} or more.`);
+    `the data could only detect a margin gain of ${effectText(MARGIN_OUTCOME, margin.mde).replace("+", "")} or more. ` +
+    // Paul David, "The Dynamo and the Computer", American Economic Review 80(2), 1990.
+    "A slow start has happened before. Electricity took about four decades to lift factory productivity " +
+    "(Paul David, 1990), while today's share prices give AI until 2035.");
 }
 
 // ----------------------------------------------------------------- the index
