@@ -52,7 +52,7 @@ functions and numbers:
 - the average of the two Spark runs of each cluster size, and the ideal
   speed-up (CPUs running tasks / CPUs of the first cluster);
 - how many Q3 estimates have a p-value under 0.05;
-- the paper's middle case, which the page opens on (see middle_case): what
+- the paper's central case, which the page opens on (see middle_case): what
   customers must earn when the 2035 revenue is the middle of the 18 required
   paths, for each choice of US share, new-value share and cash back;
 - per starting point, the slowest and the fastest growth its required paths
@@ -368,9 +368,9 @@ def same_figure(ours: float, theirs: float) -> bool:
 
 def middle_case(required: pd.DataFrame, payoff: pd.DataFrame, history: pd.DataFrame,
                 productivity: pd.DataFrame) -> dict:
-    """Return the paper's middle case, the view the page opens on.
+    """Return the paper's central case, the view the page opens on.
 
-    What the middle case is. Each of the 18 required paths ends in a 2035
+    What the central case is. Each of the 18 required paths ends in a 2035
     revenue figure. Sorted by size, the middle of the 18 (the median, i.e. the
     average of the 9th and the 10th) is the revenue the paper's abstract
     quotes. It belongs to no single path, so the page cannot reach it by
@@ -389,14 +389,14 @@ def middle_case(required: pd.DataFrame, payoff: pd.DataFrame, history: pd.DataFr
     Why 26 of the 27 records are worked out here. The analysis step wrote the
     middle revenue with one set of the three choices only (the central row).
     If the page had that row alone, its three controls would have to be
-    switched off while the middle case is shown. So each record is worked out
+    switched off while the central case is shown. So each record is worked out
     with the analysis step's own function (`payoff` in q1_customer_payoff.py)
     from the analysis step's own numbers: the 2035 projections of profits,
     sales and GDP that every payoff row carries, the nine-year stretches of
     q1_profit_growth_history.csv and the periods of q1_productivity_history.csv.
     No formula is written a second time.
 
-    Three checks stop the build, so the page can never show a middle case
+    Three checks stop the build, so the page can never show a central case
     that differs from the paper's:
     - the middle, smallest and largest 2035 revenue of the 18 paths, recounted
       here from q1_required_path.csv, must equal the central, low and high
@@ -425,7 +425,7 @@ def middle_case(required: pd.DataFrame, payoff: pd.DataFrame, history: pd.DataFr
         latest_productivity_quarter=rows_of(productivity, "period", SINCE_CHATGPT, PRODUCTIVITY_FILE)["end_quarter"].iloc[0],
     )
     # The values each of the three choices can take are read from the grid
-    # rows, so the middle case offers exactly the choices the 18 paths offer.
+    # rows, so the central case offers exactly the choices the 18 paths offer.
     grid = rows_of(payoff, "case", GRID_CASE, PAYOFF_FILE)
     choices = [sorted(grid[column].unique()) for column in PAYOFF_CHOICE_COLUMNS]
     records = []
@@ -436,11 +436,11 @@ def middle_case(required: pd.DataFrame, payoff: pd.DataFrame, history: pd.DataFr
     is_central = [all(record[column] == central[column] for column in PAYOFF_CHOICE_COLUMNS) for record in records]
     if sum(is_central) != 1:
         raise ValueError(f"{PAYOFF_FILE}: the central row's US share, new-value share and cash back are not one of "
-                         "the grid's choices, so the page could not show the paper's middle case; rerun q1_customer_payoff")
+                         "the grid's choices, so the page could not show the paper's central case; rerun q1_customer_payoff")
     ours = records[is_central.index(True)]
     differing = [column for column in PAYOFF_PUBLIC_COLUMNS if not same_figure(ours[column], central[column])]
     if differing:
-        raise ValueError(f"the middle case worked out here differs from the central row of {PAYOFF_FILE} in "
+        raise ValueError(f"the central case worked out here differs from the central row of {PAYOFF_FILE} in "
                          f"{differing}; rerun q1_customer_payoff")
     return {
         "n_paths": len(paths_2035),
@@ -576,7 +576,7 @@ def growth_ladder(exceedance: pd.DataFrame, size_cutoff_musd: float) -> dict:
 def growth_ranges(main: pd.DataFrame) -> dict[str, dict]:
     """Return, per starting point, the slowest and the fastest growth its required paths need.
 
-    The page opens on the middle case, which belongs to no single required
+    The page opens on the central case, which belongs to no single required
     path, so the "how often companies grew that fast" panel has no one growth
     rate to mark. It marks the whole range instead. `main` holds the five
     builders' rows of q1_base_rate.csv, 9 per starting point (3 discount

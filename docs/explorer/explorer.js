@@ -16,10 +16,10 @@
 // off?". So the sentence beside each large figure ends by saying what the
 // figure means for that question, and that ending is chosen from the data
 // (e.g. clearOrNot), so it stays true if the result tables change. The top of
-// the page and its closing answer quote the paper's middle case and do not
+// the page and its closing answer quote the paper's central case and do not
 // follow the controls (see "the answer" near the end of this file).
 //
-// The page opens on the paper's middle case (see `state`). The first three
+// The page opens on the paper's central case (see `state`). The first three
 // sections share that choice, so a visitor who has read the paper meets the
 // paper's figures in each of them.
 //
@@ -160,7 +160,7 @@ function middle(values) {
 }
 
 const CHOICES = {
-  // true shows the paper's middle case, false follows one combination of the three choices below.
+  // true shows the paper's central case, false follows one combination of the three choices below.
   middle_case: [true, false],
   discount_rate: levels(DATA.required_paths, "discount_rate"),
   ai_margin: levels(DATA.required_paths, "ai_margin"),
@@ -180,12 +180,12 @@ const REVENUE_CASE_KEYS = ["anchor", "discount_rate", "ai_margin"];
 const PAYOFF_CHOICE_KEYS = ["us_share", "business_share", "value_multiple"];
 const PAYOFF_KEYS = [...REVENUE_CASE_KEYS, ...PAYOFF_CHOICE_KEYS];
 
-// The paper's middle case: the middle 2035 revenue of the 18 required paths,
+// The paper's central case: the middle 2035 revenue of the 18 required paths,
 // and what customers must earn at that revenue. It is no single one of the 18
 // paths, so build_explorer.py writes it as its own record (see middle_case there).
 const MIDDLE = DATA.middle_case;
 
-// What the page shows when it opens: the paper's middle case, so that a
+// What the page shows when it opens: the paper's central case, so that a
 // visitor who has read the paper meets the same figures here. Below that, the
 // middle of each assumption, and the Information sector (software, media and
 // telecoms), where adoption is highest.
@@ -238,7 +238,7 @@ function addSegments(containerId, key, labelOf) {
   labels.append("input").attr("type", "radio").attr("name", containerId.slice(1)).attr("data-key", key)
     .on("change", (event, value) => {
       state[key] = value;
-      // A discount rate, a margin or a starting figure names one combination, so picking one leaves the middle case.
+      // A discount rate, a margin or a starting figure names one combination, so picking one leaves the central case.
       if (REVENUE_CASE_KEYS.includes(key)) state.middle_case = false;
       renderAll(true);
     });
@@ -260,15 +260,15 @@ function revenueCaseLabel(path) {
     `${percent0(path.ai_margin)} margin, ${ANCHOR_NAMES[path.anchor]})`;
 }
 
-// One drop-down of revenue figures for 2035: the paper's middle case first,
+// One drop-down of revenue figures for 2035: the paper's central case first,
 // then the 18 revenue cases, smallest 2035 figure first. Each option carries
-// the entries of `state` it sets. The middle case sets middle_case only and
+// the entries of `state` it sets. The central case sets middle_case only and
 // leaves the remembered combination alone. A revenue case sets its three
-// choices and leaves the middle case.
+// choices and leaves the central case.
 function addRevenueCaseSelect() {
   const paths = d3.sort(DATA.required_paths, (path) => path.revenue_musd.at(-1));
   const options = [
-    { text: `${money(MIDDLE.required_2035_musd)}, the middle case (the paper's)`, sets: { middle_case: true } },
+    { text: `${money(MIDDLE.required_2035_musd)}, the central case (the paper's)`, sets: { middle_case: true } },
     ...paths.map((path) => ({
       text: revenueCaseLabel(path),
       sets: { middle_case: false, ...Object.fromEntries(REVENUE_CASE_KEYS.map((key) => [key, path[key]])) },
@@ -302,7 +302,7 @@ function addHintToggles() {
   });
 }
 
-const viewName = (middleCase) => (middleCase ? "Middle case" : "One combination");
+const viewName = (middleCase) => (middleCase ? "Central case" : "One combination");
 
 function addControls() {
   addSegments("#control-view", "middle_case", viewName);
@@ -339,12 +339,12 @@ function addControls() {
 // can set the same choice: the drop-down of panel 2 and the segments of panel 1.
 function syncControls() {
   d3.selectAll(".segments input").property("checked", function (value) {
-    // The middle case is no single combination, so none of the three choices is shown as picked.
+    // The central case is no single combination, so none of the three choices is shown as picked.
     if (state.middle_case && REVENUE_CASE_KEYS.includes(this.dataset.key)) return false;
     return state[this.dataset.key] === value;
   });
   d3.selectAll("select[data-key]").property("value", function () { return state[this.dataset.key]; });
-  // The option whose every entry equals the current state: the middle case, or the one matching revenue case.
+  // The option whose every entry equals the current state: the central case, or the one matching revenue case.
   d3.select("#control-revenue-case").selectAll("option")
     .property("selected", (option) => Object.entries(option.sets).every(([key, value]) => state[key] === value));
   d3.select("#control-sector").property("value", state.sector);
@@ -488,7 +488,7 @@ function drawRequiredChart(chosen, animate) {
     .attr("d", (path) => line(path.revenue_musd)).attr("fill", "none").attr("stroke", CONTEXT).attr("stroke-width", 1.25);
   const chosenLine = area.layer("chosen").selectAll("path").data([chosen]).join("path")
     .attr("fill", "none").attr("stroke", ACCENT).attr("stroke-width", 3).attr("stroke-linejoin", "round").attr("stroke-linecap", "round");
-  // The middle case is a 2035 figure and not a path, so it has no blue line:
+  // The central case is a 2035 figure and not a path, so it has no blue line:
   // the line fades out and the 18 grey lines are the whole picture.
   if (state.middle_case) glide(chosenLine, animate).attr("opacity", 0);
   else morphPath(chosenLine, (path) => line(path.revenue_musd), animate);
@@ -496,11 +496,11 @@ function drawRequiredChart(chosen, animate) {
   labelSpread(area, x, y, animate);
   labelPathEnds(area, x, y, chosen, animate);
   addCrosshair(area, x, years, (year) => `<b>${year}</b>${money(chosen.revenue_musd[years.indexOf(year)])} of AI revenue`);
-  // The tooltip reads the chosen path year by year. The middle case has a figure for 2035 only, so it gets no tooltip.
+  // The tooltip reads the chosen path year by year. The central case has a figure for 2035 only, so it gets no tooltip.
   area.layer("hover").style("display", state.middle_case ? "none" : null);
 }
 
-// In the middle case, name the smallest and the largest of the 18 figures
+// In the central case, name the smallest and the largest of the 18 figures
 // for 2035 at the right-hand end of their lines. They are the range the
 // sentence beside the large figure gives.
 function labelSpread(area, x, y, animate) {
@@ -516,16 +516,16 @@ function labelSpread(area, x, y, animate) {
 }
 
 // A dot and a figure at the first and the last year of the chosen path. In
-// the middle case the last-year dot moves to the middle 2035 figure, which
+// the central case the last-year dot moves to the middle 2035 figure, which
 // lies between the 9th and the 10th line, and the first-year dot is hidden
-// because the middle case has no single starting figure.
+// because the central case has no single starting figure.
 function labelPathEnds(area, x, y, chosen, animate) {
   const years = DATA.path_years;
   const middle = state.middle_case;
   const ends = [
     { year: years[0], revenue: chosen.revenue_musd[0], anchor: "start", dx: 2, shown: !middle },
     { year: years.at(-1), revenue: middle ? MIDDLE.required_2035_musd : chosen.revenue_musd.at(-1), anchor: "end", dx: -2,
-      shown: true, note: middle ? "Middle case, " : "" },
+      shown: true, note: middle ? "Central case, " : "" },
   ];
   const groups = area.layer("ends").selectAll("g").data(ends).join((enter) => {
     const group = enter.append("g");
@@ -541,7 +541,7 @@ function labelPathEnds(area, x, y, chosen, animate) {
 }
 
 function renderRequired(animate) {
-  // In the middle case this is the combination the visitor last followed. Its
+  // In the central case this is the combination the visitor last followed. Its
   // line is kept, unseen, so that "One combination" has a line to return to.
   const chosen = chosenRow(DATA.required_paths, REVENUE_CASE_KEYS);
   const years = DATA.path_years;
@@ -550,7 +550,7 @@ function renderRequired(animate) {
     // The large figure is kept as short as "56% a year", so it fits a phone on one line.
     setFigure("#result-required", `${money(MIDDLE.required_2035_musd)} a year`,
       // The range across the combinations is not repeated here: the chart labels its highest and lowest line.
-      `of AI revenue by ${years.at(-1)} in the middle case. ` +
+      `of AI revenue by ${years.at(-1)} in the central case. ` +
       "The spending pays off only if that revenue arrives.");
     d3.select("#caption-required").text(
       `US$ trillions. Grey lines are the ${MIDDLE.n_paths} combinations of the assumptions, and the blue dot is their middle for ${years.at(-1)}.`);
@@ -805,7 +805,7 @@ function drawPricesChart(row, animate) {
 }
 
 function renderPayoff(animate) {
-  // The middle case has its own rows, one per choice of US share, new-value share and cash back.
+  // The central case has its own rows, one per choice of US share, new-value share and cash back.
   const row = state.middle_case ? chosenRow(MIDDLE.payoff_grid, PAYOFF_CHOICE_KEYS) : chosenRow(DATA.payoff_grid, PAYOFF_KEYS);
   drawPayoffChart(row, animate);
   setFigure("#result-payoff", `${stretchesReaching(row)} of ${DATA.profit_history.length}`, payoffSentence(row));
@@ -1177,7 +1177,7 @@ function drawBaseRateChart(chosen, ladder, range, animate) {
     text: `Needed, ${percent0(chosen.required_growth_real)} a year`,
     colour: ACCENT, width: 2.5, dash: null, labelClass: "value-label",
   }, animate);
-  // The line gives way to the band in the middle case. It keeps its place, unseen, for the way back.
+  // The line gives way to the band in the central case. It keeps its place, unseen, for the way back.
   glide(area.layer("marker-needed"), animate).attr("opacity", range ? 0 : 1);
 
   // One invisible full-height strip per rung, so the tooltip opens anywhere above or on a column.
@@ -1193,7 +1193,7 @@ function drawBaseRateChart(chosen, ladder, range, animate) {
     .on("pointerleave", hideTooltip);
 }
 
-// A pale blue band from the slowest to the fastest growth the middle case
+// A pale blue band from the slowest to the fastest growth the central case
 // needs, with a label at its top. For one combination the band closes onto
 // that combination's rate and fades out, so the band and the line that
 // replaces it meet at the same place.
@@ -1213,7 +1213,7 @@ function drawNeededRange(area, x, chosen, range, animate) {
   glide(label, animate).attr("x", x(to)).attr("opacity", range ? 1 : 0);
 }
 
-// What the panel says for the middle case. The middle case is no single
+// What the panel says for the central case. The central case is no single
 // path, so it has no one growth rate. The panel then gives the range the
 // paths from each starting figure need, and how many comparable companies
 // kept up even the slowest of them.
@@ -1299,7 +1299,7 @@ function baseRateFacts(chosen, ladder) {
 }
 
 function renderBaseRate(animate) {
-  // In the middle case `chosen` is the combination the visitor last followed, kept for the way back (see renderRequired).
+  // In the central case `chosen` is the combination the visitor last followed, kept for the way back (see renderRequired).
   const chosen = chosenRow(BASE.cases, REVENUE_CASE_KEYS);
   const anchor = state.middle_case ? OPENING_START : state.anchor;
   const ladder = BASE.ladders[anchor];
@@ -1320,9 +1320,9 @@ function renderBaseRate(animate) {
     `Columns are the ${count(ladder.n_firms)} companies with sales of at least ${money(ladder.size_cutoff_musd)} in a year since ${BASE.first_year}, ` +
     `the grey line the ${count(CONTEXT_LADDER.n_firms)} above ${money(CONTEXT_LADDER.size_cutoff_musd)}. ` +
     (range ? `Blue marks the growth needed from the ${ANCHOR_NAMES[anchor]} start.` : "Blue marks the growth needed."));
-  // The growth needed before inflation, and why the middle case is a band, moved here from the large figure's sentence.
+  // The growth needed before inflation, and why the central case is a band, moved here from the large figure's sentence.
   const needed = range
-    ? `The middle case is no single line, so the chart marks the growth the lines from the ${ANCHOR_NAMES[anchor]} start need, ` +
+    ? `The central case is no single line, so the chart marks the growth the lines from the ${ANCHOR_NAMES[anchor]} start need, ` +
       `${growthSpan(range, "required_growth_real")} a year after inflation, or ${growthSpan(range, "required_growth_nominal")} before. `
     : `Before inflation the growth needed is ${percent0(chosen.required_growth_nominal)} a year. `;
   d3.select("#note-base-rate").text(needed +
@@ -1925,12 +1925,12 @@ function renderLabelling(animate) {
 
 // ---------------------------------------------------------------- the answer
 // The top of the page and its closing answer state the project's answer, so
-// they quote the paper's middle case and its main results whatever the viewer
+// they quote the paper's central case and its main results whatever the viewer
 // has chosen further down. Each figure is looked up in the same records the
 // panels use, and each verdict is chosen from the data, like the panels' own.
 const MARGIN_OUTCOME = "operating_margin_bounded";
 
-// The middle case of "what customers must earn": the middle 2035 revenue with the middle of each customer assumption.
+// The central case of "what customers must earn": the middle 2035 revenue with the middle of each customer assumption.
 function middlePayoffRow() {
   const found = MIDDLE.payoff_grid.filter((row) => PAYOFF_CHOICE_KEYS.every((key) => row[key] === middle(CHOICES[key])));
   if (found.length !== 1) throw new Error(`expected one middle-case row of what customers must earn, found ${found.length}`);
@@ -1984,7 +1984,20 @@ function answerChain() {
   ];
 }
 
+// The one line a reader should leave with: how much more profitable AI must
+// make US companies in the central case (paper, Table IV and Conclusion).
+// The lift compares 2035 profits with what they would be without AI, so it
+// comes on top of normal growth; "than they would otherwise be" keeps it from
+// reading as growth from today.
+function profitLiftSentence(row) {
+  return `In the central case, that means AI must make US companies ${percent0(row.profit_lift_before_ai_bill)} ` +
+    "more profitable in 2035 than they would otherwise be.";
+}
+
 function fillAnswer() {
+  d3.select("#answer-lead").text(
+    "To pay off at today's share prices, US profits must grow faster than they ever have when starting from a record high. " +
+    profitLiftSentence(middlePayoffRow()));
   setFacts("#facts-answer", answerFacts());
   d3.select("#answer-chain").selectAll("li").data(answerChain()).join("li").text((sentence) => sentence);
   const margin = oneOf(DATA.exposure_effects, "outcome", MARGIN_OUTCOME).main;

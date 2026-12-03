@@ -278,11 +278,12 @@ def required_revenue_slide(deck):
 
 
 def profit_growth_slide(deck):
-    # 6.2% against 3.3%, 2 of 70 since 1947, both after a fall, 2025 a record: paper, Abstract
-    # and Results "Q1. What the share prices require". The chart reads the same values from results/.
-    slide = new_slide(deck, "Q1", "US profits must grow 6.2% a year, not 3.3%",
-                      "3.3% is the usual rate. 6.2% is what customers must earn to pay for the AI. Only 2 of 70 past "
-                      "stretches got there, both right after a fall, and 2025 profits were a record.")
+    # 28% more profitable (central case), 6.2% against 3.3%, 2 of 70 since 1947, both after a fall,
+    # 2025 a record: paper, Table IV, Results "Q1. What the share prices require" and Conclusion.
+    # The chart reads the same values from results/.
+    slide = new_slide(deck, "Q1", "AI must lift US profits 28% by 2035",
+                      "That's on top of normal growth, so 6.2% a year after inflation, not the usual 3.3%. "
+                      "Only 2 of 70 past stretches got there, and neither started from a record high.")
     add_chart(slide, "profit_growth.png")
     add_source(slide, "Each bar is the yearly growth of US company profits after inflation over one nine-year stretch since 1947")
 
@@ -405,7 +406,7 @@ def conclusion_slide(deck):
     # Each small question answered, under the same names as the rail, on the white panel.
     add_panel(slide, top=2.3, bottom=4.7)
     add_rows(slide, 2.55, [
-        (QUESTIONS[0][1], "US profits must grow faster than they ever have from a record high"),
+        (QUESTIONS[0][1], "AI must make US companies 28% more profitable than they'd otherwise be"),
         (QUESTIONS[1][1], "Margins rose 2.1 points more, about 1 was needed, maybe chance"),
         (QUESTIONS[2][1], "No measurable reaction, so markets aren't worried yet"),
     ], row_height=0.8, size=SMALL_SIZE, label_width=4.1, label_colour=TEXT)
