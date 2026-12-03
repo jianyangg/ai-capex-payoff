@@ -175,13 +175,14 @@ SECTOR_NAMES = {
 # never happens); charts show them per 10 points of surprise instead.
 SURPRISE_STEP = 0.10
 REACTION_LABELS = {
-    "stock_pct": "Share price, % (vs S&P 500)",
-    "cds_bp": "CDS spread, basis points",
-    "bond_pct": "Bond price, %",
+    "stock_pct": "Share price (vs S&P 500)",
+    "cds_bp": "CDS spread",
+    "bond_pct": "Bond price",
 }
 # Shorter panel titles for the paper, where three panels share one page width.
-REACTION_PAPER_LABELS = {"stock_pct": "Share price (%)", "cds_bp": "CDS spread (bp)",
-                         "bond_pct": "Bond price (%)"}
+REACTION_PAPER_LABELS = {"stock_pct": "Share price", "cds_bp": "CDS spread", "bond_pct": "Bond price"}
+# Each panel's unit, printed under its x axis where the numbers are.
+REACTION_AXIS_LABELS = {"stock_pct": "Change (%)", "cds_bp": "Change (basis points)", "bond_pct": "Change (%)"}
 REACTION_SHORT = {"stock_pct": "share price", "cds_bp": "CDS", "bond_pct": "bonds"}
 # Unit of each reaction, for the note's "at most ..." bounds.
 REACTION_UNITS = {"stock_pct": "%", "cds_bp": " basis points", "bond_pct": "%"}
@@ -445,9 +446,10 @@ class OutcomeText:
     """How one Step 24 outcome is worded on charts."""
 
     title: str
-    # The same title broken to fit a narrow panel (the robustness chart's), in
-    # as many lines as the other outcomes' so the three line up.
+    # The outcome's name alone, for a narrow forest panel (the robustness and
+    # usage charts); its unit goes under the x axis instead (`axis_label`).
     narrow_title: str
+    axis_label: str
     short: str
     # Turns the high-AI group's average before ChatGPT into a phrase.
     describe_level: Callable[[float], str]
@@ -455,15 +457,15 @@ class OutcomeText:
 
 OUTCOME_TEXT = {
     "operating_margin_bounded": OutcomeText(
-        "Operating margin\n(percentage points)", "Operating margin\n(percentage points)", "margin",
+        "Operating margin\n(percentage points)", "Operating margin", "Gap (percentage points)", "margin",
         lambda mean: f"{mean:.0%}"),
     # Sales are in US$ millions and employees in thousands, so the ratio is in
     # US$ thousands; the mean of a log, undone with exp, is a geometric mean.
     "log_revenue_per_employee": OutcomeText(
-        "Revenue per employee\n(%)", "Revenue per\nemployee (%)", "revenue per employee",
+        "Revenue per employee\n(%)", "Revenue per employee", "Gap (%)", "revenue per employee",
         lambda mean: f"${np.exp(mean):,.0f}k"),
     "forecast_revision": OutcomeText(
-        "Analyst forecast revisions\n(points)", "Forecast revisions\n(points)", "forecast revisions",
+        "Analyst forecast revisions\n(points)", "Forecast revisions", "Gap (points)", "forecast revisions",
         lambda mean: f"{mean * POINTS:+.0f}"),
 }
 
@@ -547,6 +549,7 @@ def chart_robustness(results: Path) -> Drawn:
         table, row="variant", estimate="effect", low="ci_low", high="ci_high", panel="outcome",
         aspect=None if helpers.titles_and_notes_shown() else PAPER_FOREST_ASPECT,
         panel_titles={outcome.name: OUTCOME_TEXT[outcome.name].narrow_title for outcome in OUTCOMES},
+        x_labels={outcome.name: OUTCOME_TEXT[outcome.name].axis_label for outcome in OUTCOMES},
         x_limits={"operating_margin_bounded": (None, MARGIN_AXIS_HIGHEST)},
         row_order=list(dict.fromkeys(table["variant"])), highlight={MAIN_VARIANT_LABEL},
         title="The main comparison finds no clear effect; a few other ways of measuring AI exposure find "
@@ -602,7 +605,7 @@ def chart_adoption(results: Path) -> Drawn:
         end_labels[group] = f"{latest[group]:.0%}\n{name}\n({firm_range(counts)})"
     figure = forms.line_chart(
         average, x="date", y=using, series="group", end_labels=end_labels, y_format=format_share, zero_based=True,
-        y_label="Share of firms using AI (4-quarter average)",
+        y_label="Share of firms using AI\n(4-quarter average)",
         aspect=theme.DEFAULT_ASPECT if on_screen else PAPER_ADOPTION_ASPECT,
         events={EVENT_QUARTER.to_timestamp(): "ChatGPT"},
         title=f"Since ChatGPT the share of firms using AI has risen from {before[HIGH_AI]:.0%} to "
@@ -676,6 +679,7 @@ def chart_usage_effect(results: Path) -> Drawn:
     figure = forms.forest(
         table, row="variant", estimate="b", low="ci_low", high="ci_high", panel="outcome",
         panel_titles={outcome.name: OUTCOME_TEXT[outcome.name].narrow_title for outcome in OUTCOMES},
+        x_labels={outcome.name: OUTCOME_TEXT[outcome.name].axis_label for outcome in OUTCOMES},
         row_order=list(ADOPTION_LABELS.values()), highlight={MAIN_ADOPTION_LABEL},
         title="Firms that use AI did not clearly do better after ChatGPT; heavier users did somewhat better on some measures",
         note="Dots: how much more each outcome changed after ChatGPT (average after minus average before) for "
@@ -717,6 +721,7 @@ def chart_reactions(results: Path) -> Drawn:
         main, row="term", estimate="slope", low="ci_low", high="ci_high", panel="reaction",
         aspect=None if on_screen else PAPER_REACTIONS_ASPECT,
         panel_titles={r: label for r, label in labels.items() if r in set(main["reaction"])},
+        x_labels=REACTION_AXIS_LABELS,
         row_order=list(TERM_LABELS.values()), highlight={TERM_LABELS[DIFFERENCE]},
         title="Neither shareholders nor lenders visibly react when AI builders spend more than expected, and "
               "heavy borrowers are treated no differently",

@@ -26,6 +26,8 @@ from matplotlib import dates as mdates
 from matplotlib import pyplot as plt
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
+from matplotlib.lines import Line2D
+from matplotlib.text import Annotation
 
 from src.charts import theme
 from src.charts.helpers import (
@@ -41,6 +43,8 @@ HEADROOM = 0.30
 # how far up the panel the band's middle line runs before that text begins.
 BAND_TEXT_ROOM = 0.5
 BAND_LINE_TOP = 0.64
+# Gap left between a marker line's top and the bottom of its label, in pixels.
+LINE_TEXT_GAP_PIXELS = 4
 # Vertical distance from a mark to its value label, in points.
 VALUE_LABEL_GAP = 2
 # Half a period: an event "between" period -1 and period 0 is drawn here.
@@ -251,13 +255,14 @@ def threshold_bars(bars: pd.DataFrame, *, x: str, height: str, bar_label: str, p
     stretch is the chart's point when nothing has ever reached the band.
     """
     fig, axes = panel_grid(len(panel_titles), 1, aspect, sharex=True, sharey=True)
+    band_texts = []
     for ax, (key, title_text) in zip(axes, panel_titles.items()):
         rows, band = bars[bars[panel] == key], bands[key]
         ax.axvspan(band.low, band.high, color=theme.ORANGE, alpha=theme.BAND_ALPHA, linewidth=0)
-        ax.axvline(band.middle, ymax=BAND_LINE_TOP, color=theme.ORANGE, linewidth=theme.THIN_LINE)
+        line = ax.axvline(band.middle, ymax=BAND_LINE_TOP, color=theme.ORANGE, linewidth=theme.THIN_LINE)
         # Band text: centred on the band (x in data units), hanging from the top of the panel.
-        ax.annotate(band.text, xy=((band.low + band.high) / 2, 1), xycoords=("data", "axes fraction"),
-                    xytext=(0, -3), textcoords="offset points", ha="center", va="top", linespacing=1.25)
+        band_texts.append((ax, line, ax.annotate(band.text, xy=((band.low + band.high) / 2, 1), xycoords=("data", "axes fraction"),
+                    xytext=(0, -3), textcoords="offset points", ha="center", va="top", linespacing=1.25)))
         ax.bar(rows[x], rows[height], width=bar_width, color=theme.BLUE)
         for _, row in rows.iterrows():
             ax.annotate(row[bar_label], xy=(row[x], row[height]), xytext=(0, VALUE_LABEL_GAP),
@@ -270,7 +275,25 @@ def threshold_bars(bars: pd.DataFrame, *, x: str, height: str, bar_label: str, p
     axes[-1].set_xlim(0, max(x_ticks))
     axes[-1].set_ylim(0, bars[height].max() * (1 + BAND_TEXT_ROOM))
     axes[-1].set_xlabel(x_label)
-    return finish(fig, title, note)
+    fig = finish(fig, title, note)
+    stop_lines_below_text(fig, band_texts)
+    return fig
+
+
+def stop_lines_below_text(fig: Figure, pairs: Sequence[tuple[Axes, Line2D, Annotation]]) -> None:
+    """End each vertical marker line just under its label, so the line never runs through the text.
+
+    How tall a label is in axes units depends on the final panel size, which
+    is only known once the layout has run. So the figure is laid out first,
+    then each label's bottom edge is measured and its line cut there. A
+    fixed height (BAND_LINE_TOP) works for one-line labels but runs through
+    a two-line label in a short panel, as in the one-column paper figure.
+    """
+    fig.draw_without_rendering()
+    for ax, line, text in pairs:
+        bottom_pixels = text.get_window_extent().y0 - LINE_TEXT_GAP_PIXELS
+        bottom = ax.transAxes.inverted().transform((0, bottom_pixels))[1]
+        line.set_ydata([0, min(BAND_LINE_TOP, bottom)])
 
 
 @dataclass(frozen=True)
@@ -435,8 +458,12 @@ def forest(data: pd.DataFrame, *, row: str, estimate: str, low: str, high: str, 
            panel_titles: Mapping[str, str], row_order: Sequence[str], highlight: Collection[str],
            title: str, note: str, aspect: float | None = None,
            x_limits: Mapping[str, tuple[float | None, float | None]] | None = None,
-           cut_end_format: NumberToText = "{:.0f}".format) -> Figure:
+           cut_end_format: NumberToText = "{:.0f}".format,
+           x_labels: Mapping[str, str] | None = None) -> Figure:
     """One estimate with its interval per row, one panel per outcome: a "forest plot".
+
+    `x_labels` puts each panel's unit under its x axis (by panel key), so the
+    reader finds the unit where the numbers are, not in the panel title.
 
     `aspect` (height over width) overrides the default height, which leaves
     room for a title and a note; a figure drawn without them can be shorter.
@@ -492,6 +519,8 @@ def forest(data: pd.DataFrame, *, row: str, estimate: str, low: str, high: str, 
         # After the marks are drawn, so a side left as None has already been fitted to them.
         ax.set_xlim(left=lowest, right=highest)
         panel_title(ax, title_text, title_columns)
+        if x_labels and key in x_labels:
+            ax.set_xlabel(x_labels[key])
         horizontal_layout(ax)
     axes[0].set_yticks(range(len(row_order)), row_order)
     for label in axes[0].get_yticklabels():

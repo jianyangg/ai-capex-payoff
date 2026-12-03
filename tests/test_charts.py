@@ -138,12 +138,14 @@ def test_forest_cuts_a_very_wide_interval_at_the_limit_and_prints_its_true_end()
         forms.forest(data, x_limits={"no_such_panel": (None, 5)}, **drawing)
 
 
-def test_robustness_panel_titles_all_take_two_lines() -> None:
+def test_robustness_panel_titles_all_take_the_same_number_of_lines() -> None:
     # Titles line up by their last line, so equal line counts are what makes them start level.
     forest_columns = len(make_charts.OUTCOMES) + 1
-    for outcome in make_charts.OUTCOMES:
-        wrapped = forms.wrap_panel_title(make_charts.OUTCOME_TEXT[outcome.name].narrow_title, forest_columns)
-        assert len(wrapped.splitlines()) == 2, wrapped
+    line_counts = {
+        len(forms.wrap_panel_title(make_charts.OUTCOME_TEXT[outcome.name].narrow_title, forest_columns).splitlines())
+        for outcome in make_charts.OUTCOMES
+    }
+    assert len(line_counts) == 1, line_counts
 
 
 def test_paper_typeface_is_a_serif_and_the_default_stays_sans() -> None:
