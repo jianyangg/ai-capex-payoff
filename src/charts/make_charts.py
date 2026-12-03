@@ -74,7 +74,7 @@ FIGURES_FOLDER = "figures"  # inside the run's results folder
 PAPER_FIGURES_FOLDER = Path("paper/figures")
 # Height over width of the paper's robustness chart: 11 rows of 8-point labels
 # need about 0.025 of the width each at full width, plus room for panel titles and axes.
-PAPER_FOREST_ASPECT = 0.44
+PAPER_FOREST_ASPECT = 0.41
 # The paper prints the base-rate and adoption charts one column wide (3.4
 # inches), so they are drawn taller than the screen versions, which keeps two
 # stacked panels and the line labels from running into each other.
@@ -82,8 +82,9 @@ PAPER_BASE_RATE_ASPECT = 0.7
 PAPER_ADOPTION_ASPECT = 0.55
 # One column has room for a tick every second year, not every year.
 PAPER_YEAR_TICK_STEP = 2
-# Height over width of the paper's Q3 chart: four rows in three side-by-side panels.
-PAPER_REACTIONS_ASPECT = 0.3
+# Height over width of the paper's Q3 chart: four rows in three side-by-side panels, plus a unit
+# label under each x axis (the plot area is kept as short as before the labels were added).
+PAPER_REACTIONS_ASPECT = 0.26
 # The paper's figures and the width each is printed at: one column of the
 # two-column page, or (for the three-panel event study) most of the page width.
 PAPER_WIDTHS = {
