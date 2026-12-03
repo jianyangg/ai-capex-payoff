@@ -144,12 +144,12 @@ VARIANT_LABELS = {
     "excluding technology sector": "Without technology firms",
     "starting 2021 Q3": "Starting in 2021 Q3 (after COVID)",
     "balanced panel": "Only firms reporting every quarter",
-    "margin clipped at 1st/99th percentile": "Margin clipped at 1st/99th percentile",
+    "margin clipped at 1st/99th percentile": "Margin with top and bottom 1% capped",
     "no deep losses before ChatGPT": "No deep losses before ChatGPT",
     "group-specific linear trend": "Allowing for a steady trend in high-AI firms",
 }
 # Robustness chart: the right-hand end of the operating-margin panel's axis, in
-# percentage points. One row ("Margin clipped at 1st/99th percentile") has an
+# percentage points. One row ("Margin with top and bottom 1% capped") has an
 # interval about five times wider than any other, reaching about +24. Left to
 # itself it sets the scale and squeezes the other ten rows into a fifth of the
 # panel. Every other interval ends well inside +10, so the axis stops there
@@ -320,7 +320,7 @@ def chart_base_rate(results: Path) -> Drawn:
         # The paper's one-column version keeps only what the chart must show;
         # its caption and text give the rest.
         band_text = (f"Required: {percent_range(lowest, highest)} a year\n0 of {n_firms:,} firms ever reached it"
-                     if helpers.titles_and_notes_shown() else f"Required\n0 of {n_firms:,}")
+                     if helpers.titles_and_notes_shown() else f"Required\n0 of {n_firms:,} did it")
         bands[anchor] = forms.Band(
             lowest, highest, middle=cases.loc[is_middle_case(cases), "required_growth_real"].iloc[0],
             text=band_text,
@@ -329,7 +329,7 @@ def chart_base_rate(results: Path) -> Drawn:
             f"Starting from {ANCHOR_LABELS[anchor]} ({format_millions_usd(anchor_musd[anchor])}): compared with "
             f"the {n_firms:,} firms that ever had sales of {format_millions_usd(cutoff)} or more"
             if helpers.titles_and_notes_shown() else
-            f"{format_millions_usd(anchor_musd[anchor])} start: {n_firms:,} firms over "
+            f"From {format_millions_usd(anchor_musd[anchor])}: {n_firms:,} firms selling over "
             f"{format_millions_usd(cutoff)}"
         )
         bounds.append(f"{cases['firm_share_upper_95'].iloc[0]:.1%} with {n_firms:,} firms")
@@ -458,15 +458,15 @@ class OutcomeText:
 
 OUTCOME_TEXT = {
     "operating_margin_bounded": OutcomeText(
-        "Operating margin\n(percentage points)", "Operating margin", "Gap (percentage points)", "margin",
+        "Operating margin gap\n(percentage points)", "Operating margin", "Gap (percentage points)", "margin",
         lambda mean: f"{mean:.0%}"),
     # Sales are in US$ millions and employees in thousands, so the ratio is in
     # US$ thousands; the mean of a log, undone with exp, is a geometric mean.
     "log_revenue_per_employee": OutcomeText(
-        "Revenue per employee\n(%)", "Revenue per employee", "Gap (%)", "revenue per employee",
+        "Revenue per employee gap\n(%)", "Revenue per employee", "Gap (%)", "revenue per employee",
         lambda mean: f"${np.exp(mean):,.0f}k"),
     "forecast_revision": OutcomeText(
-        "Analyst forecast revisions\n(points)", "Forecast revisions", "Gap (points)", "forecast revisions",
+        "Forecast revisions gap\n(points)", "Forecast revisions", "Gap (points)", "forecast revisions",
         lambda mean: f"{mean * POINTS:+.0f}"),
 }
 
@@ -493,10 +493,10 @@ def chart_event_study(results: Path) -> Drawn:
         text, result = OUTCOME_TEXT[outcome.name], main.loc[outcome.name]
         panels[outcome.name] = forms.EventPanel(
             title=text.title,
-            x_label=(f"Fiscal years from {EVENT_FISCAL_YEAR}" if outcome.annual
-                     else f"Quarters from {EVENT_QUARTER.year} Q{EVENT_QUARTER.quarter}"),
+            x_label=(f"Years since ChatGPT (0 = fiscal {EVENT_FISCAL_YEAR})" if outcome.annual
+                     else f"Quarters since ChatGPT (0 = {EVENT_QUARTER.year} Q{EVENT_QUARTER.quarter})"),
             detectable=result["mde"] * POINTS,
-            corner_note=f"High-AI level before: {text.describe_level(result['pre_mean_high'])}",
+            corner_note=f"High-AI firms before: {text.describe_level(result['pre_mean_high'])}",
         )
 
     def listed(column: str) -> str:

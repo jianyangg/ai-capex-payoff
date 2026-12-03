@@ -82,8 +82,10 @@ BASE_DATE = date(2022, 12, 30)
 # ever (roughly long-run nominal GDP growth).
 EXPLICIT_YEARS = 10
 TERMINAL_GROWTH = 0.03
-# The fiscal years averaged for the group's free-cash-flow margin: the three
-# years known on BASE_DATE, so the 2022 model uses only what was known then.
+# The fiscal years averaged for the group's free-cash-flow margin, and the last
+# one gives the starting sales. Fiscal 2022 was not yet public on BASE_DATE for
+# most of the group (Alphabet, Amazon and Meta reported it in Feb 2023), so the
+# 2022 model uses a little hindsight. These years do not depend on BASE_DATE.
 MARGIN_YEARS = [2020, 2021, 2022]
 
 # The AI revenue path of part C starts at the anchor in AI_FIRST_YEAR and is

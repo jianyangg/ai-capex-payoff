@@ -166,7 +166,7 @@ Builders' reports & AI revenue figures and the share of revenue from US customer
 
 \textbf{The new AI-stage dataset.} This dataset says how far each firm has got with AI in each quarter. The labelled passages (Section~\ref{sec:labelling}) give each firm a stage in each quarter, in the order \none{} $<$ \talks{} $<$ \testing{} $<$ \using{}. The stage \talks{} means the text only mentions AI as a trend, risk or plan, \testing{} means a pilot or a product not yet on sale, and \using{} means AI runs in the firm's own operations or in a product customers can buy. A firm's stage in a quarter is the higher of its filing stage and its call stage, and a quarter with a filing but no AI passage is \none{}. The result covers 52,054 quarters of 1,762 firms, and 1,141 firms reach the \using{} stage at least once. Counting each firm once a quarter, the share at that stage rose every year, from 12.0\% in 2022 to 17.3\% in 2023, 22.9\% in 2024 and 28.3\% in 2025.
 
-\textbf{Data rules.} WRDS data is licensed, so none goes into the repository, every published number covers at least 5 firms, and call text is only read by a model we run ourselves.
+\textbf{Data rules.} WRDS data is licensed, so none goes into the repository and every published number covers at least 5 firms.
 
 % =====================================================================
 \section{Methods}
@@ -177,7 +177,7 @@ Builders' reports & AI revenue figures and the share of revenue from US customer
 
 The reverse DCF works in three steps, all in a Python script using SciPy.
 
-\textbf{Step 1, the AI value.} Enterprise value (EV) is market value plus debt minus cash. The five builders' combined EV on 23 Nov 2026 is compared with their EV if investors still expected the same growth as at the end of 2022. A simple model values a firm as ten years of free cash flow, then 3\% growth for ever,
+\textbf{Step 1, the AI value.} Enterprise value (EV) is market value plus debt minus cash. The five builders' combined EV on 23 Nov 2026 is compared with their EV if investors still expected the same growth as on 30 Dec 2022. We use the last trading day of 2022 because the model works in whole years (2022 sales, cash flows from 2023) and the study firms are sized that day. This is a trade-off. Any AI hope priced in during the month after ChatGPT raises the baseline and makes the required revenue a lower bound. A simple model values a firm as ten years of free cash flow, then 3\% growth for ever,
 \begin{equation}
 V(g, w) = \sum_{t=1}^{10} \frac{f S_0 (1+g)^t}{(1+w)^t} + \frac{f S_0 (1+g)^{10}(1.03)}{(w-0.03)(1+w)^{10}},
 \label{eq:dcf}
@@ -219,7 +219,7 @@ Four checks come with it, each built into the pyfixest script.
 \item \textbf{Equivalence.} Not finding an effect does not show that there is none. We call an effect ``too small to matter'' only if its whole 90\% interval lies between $-\delta$ and $+\delta$~\cite{lakens2017equivalence}. We fixed the margins $\delta$ on 24 Nov 2026, before the full run, at 1 point of operating margin, 2\% of revenue per employee and 0.2 pre-ChatGPT standard deviations of forecast revisions.
 \end{itemize}
 
-Nine or ten further versions per outcome (28 in all, Fig.~\ref{fig:rob}) change one thing each, e.g. a continuous score instead of top and bottom thirds, the two other exposure ratings, S\&P 500 firms only, no technology sector, a start in 2021 Q3 to drop the COVID period, and a separate linear trend for each group.
+Nine or ten further versions per outcome (28 in all, Fig.~\ref{fig:rob}) change one thing each, e.g. a continuous score instead of thirds, another exposure rating, no technology sector, or a separate linear trend for each group.
 
 \textbf{Firms that use AI.} Exposure says which firms could use AI. The labels say which firms did. For each firm, we take how much each outcome changed, i.e. its average after ChatGPT minus its average before. A regression compares that change between firms that use AI and firms that do not, within the same exposure group, with standard errors clustered by industry. Use is measured in two ways, namely whether the firm had reached the \using{} stage by 2024 Q4, and the share of its quarters from 2022 Q4 to 2024 Q4 spent at that stage. We treat this as descriptive, since firms doing well can afford to adopt AI.
 
@@ -320,9 +320,9 @@ Past 9-year stretches as fast & 22 of 70 & 2 of 70 & 0 of 70 \\
 \tablenote{Growth needed is a year, 2026 to 2035.}
 \end{table}
 
-\begin{figure}[t]
+\begin{figure}[!tb]
 \centering
-\includegraphics[width=0.9\columnwidth]{q1_base_rate.pdf}
+\includegraphics[width=0.8\columnwidth]{q1_base_rate.pdf}
 \caption{Large US firms since 1980 that kept up each real sales growth rate for nine years, against the rate required (shaded, line at the central case)}
 \label{fig:base}
 \end{figure}
@@ -334,7 +334,7 @@ Fig.~\ref{fig:es} shows $\beta_k$ from Eq.~\eqref{eq:es} for each outcome. The g
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.56\textwidth]{q2_event_study.pdf}
-\caption{High-AI minus low-AI firms, quarter by quarter around ChatGPT}
+\caption{High-AI minus low-AI firms around ChatGPT, against their usual gap before, with 95\% intervals (by fiscal year for revenue per employee)}
 \label{fig:es}
 \end{figure*}
 

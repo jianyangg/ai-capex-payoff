@@ -21072,7 +21072,7 @@ window.EXPLORER_DATA = {
      "n_firms_low": 501
     },
     {
-     "label": "Margin clipped at 1st/99th percentile",
+     "label": "Margin with top and bottom 1% capped",
      "is_main": false,
      "effect": 0.0798749895017435,
      "ci_low": -0.07695727228445993,
