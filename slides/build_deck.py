@@ -408,7 +408,7 @@ def conclusion_slide(deck):
     add_rows(slide, 2.55, [
         (QUESTIONS[0][1], "AI must make US companies 28% more profitable than they'd otherwise be"),
         (QUESTIONS[1][1], "Margins rose 2.1 points more, about 1 was needed, maybe chance"),
-        (QUESTIONS[2][1], "No measurable reaction, so markets aren't worried yet"),
+        (QUESTIONS[2][1], "No measurable reaction to surprise spending"),
     ], row_height=0.8, size=SMALL_SIZE, label_width=4.1, label_colour=TEXT)
     # End on what would change the answer rather than a "Questions?" card:
     # the margin gap is already above the 1 point needed, but p = 0.16, so it
