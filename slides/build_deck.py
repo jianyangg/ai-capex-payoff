@@ -420,13 +420,19 @@ def conclusion_slide(deck):
              26, bold=True, colour=ACCENT)
     # Electricity: paper, Conclusion (David 1990). A slow start has happened before, which is
     # why "not visibly yet" is not the same as "never".
-    add_text(slide, MARGIN_X, 5.7, CONTENT_WIDTH, 0.4,
+    add_text(slide, MARGIN_X, 5.65, CONTENT_WIDTH, 0.4,
              "Electricity took four decades to lift factory productivity. Share prices give AI until 2035",
              SMALL_SIZE, colour=TEXT)
-    add_text(slide, MARGIN_X, 6.2, CONTENT_WIDTH, 0.4,
+    # AI labs: paper, Results "AI labs in between" (WSJ, 3 Dec 2026). The payoff is a chain:
+    # US firms pay the labs, and the labs pay the builders for compute, so a stall at the
+    # labs puts the builders' revenue at risk even if US firms keep buying AI.
+    add_text(slide, MARGIN_X, 6.05, CONTENT_WIDTH, 0.4,
+             "Much of what firms pay reaches the builders through AI labs, and OpenAI's revenue has stalled",
+             SMALL_SIZE, colour=TEXT)
+    add_text(slide, MARGIN_X, 6.45, CONTENT_WIDTH, 0.4,
              "Limits. Assumed discount rates and margins, and labels checked by a model, not by people",
              SMALL_SIZE, colour=TEXT_SECONDARY)
-    add_text(slide, MARGIN_X, 6.75, CONTENT_WIDTH, 0.3,
+    add_text(slide, MARGIN_X, 6.9, CONTENT_WIDTH, 0.3,
              "Code and demo at github.com/jianyangg/ai-capex-payoff", SMALL_SIZE, colour=TEXT_TERTIARY)
 
 
