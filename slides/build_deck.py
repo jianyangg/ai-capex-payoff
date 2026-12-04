@@ -241,7 +241,7 @@ def questions_slide(deck):
     column_width = (CONTENT_WIDTH - column_gap * 2) / 3
     details = [
         "How much AI revenue the builders' share prices assume, and what their customers would have to earn to pay it",
-        "Whether the companies whose work AI can do best have pulled ahead since ChatGPT came out",
+        "Whether firms AI can help most have done better since ChatGPT on margins, sales per worker or forecasts",
         "Whether shareholders and lenders react when a builder spends more than analysts expected",
     ]
     for index, ((code, name), detail) in enumerate(zip(QUESTIONS, details)):
@@ -260,6 +260,7 @@ def questions_slide(deck):
 def required_revenue_slide(deck):
     # $3.2tn, $1.7tn to $6.8tn, 18 paths, 23 Nov 2026, "none since 1980": paper, Abstract and
     # Results "Q1. What the share prices require". "About 50 times": paper, Conclusion.
+    # 43% to 65% from $62bn, none of 506 firms over $31bn: paper, Results Q1 and Methods "The base rate".
     # Railways: paper, Results Q1 (Odlyzko 2010). Revenue went from 6m pounds in 1845 to 15m in 1852,
     # while share prices implied 60m by 1850 or 1852.
     slide = new_slide(deck, "Q1", "What the share prices assume",
@@ -271,8 +272,8 @@ def required_revenue_slide(deck):
     ], BODY_SIZE, colour=TEXT_SECONDARY, line_spacing=1.0)
     add_rows(slide, 5.05, [
         ("Range", "$1.7tn to $6.8tn across the 18 cases we tried"),
-        ("Today", "About 50 times the AI revenue Microsoft and Amazon report now"),
-        ("Since 1980", "No US company this size has grown that fast for nine years"),
+        ("Growth", "43% to 65% a year after inflation, from the $62bn Microsoft and Amazon report now"),
+        ("Since 1980", "None of 506 US firms with over $31bn of sales kept up 43% for nine years"),
         ("Railways", "British investors in 1845 priced in 39% to 58% a year. Revenue grew 14%"),
     ], row_height=0.5, size=SMALL_SIZE, label_width=1.7)
 
@@ -310,7 +311,7 @@ def data_slide(deck):
         ], FIGURE_SIZE, bold=True, line_spacing=1.0)
         add_text(slide, left, 4.15, column_width - 0.6, 0.8, words, SMALL_SIZE, colour=TEXT_SECONDARY, line_spacing=1.2)
     add_rows(slide, 5.45, [
-        ("Variety", "Six kinds of source, most through WRDS, a licensed data service"),
+        ("Variety", "Accounts, analysts' forecasts, calls, bond and CDS prices, SEC reports, job counts"),
         ("Velocity", "New reports every quarter and new prices every day"),
         ("Hard part", "Call text is licensed, so only a model we run ourselves could read it"),
     ], row_height=0.55, size=SMALL_SIZE, label_width=1.7)
@@ -377,9 +378,11 @@ def labelling_slide(deck):
 
 def margin_slide(deck):
     # +2.1 points, p = 0.16, about 1 point needed: paper, Results "Q2" and Conclusion.
+    # One point of operating margin is $1 kept of every $100 of sales, so the subtitle
+    # says it in dollars, and "firms AI can help most/least" matches slide 2's wording.
     slide = new_slide(deck, "Q2", "Margins rose 2.1 points more, maybe by chance",
-                      "Operating margin at the companies most exposed to AI minus the least exposed, "
-                      "compared with the gap before ChatGPT")
+                      "One point is $1 more kept of every $100 of sales, by firms AI can help most against firms "
+                      "it can help least, compared with before ChatGPT")
     add_chart(slide, "margin_gap.png")
     add_source(slide, "Paying off needs about 1 point. p = 0.16 means that if AI made no difference, "
                       "a gap this large would still turn up about 1 time in 6")
@@ -396,42 +399,32 @@ def markets_slide(deck):
 
 
 def conclusion_slide(deck):
-    # Headline, +2.1 against about 1, p = 0.16, no market reaction: paper, Abstract and Conclusion.
-    # The two limits: paper, Limitations. Repository link: paper, Conclusion.
+    # 28% by 2035: paper, Table IV, central case. Two-thirds: US firms pay $1.92 of every $100
+    # of sales for AI and must gain $2.88, i.e. $1.50 back per $1 paid, so $1.92 / $2.88 goes on
+    # the AI bill and the last third is the firms' reward. $2.10 per $100 of sales is Q2's
+    # +2.1 points of operating margin (measured after the AI bill), p = 0.16: paper, Results "Q2".
+    # No market reaction: paper, Results "Q3". Repository link: paper, Conclusion.
     slide = deck.slides.add_slide(deck.slide_layouts[6])
     fill_page(slide)
     # The big question, then its answer as the largest thing on the slide.
     add_text(slide, MARGIN_X, 0.6, CONTENT_WIDTH, 0.5, "Is AI spending paying off?", BODY_SIZE, colour=TEXT_SECONDARY)
     add_text(slide, MARGIN_X, 1.05, CONTENT_WIDTH, 1.0, "Not visibly yet", 60, bold=True, line_spacing=1.0)
     # Each small question answered, under the same names as the rail, on the white panel.
-    add_panel(slide, top=2.3, bottom=4.7)
-    add_rows(slide, 2.55, [
-        (QUESTIONS[0][1], "AI must make US companies 28% more profitable than they'd otherwise be"),
-        (QUESTIONS[1][1], "Margins rose 2.1 points more, about 1 was needed, maybe chance"),
+    add_panel(slide, top=2.3, bottom=5.25)
+    add_rows(slide, 2.5, [
+        (QUESTIONS[0][1], "AI must make US firms 28% more profitable by 2035. They pay two-thirds of that "
+                           "extra profit for AI and keep the last third as their reward"),
+        (QUESTIONS[1][1], "Since ChatGPT, firms AI can help most keep $2.10 more of every $100 of sales than "
+                           "those it helps least. Not statistically significant"),
         (QUESTIONS[2][1], "No measurable reaction to surprise spending"),
-    ], row_height=0.8, size=SMALL_SIZE, label_width=4.1, label_colour=TEXT)
-    # End on what would change the answer rather than a "Questions?" card:
-    # the margin gap is already above the 1 point needed, but p = 0.16, so it
-    # only counts once it has lasted long enough to rule out chance, so the
-# talk ends by saying what to watch and what would change the answer
-    # (paper, Results "Q2" and Conclusion, future work).
-    add_text(slide, MARGIN_X, 5.1, CONTENT_WIDTH, 0.5,
-             "Watch the margin gap. If it lasts, the answer changes",
-             26, bold=True, colour=ACCENT)
-    # Electricity: paper, Conclusion (David 1990). A slow start has happened before, which is
-    # why "not visibly yet" is not the same as "never".
-    add_text(slide, MARGIN_X, 5.65, CONTENT_WIDTH, 0.4,
-             "Electricity took four decades to lift factory productivity. Share prices give AI until 2035",
-             SMALL_SIZE, colour=TEXT)
-    # AI labs: paper, Results "AI labs in between" (WSJ, 3 Dec 2026). The payoff is a chain:
-    # US firms pay the labs, and the labs pay the builders for compute, so a stall at the
-    # labs puts the builders' revenue at risk even if US firms keep buying AI.
-    add_text(slide, MARGIN_X, 6.05, CONTENT_WIDTH, 0.4,
-             "Much of what firms pay reaches the builders through AI labs, and OpenAI's revenue has stalled",
-             SMALL_SIZE, colour=TEXT)
-    add_text(slide, MARGIN_X, 6.45, CONTENT_WIDTH, 0.4,
-             "Limits. Assumed discount rates and margins, and labels checked by a model, not by people",
-             SMALL_SIZE, colour=TEXT_SECONDARY)
+    ], row_height=1.0, size=SMALL_SIZE, label_width=3.9, label_colour=TEXT)
+    # End on one point instead of a pile of loose facts: what has to happen for the
+    # spending to pay off. US firms pay the AI labs, and the labs pay the builders for
+    # compute, so the whole chain rests on US firms earning enough from AI by 2035, the
+    # year the share prices assume (paper, Results "AI labs in between" and Conclusion).
+    add_text(slide, MARGIN_X, 5.5, CONTENT_WIDTH, 1.0,
+             "It pays off only if US firms earn enough from AI by 2035 to keep paying the labs and the builders",
+             26, bold=True, colour=ACCENT, line_spacing=1.1)
     add_text(slide, MARGIN_X, 6.9, CONTENT_WIDTH, 0.3,
              "Code and demo at github.com/jianyangg/ai-capex-payoff", SMALL_SIZE, colour=TEXT_TERTIARY)
 
