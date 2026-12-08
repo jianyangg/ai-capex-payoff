@@ -1,4 +1,4 @@
-% AI Capex Payoff: final paper for EECS E6893 Big Data Analytics, Columbia, Fall 2026.
+% AI Capex Payoff: final paper for EECS E6893 Big Data Analytics, Columbia, Fall 2026
 % Build with:  latexmk -pdf main.tex   (or upload paper/ to Overleaf as is)
 % Every number in this file comes from a committed table under ../results/,
 % and src/analysis/paper_stats.py gives the source of each.
@@ -11,41 +11,37 @@
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{array}
-\usepackage{makecell}  % two-line table cells: estimate, then its interval
-% Left-aligned paragraph column for tables, so wrapped labels are not stretched.
+\usepackage{makecell}  
+
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
-% A short plain note under a table (what stars, brackets and units mean),
-% so the caption above the table can stay one line.
+
 \newcommand{\tablenote}[1]{\par\smallskip\parbox{\columnwidth}{\raggedright\scriptsize #1}}
 \usepackage{xcolor}
 \usepackage{url}
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows.meta,fit}
-\usepackage{xurl}      % lets long links break anywhere, not only at slashes
+\usepackage{xurl}      
 \usepackage{hyperref}
-\raggedbottom          % a short column ends short instead of stretching paragraph gaps
+\raggedbottom          
 \hypersetup{colorlinks=true, linkcolor=blue!60!black, citecolor=blue!60!black, urlcolor=blue!60!black}
 
 % Figures are copied from ../results/figures/ so the folder also builds on Overleaf.
 \graphicspath{{figures/}}
 
-% \todo{...} marks text still to fill in. A draft build highlights each one and
-% counts them on page 1; with \finaltrue the build stops at any that remain.
-\usepackage{soul}            % \hl highlights text and still breaks lines
+
+\usepackage{soul}            
 \sethlcolor{yellow}
 \newif\iffinal
 \finalfalse                  % set to \finaltrue for the submitted version
 \newcounter{todocount}
 \makeatletter
-\newcommand{\todo}[1]{%
-  % IEEEtran typesets the author block more than once, so each placeholder
-  % is counted only the first time its text is seen (give each a unique text).
+\newcommand{\todo}[1]{
   \@ifundefined{todoseen@\detokenize{#1}}{%
     \stepcounter{todocount}%
     \expandafter\gdef\csname todoseen@\detokenize{#1}\endcsname{}}{}%
   \iffinal\PackageError{main}{Unfilled placeholder left in the final build: #1}{Fill it in or delete the \string\todo.}\fi
   \hl{[TO FILL. #1]}}
-% Write the total to the .aux file, so the next run can print it on page 1.
+% Write the total to the .aux file so the next run can print it on page 1.
 \AtEndDocument{\immediate\write\@auxout{\gdef\string\todototal{\number\c@todocount}}}
 \makeatother
 \newcommand{\draftbanner}{%
@@ -53,7 +49,6 @@
     \noindent\fcolorbox{red}{red!8}{\parbox{\dimexpr\columnwidth-2\fboxsep-2\fboxrule}{\footnotesize\textbf{Draft build.} \todototal{} placeholders are highlighted in yellow as [TO FILL]; search the PDF for that text. Fill each one, then set \texttt{\string\finaltrue} in \texttt{main.tex}; the final build refuses to compile while any remain.}}\par\medskip
   \fi\fi\fi}
 
-% Short names used throughout, so each is spelt the same way everywhere.
 \newcommand{\using}{\texttt{using}}
 \newcommand{\talks}{\texttt{talks}}
 \newcommand{\testing}{\texttt{testing}}
