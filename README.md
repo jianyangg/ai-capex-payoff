@@ -178,18 +178,3 @@ The research question, the direction of the study and the methods are ours, and 
 We wrote the research question, the argument and the findings in the paper. Claude helped turn our drafts into the IEEE LaTeX template and edited the text with us. We read and approved every change.
 
 No WRDS data went to an AI service we do not run ourselves. Claude never saw a WRDS row, because every script that reads WRDS data prints only counts and group averages. Earnings-call text, the most sensitive WRDS data, was labelled only by Qwen3-8B on a Colab GPU we rented, and the text was never used to train a model. The hosted OpenAI model received only passages from public SEC filings. [`docs/execution-plan.md`](docs/execution-plan.md) lists the rules in full. Claude Fable 5.2 also appears in the paper as the reference labeller for SEC text, which is part of the method and separate from the help with code.
-
-## What is not done yet
-
-- The paper is drafted in [`paper/main.tex`](paper/main.tex) (9 pages, built as [`paper/main.pdf`](paper/main.pdf)). It still needs the three authors' UNIs and the video link.
-- The live demo page is built ([`docs/demo/index.html`](docs/demo/index.html)). The YouTube video is not.
-
-| Date | Milestone | Status |
-|---|---|---|
-| 13 Nov 2026 | Proposal presented | Done |
-| 14 to 23 Nov 2026 | Laptop trial of every step | Done |
-| 24 to 26 Nov 2026 | Full cloud run of every step | Done |
-| 1 Dec 2026 | Our own deadline for the full paper draft (nothing is submitted) | Done (26 Nov) |
-| 7 Dec 2026 | Results frozen | Every result final since 26 Nov |
-| 11 Dec 2026 | Oral presentation and working demo | Demo page built, slides not started |
-| 18 Dec 2026 | Paper (under 10 pages), code, YouTube video of at most 10 minutes | Paper drafted, code written but not public, video not started |

@@ -47,6 +47,7 @@ airflow_home/
 # The talk's speaker notes and the video plan are for the team only.
 slides/speaker-notes.md
 slides/video-plan.md
+slides/qna.md
 
 # Result tables are group totals of at least 5 firms (checked by each analysis script), so they are public.
 !results/*.csv

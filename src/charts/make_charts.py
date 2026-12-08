@@ -536,10 +536,9 @@ def chart_robustness(results: Path) -> Drawn:
         effect=table["effect"] * POINTS,
         ci_low=(table["effect"] - half_width) * POINTS, ci_high=(table["effect"] + half_width) * POINTS,
     )
-    # The full run (25 Nov 2026) changed the trial's finding: the main
-    # comparison still includes zero, but a few alternative exposure measures
-    # do not, and all of those lean the same way (a gain, not a loss). The
-    # title says exactly that, so both halves are checked.
+    # The chart's title states two things: the main comparison includes zero,
+    # and the few other exposure measures that exclude zero all show a gain.
+    # Both halves are checked, so the build stops if a rerun no longer fits the title.
     main = table["variant"] == MAIN_VARIANT_LABEL
     excludes_zero = (table["ci_low"] > 0) | (table["ci_high"] < 0)
     require_finding(not excludes_zero[main].any(), "the main comparison's 95% interval includes zero for every outcome")
@@ -667,10 +666,9 @@ def chart_usage_effect(results: Path) -> Drawn:
         raise KeyError(f"no plain-words label for adopter definition(s) {sorted(unnamed)}: add them to ADOPTION_LABELS")
     table = table.assign(variant=table["variant"].map(ADOPTION_LABELS),
                          **{column: table[column] * POINTS for column in ["b", "ci_low", "ci_high"]})
-    # The full run (25 Nov 2026) changed the trial's finding: the yes/no
-    # definitions of "using" still include zero, but the intensity measure
-    # (share of quarters using) shows a gain for some outcomes. The title says
-    # that, so both halves are checked.
+    # The chart's title states two things: the yes/no definitions of "using"
+    # include zero, and the intensity measure (share of quarters using) shows
+    # a gain for some outcomes. Both halves are checked.
     excludes_zero = (table["ci_low"] > 0) | (table["ci_high"] < 0)
     require_finding(not excludes_zero[table["variant"] == MAIN_ADOPTION_LABEL].any(),
                     "the main adopter definition includes zero for every outcome")

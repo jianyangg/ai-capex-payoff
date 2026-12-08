@@ -1,8 +1,7 @@
 % AI Capex Payoff: final paper for EECS E6893 Big Data Analytics, Columbia, Fall 2026.
 % Build with:  latexmk -pdf main.tex   (or upload paper/ to Overleaf as is)
-% Every number in this file comes from a committed table under ../results/
-% (the full cloud run of 24 to 26 Nov 2026). The one trial number (the 7.8-point
-% smallest detectable effect) comes from results/trial/q2_main.csv and is named as such.
+% Every number in this file comes from a committed table under ../results/,
+% and src/analysis/paper_stats.py gives the source of each.
 % Data rule: only totals over at least 5 firms; no single-firm WRDS values.
 \documentclass[conference]{IEEEtran}
 
@@ -28,17 +27,10 @@
 \hypersetup{colorlinks=true, linkcolor=blue!60!black, citecolor=blue!60!black, urlcolor=blue!60!black}
 
 % Figures are copied from ../results/figures/ so the folder also builds on Overleaf.
-% airflow_cloud_run.png is cropped to the Airflow page (browser frame removed).
 \graphicspath{{figures/}}
 
-% ---------------------------------------------------------------------
-% Placeholders for things the authors still have to fill in or check.
-% Write each one as \todo{what to do}. In a draft build every \todo is
-% highlighted in yellow and counted, and a red box on page 1 says how many
-% are left. Before submitting, change \finalfalse to \finaltrue below: the
-% build then STOPS with an error at the first \todo still in the text, so a
-% paper with an unfilled placeholder cannot be produced by accident.
-% ---------------------------------------------------------------------
+% \todo{...} marks text still to fill in. A draft build highlights each one and
+% counts them on page 1; with \finaltrue the build stops at any that remain.
 \usepackage{soul}            % \hl highlights text and still breaks lines
 \sethlcolor{yellow}
 \newif\iffinal

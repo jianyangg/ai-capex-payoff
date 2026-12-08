@@ -1,4 +1,4 @@
-# The 4 real SEC passages the demo page (docs/demo/index.html) shows, picked by hand on 26 Nov 2026.
+# The 4 real SEC passages the demo page (docs/demo/index.html) shows, picked by hand.
 # src/charts/build_demo.py reads this file and copies it into docs/demo/data.js.
 #
 # Everything here is public. The text is from annual and quarterly reports on the SEC's EDGAR

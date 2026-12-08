@@ -367,8 +367,8 @@ function setFigure(id, value, sentence) {
 
 // -------------------------------------------------------------- chart helpers
 // Return the one child of `parent` with this tag and class, creating it the
-// first time. This is what lets a mark live across renders and be moved,
-// where the old code deleted and redrew it.
+// first time. This is what lets a mark live across renders and be moved
+// to its new place instead of being deleted and redrawn.
 function ensure(parent, tag, cssClass) {
   const found = parent.select(`${tag}.${cssClass}`);
   return found.empty() ? parent.append(tag).attr("class", cssClass) : found;

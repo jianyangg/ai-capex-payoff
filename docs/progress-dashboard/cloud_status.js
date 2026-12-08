@@ -5,7 +5,6 @@
 //
 // How to update:
 //   updated  last edit, local time "YYYY-MM-DDTHH:MM"
-//   now      one sentence on what is happening right now (a note for readers of this file; the page no longer shows it)
 //   steps[i].activity  setup | pull | process | label-human | label-llm | label-rule | check | analyse | write
 //   steps[i].doing    required while status is running: one sentence on what
 //                     the step is doing at this moment
@@ -20,7 +19,6 @@
 
 window.CLOUD_STATUS = {
   "updated": "2026-11-26 18:00",
-  "now": "Every cloud step and check is done, and the paper is drafted at 10 pages. Next: the authors' UNIs, the repository and video links, the slides and demo, and the teammates' laptop setup.",
   "phases": [
     {
       "id": "setup",

@@ -1,7 +1,7 @@
 # The pipeline figures the demo page (docs/demo/index.html) shows that sit in no result table.
 # src/charts/build_demo.py reads this file and copies it into docs/demo/data.js.
 #
-# Filled in by hand on 26 Nov 2026. Every value has a `source` beside it that says where it was
+# Filled in by hand. Every value has a `source` beside it that says where it was
 # copied from. The sources are of four kinds:
 #   paper       paper/main.tex, with the section the sentence is in
 #   dashboard   docs/progress-dashboard/cloud_status.js, with the step whose "result" holds it

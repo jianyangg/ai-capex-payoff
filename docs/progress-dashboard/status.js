@@ -4,7 +4,6 @@
 //
 // How to update:
 //   updated  last edit, local time "YYYY-MM-DDTHH:MM"
-//   now      one sentence on what is happening right now (a note for readers of this file; the page no longer shows it)
 //   steps[i].activity  setup | pull | process | label-human | label-llm | label-rule | check | analyse | write
 //                     (the kind of work; shown next to the step number)
 //   steps[i].doing    required while status is running: one sentence on what
@@ -22,7 +21,6 @@
 
 window.TRIAL_STATUS = {
   updated: "2026-11-23T20:30",
-  now: "All trial steps are done. Two issues the charts exposed are fixed: the Step 24 chart is now measured against the whole pre-ChatGPT period, and Step 25 compares AI users with non-users across all industries. Results unchanged: no measurable gain.",
 
   phases: [
     {

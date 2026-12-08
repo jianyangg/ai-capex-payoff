@@ -6,7 +6,7 @@ pandas==2.3.3
 # Pinned on its own, not left to pandas and pyarrow to choose: the code imports
 # it directly, and pyarrow 26 needs NumPy 2.0 or newer. Dataproc's image ships
 # NumPy 1.26, so without this pin the cluster kept the old one and pyarrow
-# failed to load (first Dataproc test, 24 Nov 2026).
+# failed to load.
 numpy==2.4.6
 pyarrow==26.0.1
 fsspec==2026.9.0
