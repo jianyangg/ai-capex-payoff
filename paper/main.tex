@@ -61,7 +61,7 @@
 % plain words what "capex" (capital spending) means here. The second line
 % tells the reader which course the paper was written for.
 \title{AI Capex Payoff: Is Big Tech's AI Data-Centre Spending Paying Off?\\[0.4em]
-{\large Final project, EECS E6893 Big Data Analytics, Columbia University, Fall 2026}}
+{\large EECS E6893 Big Data Analytics, Columbia University, Fall 2026}}
 
 \author{
 \IEEEauthorblockN{Jian Yang Lim (jl7590)}
@@ -78,7 +78,7 @@
 \draftbanner
 
 \begin{abstract}
-We ask whether the heavy spending of Microsoft, Alphabet, Amazon, Meta and Oracle (the five AI builders) on AI data centres is paying off, and find that so far it has not visibly done so. First, we work backwards from the builders' share prices to the AI revenue those prices need, using a reverse discounted cash flow. The prices need \$1.7tn to \$6.8tn of AI revenue a year by 2035, with \$3.2tn in the central case. For the builders' customers to earn that back, US company profits must grow 6.2\% a year after inflation for nine years, compared with 3.3\% from 1995 to 2025. Profits grew that fast in only 2 of the 70 nine-year stretches since 1947, both just after a fall in profits, while 2025 was a record high. Second, we use Spark and language models to sort 109,419 AI passages from SEC filings and earnings calls into four stages of use. Counting each firm once a quarter, the share of firms using AI rose from 12.0\% in 2022 to 28.3\% in 2025. Since ChatGPT, operating margins in industries where AI can do the most work rose 2.1 points more than in those where it can do the least, a gap that is not statistically significant ($p=0.16$). Firms using AI in every quarter from ChatGPT to 2024 Q4 grew revenue per employee 7.8\% more than firms that never did ($p=0.024$), a link that does not show cause. Third, across a wider group of 22 builders, share, bond and debt-insurance prices show no measurable move in our events when a builder spends more than analysts expected, though moderate moves cannot be ruled out.
+We examine whether heavy capital spending by Microsoft, Alphabet, Amazon, Meta, and Oracle (the five AI builders) on AI data centres is paying off, and find no clear evidence that it has so far. Using a reverse discounted cash flow (DCF) model, we estimate that the builders' share prices imply \$1.7tn to \$6.8tn in annual AI revenue by 2035 (\$3.2tn central case). For their customers to earn that back, real US corporate profits must grow 6.2\% annually for nine years, versus 3.3\% from 1995 to 2025—a pace reached in only 2 of the 70 nine-year stretches since 1947, both following profit contractions, whereas 2025 stood at a record high. Then, using Spark and language models to classify 109,419 AI passages from SEC filings and earnings calls into four adoption stages, we find that the quarterly share of firms actively using AI rose from 12.0\% in 2022 to 28.3\% in 2025. Since ChatGPT, operating margins in high-exposure industries rose 2.1 percentage points more than in low-exposure industries, a statistically insignificant gap ($p=0.16$). Firms using AI in every quarter from ChatGPT through 2024~Q4 grew revenue per employee 7.8\% faster than firms that never did ($p=0.024$), though this association does not establish causality. Across a broader group of 22 builders, equity, bond, and credit default swap (CDS) prices show no measurable reaction in our event windows when capex exceeds analyst forecasts, though moderate effects cannot be ruled out.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -89,28 +89,27 @@ AI investment, Apache Airflow, Apache Spark, event study, large language models,
 \section{Introduction}
 % =====================================================================
 
-This paper asks whether the AI spending of the five largest cloud and AI builders, Microsoft, Alphabet, Amazon, Meta and Oracle, will pay off. Their data centres pay off only if somebody pays them for AI, and those buyers keep paying only if AI earns them more than it costs. Part of that money reaches the builders through AI labs such as OpenAI and Anthropic, which rent the builders' compute and sell the AI models they make with it. We ask three questions.
+This paper examines whether AI infrastructure spending by the five largest cloud and AI builders such as Microsoft, Alphabet, Amazon, Meta, and Oracle will pay off. Their data centres pay off only if customers pay for AI services, and those buyers sustain spending only if AI generates returns above its cost. Part of that demand reaches the builders indirectly through AI labs such as OpenAI and Anthropic, which rent compute capacity to train and sell commercial models. We investigate three questions:
 \begin{enumerate}
-\item \textbf{Q1.} How much AI revenue do the five builders' share prices require each year, and has any large firm ever grown that fast? For the first part we use a reverse discounted cash flow model (reverse DCF), which solves for the growth that would justify the market value, and for the second we search 46 years of firms' sales. We then turn the required revenue into the extra profit US businesses would need to earn to pay for it.
-\item \textbf{Q2.} Since ChatGPT came out on 30 Nov 2022, did firms in industries where AI can do much of the work improve more than firms in industries where it can do little? And do the firms that actually use AI do better than those that do not?
-\item \textbf{Q3.} When an AI builder spends more than analysts expected, do its shareholders or its lenders react? Here we use 23 builders (22 with usable share-price events), namely the five plus chip, server, network and data-centre firms such as Nvidia, Broadcom and Equinix. Lenders' views come from bond prices and credit default swap (CDS) spreads, the price of insuring against default.
+  \item \textbf{Question 1.} How much annual AI revenue do the five builders' share prices imply, and has any large firm ever grown that fast? We use a reverse discounted cash flow (DCF) model to solve for the growth implied by market valuations, benchmark it against 46 years of US public-firm sales, and translate the required revenue into the incremental profit US businesses must earn to fund it.
+  \item \textbf{Question 2.} Since ChatGPT's release on 30 Nov 2022, have firms in highly AI-exposed industries outperformed peers in low-exposure industries, and do active AI adopters outperform non-adopters?
+  \item \textbf{Question 3.} When an AI builder's capital spending exceeds analyst forecasts, do shareholders or lenders react? We examine 23 builders (22 with usable equity events) which includes the five hyperscalers plus chip, server, networking, and data-centre firms such as Nvidia, Broadcom, and Equinix by measuring lender reactions via corporate bond prices and credit default swap (CDS) spreads.
 \end{enumerate}
-
-We also link the AI revenue the share prices require to the profits US customers must earn to pay for it, and check the revenue and the profits against history. And we build a quarterly dataset of each firm's stage of AI use, something no public source gives, from 51,829 SEC filings and earnings calls of 1,764 US firms, using Spark and two language models (Section~\ref{sec:system}).
+We link the implied AI revenue directly to the US corporate profits required to pay for it and benchmark both against historical distributions. We also construct a quarterly dataset of each firm's stage of AI adoptio which is a metric unavailable from public sources by processing 51,829 SEC filings and earnings calls across 1,764 US firms using Spark and two language models (Section~\ref{sec:system}).
 
 % =====================================================================
 \section{Related work}\label{sec:related}
 % =====================================================================
 
-\textbf{Reading expectations from prices.} Rappaport and Mauboussin~\cite{rappaport2001expectations} solve for the growth a share price implies, one stock at a time. Mauboussin and colleagues~\cite{mauboussin2016baserate,mauboussin2026bayes} added base rates (how often firms of a given size have reached a given sales growth) and in 2026 used them on single AI firms. In Q1 we apply the implied growth and its base rate to the five builders as a group, and follow the required revenue through to their customers' profits.
+\textbf{Reading expectations from prices.} Rappaport and Mauboussin~\cite{rappaport2001expectations} solve for the growth a share price implies, one stock at a time. Mauboussin and colleagues~\cite{mauboussin2016baserate,mauboussin2026bayes} added base rates (how often firms of a given size have reached a given sales growth) and in 2026 used them on single AI firms. In Question 1 we apply the implied growth and its base rate to the five builders as a group, and follow the required revenue through to their customers' profits.
 
 \textbf{AI spending and past booms.} Cahn at Sequoia~\cite{cahn2024sequoia} scaled Nvidia's revenue up to what end customers must pay and found in mid-2024 that they would need to spend about \$600bn a year. Van Nieuwerburgh~\cite{vannieuwerburgh2026financing} expects the US AI buildout to average 3.22\% of GDP a year over 2025 to 2032, a larger share of GDP than US railroads, telecom or electrification took in their booms. He finds the buildout needs about \$3.55tn of yearly revenue once mature (\$2.13tn to \$6.55tn), close to our central \$3.2tn. Cahn and Van Nieuwerburgh both start from spending instead of share prices, and neither asks whether the buyers of AI gain.
 
-\textbf{Which jobs and firms AI touches.} Eloundou et al.~\cite{eloundou2024gpts} rate how much of each job's tasks a large language model can do, and Felten, Raj and Seamans~\cite{felten2021aioe,felten2023language} score exposure from the abilities each job needs. Eisfeldt, Schubert and Zhang~\cite{eisfeldt2023genai} find that share prices of firms with more exposed workforces beat those of less exposed firms after ChatGPT. But share prices show only changed expectations, and in Q2 we ask whether firms' results followed. Babina et al.~\cite{babina2024ai} find that firms that invested more in AI grew more, mainly through new products. Studies of single tasks find large gains~\cite{brynjolfsson2025work,noy2023experimental}, but Acemoglu~\cite{acemoglu2025simple} scales them up to the economy and finds at most 0.66\% more total factor productivity over ten years.
+\textbf{Which jobs and firms AI touches.} Eloundou et al.~\cite{eloundou2024gpts} rate how much of each job's tasks a large language model can do, and Felten, Raj and Seamans~\cite{felten2021aioe,felten2023language} score exposure from the abilities each job needs. Eisfeldt, Schubert and Zhang~\cite{eisfeldt2023genai} find that share prices of firms with more exposed workforces beat those of less exposed firms after ChatGPT. But share prices show only changed expectations, and in Question 2 we ask whether firms' results followed. Babina et al.~\cite{babina2024ai} find that firms that invested more in AI grew more, mainly through new products. Studies of single tasks find large gains~\cite{brynjolfsson2025work,noy2023experimental}, but Acemoglu~\cite{acemoglu2025simple} scales them up to the economy and finds at most 0.66\% more total factor productivity over ten years.
 
 \textbf{Labelling text with language models.} Hassan et al.~\cite{hassan2019political} showed that earnings-call text can measure a firm's exposure to political risk quarter by quarter. Gilardi et al.~\cite{gilardi2023chatgpt} and Bermejo et al.~\cite{bermejo2025llms} found that language models matched expert labels better than paid human coders. We use a model to build a new measure, an ordered stage of AI use per passage, and turn it into a quarterly panel of firms.
 
-\textbf{Reactions to capital spending.} McConnell and Muscarella~\cite{mcconnell1985capex} found that share prices of industrial firms rise when they announce more capital spending. Titman, Wei and Xie~\cite{titman2004capital} found that the shares of firms that raise investment the most go on to earn lower returns. Both studies use the change in spending, whereas in Q3 we measure it against analysts' forecasts and add lenders' views from bond and CDS prices.
+\textbf{Reactions to capital spending.} McConnell and Muscarella~\cite{mcconnell1985capex} found that share prices of industrial firms rise when they announce more capital spending. Titman, Wei and Xie~\cite{titman2004capital} found that the shares of firms that raise investment the most go on to earn lower returns. Both studies use the change in spending, whereas in Question 3 we measure it against analysts' forecasts and add lenders' views from bond and CDS prices.
 
 % =====================================================================
 \section{Data and preparation}
@@ -129,27 +128,27 @@ Most of our data (Table~\ref{tab:data}) comes through WRDS (Wharton Research Dat
 Source & What it gives & Used for \\
 \midrule
 \multicolumn{3}{@{}l}{\textbf{Through WRDS (licensed)}} \\
-Company accounts (Compustat) & Quarterly sales, profits, staff and share prices of the 1,764 study firms; yearly sales of all US listed firms since 1980 & Q1, Q2 \\ \addlinespace[3pt]
-Analysts' forecasts (IBES) & Earnings forecasts, and capital spending forecasts of the builders & Q2, Q3 \\ \addlinespace[3pt]
+Company accounts (Compustat) & Quarterly sales, profits, staff and share prices of the 1,764 study firms; yearly sales of all US listed firms since 1980 & Questions 1 and 2 \\ \addlinespace[3pt]
+Analysts' forecasts (IBES) & Earnings forecasts, and capital spending forecasts of the builders & Questions 2 and 3 \\ \addlinespace[3pt]
 Earnings calls & Speaker turns that mention AI, Jan 2019 to Oct 2026, found inside a 65 GB table & AI labels \\ \addlinespace[3pt]
-Debt prices & Bond trades (TRACE) and the price of insuring debt (CDS, from Markit) of the Q3 builders, 2023 to 2026 & Q3 \\
+Debt prices & Bond trades (TRACE) and the price of insuring debt (CDS, from Markit) of the Question 3 builders, 2023 to 2026 & Question 3 \\
 \midrule
 \multicolumn{3}{@{}l}{\textbf{SEC archive (public)}} \\
 Annual and quarterly reports & 51,829 reports (10-K and 10-Q) of the study firms, 2019 to 2026, 118.3 GB of HTML & AI labels \\
 \midrule
 \multicolumn{3}{@{}l}{\textbf{Public statistics and the builders' own pages}} \\
-Jobs by industry & US job counts by industry, May 2022, and AI exposure ratings of jobs~\cite{eloundou2024gpts,felten2023language} & Q2 \\ \addlinespace[3pt]
-National accounts & US corporate profits, inflation, Treasury yields, output and output per hour, 1947 to 2025 & Q1 \\ \addlinespace[3pt]
-Builders' reports & AI revenue figures and the share of revenue from US customers, read by hand & Q1 \\
+Jobs by industry & US job counts by industry, May 2022, and AI exposure ratings of jobs~\cite{eloundou2024gpts,felten2023language} & Question 2 \\ \addlinespace[3pt]
+National accounts & US corporate profits, inflation, Treasury yields, output and output per hour, 1947 to 2025 & Question 1 \\ \addlinespace[3pt]
+Builders' reports & AI revenue figures and the share of revenue from US customers, read by hand & Question 1 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \textbf{Study firms.} Our study covers 1,764 US firms. We include a firm if it was worth at least \$300M on 30 Dec 2022 and was followed by at least one analyst. We leave out banks, other financial firms and utilities, whose margins cannot be compared with other firms'.
 
-\textbf{The three Vs.} Our data is big in all three usual senses, namely volume (118.3 GB of filing HTML plus a 65 GB call table), velocity (new filings every quarter and new prices every day, which our pipeline can fetch again, Section~\ref{sec:airflow}), and a variety of reports, transcripts, accounts, forecasts, market quotes and statistical tables, all joined on firm and quarter.
+\textbf{The three Vs.} For volume, we process 118.3 GB of filing HTML plus a 65 GB earnings-call table. For velocity, new filings arrive every quarter and new prices every day, which our pipeline can fetch again (Section~\ref{sec:airflow}). For variety, we join reports, transcripts, accounts, forecasts, market quotes, and statistical tables on firm and quarter.
 
-\textbf{Company panel.} We build the three outcomes Q2 tests in a pandas script, with one row per firm per calendar quarter from 2019 Q1. Operating margin is operating income before depreciation divided by sales, bounded to $[-1, 1]$ to stop a firm with almost no sales from dominating the average. Revenue per employee is yearly sales over yearly staff (staff counts are reported once a year), and we take it in logs so that gaps read roughly as percentages. Forecast revisions are the count of analysts raising their earnings forecast minus those cutting it, per 100 analysts, averaged over the quarter. To keep a handful of extreme values from driving the result we clip revenue per employee and forecast revisions at their 1st and 99th percentiles, and we drop quarters with zero or negative sales.
+\textbf{Company data.} For Question 2 we use pandas to build a table with one row for each firm in each quarter, starting in 2019 Q1. Each row has three measures. The first is operating margin, i.e. operating profit before depreciation as a share of sales. We cap it between $-100\%$ and $100\%$, because a firm with almost no sales can show an extreme margin and pull the average. The second is revenue per employee, i.e. yearly sales divided by the number of staff, which firms report once a year. We use its log, so that a gap between two groups of firms reads roughly as a percentage. The third is the change in analysts' earnings forecasts. For every 100 analysts who follow a firm, we count how many raised their forecast and subtract how many cut it, then average this over the quarter. We drop quarters with zero or negative sales. We also cap revenue per employee and the forecast change at their 1st and 99th percentiles, so that a few extreme firms cannot drive the result.
 
 \textbf{AI exposure score.} Each industry gets a score for how much of its workers' tasks a language model could do. Industries are 4-digit NAICS codes, the US industry classification (5132, for example, is software publishers). An industry's score is the average exposure rating of its jobs, weighted by how many people held each job in May 2022, before ChatGPT. The ratings come from Eloundou et al.~\cite{eloundou2024gpts}, where people rated each job's tasks. Firms in the top third of the score form our high-AI group (563 firms in the main test) and firms in the bottom third form our low-AI group (588 firms), and we leave the middle third out of the main test. As checks we use the same paper's GPT-4 ratings and a score from Felten, Raj and Seamans~\cite{felten2023language} built from the abilities each job needs.
 
@@ -161,7 +160,7 @@ Builders' reports & AI revenue figures and the share of revenue from US customer
 \section{Methods}
 % =====================================================================
 
-\subsection{Q1. Revenue the share prices require}
+\subsection{Question 1. Revenue the share prices require}
 \label{sec:q1method}
 
 We run the reverse DCF in three steps in Python with SciPy.
@@ -190,7 +189,7 @@ where $u$ is the share of the builders' revenue paid by US customers (51\%, 56\%
 \end{equation}
 where $g_{\text{trend}} = 3.3\%$ is the real growth of US corporate profits in the national accounts from 1995 to 2025, and $P_{2035}$ is the 2025 figure grown for ten years at its own nominal 1995 to 2025 growth rate (\$7.15tn), in the same nominal dollars as $R$. In the mildest case $u$, $b$, $m$ and $R$ all take their lowest values, and the central and harshest cases use their middle and highest values. Finally we compare the needed rate with all 70 nine-year stretches of real US profit growth since 1947.
 
-\subsection{Q2. Did AI-exposed firms pull ahead?}
+\subsection{Question 2. Did AI-exposed firms pull ahead?}
 \label{sec:q2method}
 
 Our main test is a difference-in-differences, in which we compare the change in each outcome for high-AI firms, before and after ChatGPT, with the same change for low-AI firms. We do the comparison in one regression over all firms and quarters (1,151 firms and up to 30 quarters for operating margin, and fiscal years for revenue per employee), with each firm measured relative to its own normal level,
@@ -214,9 +213,9 @@ Nine or ten further versions per outcome (28 in all, Fig.~\ref{fig:rob}) each ch
 
 \textbf{How uncertainty is reported.} We report stars and p-values from the wild cluster bootstrap and intervals from industry-clustered standard errors, and near a cut-off the two can disagree. Rates from counts get exact or Wilson 95\% intervals, and kappa gets a bootstrap interval from 10,000 resamples.
 
-\subsection{Q3. Do shareholders and lenders react?}
+\subsection{Question 3. Do shareholders and lenders react?}
 
-A capex surprise is reported capital spending (capex) minus the analysts' last average forecast before the announcement (the consensus), divided by the consensus. We require at least 3 analysts behind a consensus, and we clip the surprise at its 5th and 95th percentiles, as otherwise a tiny consensus can turn a normal quarter into a surprise above 1,000\%. Each announcement gets three reactions, measured from the day before to the day after. For shareholders we take the firm's return minus the S\&P 500's. The CDS reaction is the change in the firm's 5-year CDS spread minus the other builders' average change, and for bonds we use the change in the firm's average bond price, weighted by trade size, minus the other builders' average change, which cancels out moves in interest rates. Q3 needs 23 builders because the other-builders averages and the two debt groups each need at least 5 firms, and clustering by firm needs more. For chip and network firms the surprise is in their own capex. We then regress each reaction on the surprise to see how far it moves per point, for all events and separately for heavy and light borrowers, where we split the builders at the median of their debt over assets in the quarter before. One firm's announcements are not independent, so we cluster standard errors by firm.
+A capex surprise is reported capital spending (capex) minus the analysts' last average forecast before the announcement (the consensus), divided by the consensus. We require at least 3 analysts behind a consensus, and we clip the surprise at its 5th and 95th percentiles, as otherwise a tiny consensus can turn a normal quarter into a surprise above 1,000\%. Each announcement gets three reactions, measured from the day before to the day after. For shareholders we take the firm's return minus the S\&P 500's. The CDS reaction is the change in the firm's 5-year CDS spread minus the other builders' average change, and for bonds we use the change in the firm's average bond price, weighted by trade size, minus the other builders' average change, which cancels out moves in interest rates. Question 3 needs 23 builders because the other-builders averages and the two debt groups each need at least 5 firms, and clustering by firm needs more. For chip and network firms the surprise is in their own capex. We then regress each reaction on the surprise to see how far it moves per point, for all events and separately for heavy and light borrowers, where we split the builders at the median of their debt over assets in the quarter before. One firm's announcements are not independent, so we cluster standard errors by firm.
 
 \subsection{Labelling AI use with language models}
 \label{sec:labelling}
@@ -277,9 +276,9 @@ Keyword rule & 58.4\% [52.2, 64.3] & 0.076 [$-0.005$, 0.159] \\
 \tablenote{Brackets give 95\% intervals.}
 \end{table}
 
-On the \using{} stage the model's errors lean towards missing use. The model says \using{} for 49 snippets and the reference says it for 66, and 43 of the model's 49 are right (88\%), so it rarely claims use that is not there but misses about a third of real users. In Q2 those missed users count as non-users, which should make the Q2 gaps between users and non-users look smaller than they are. The keyword rule finds only 8 of the 66 reference \using{} snippets. With no blind test for call labels, we cannot tell how often they wrongly say \using{}.
+On the \using{} stage the model's errors lean towards missing use. The model says \using{} for 49 snippets and the reference says it for 66, and 43 of the model's 49 are right (88\%), so it rarely claims use that is not there but misses about a third of real users. In Question 2 those missed users count as non-users, which should make the Question 2 gaps between users and non-users look smaller than they are. The keyword rule finds only 8 of the 66 reference \using{} snippets. With no blind test for call labels, we cannot tell how often they wrongly say \using{}.
 
-\subsection{Q1. What the share prices require}
+\subsection{Question 1. What the share prices require}
 
 The 18 paths need \$1.7tn to \$6.8tn of AI revenue in 2035, with a median of \$3.16tn. From the low starting point that is 43\% to 65\% real growth a year, and from the high one it is 13\% to 30\%; Fig.~\ref{fig:base} compares them with history. Of the 506 firms with at least \$31bn of real sales in some year since 1980, none kept up 43\% real growth for nine years, and only 12 (2.4\%) kept up even 20\%. Of the 27 firms with real sales above \$234bn, none kept up even 10\%. Finding none does not mean it never happens, and the 95\% upper bound on its frequency is 0.6\% for the 506 firms and 10.5\% for the 27. In Britain's railway mania, investors priced in growth this fast for a whole industry. In 1845 railway revenue was \pounds6m, and share prices implied \pounds60m by 1850 or 1852, a rate of 39\% to 58\% a year. Revenue reached \pounds15m in 1852, or 14\% a year, and passed \pounds60m only decades later (\pounds109.4m in 1905)~\cite{odlyzko2010hallucinations}. Deflated to 2025 dollars at 2.1\% expected inflation a year, the median required revenue is \$2.4tn to \$2.7tn, close to the most the five largest US firms ever sold together in one year, \$3.05tn in 2012.
 
@@ -318,7 +317,7 @@ Past 9-year stretches as fast & 22 of 70 & 2 of 70 & 0 of 70 \\
 \label{fig:base}
 \end{figure}
 
-\subsection{Q2. AI-exposed firms against the least exposed}
+\subsection{Question 2. AI-exposed firms against the least exposed}
 
 \begin{figure*}[t]
 \centering
@@ -328,7 +327,7 @@ Past 9-year stretches as fast & 22 of 70 & 2 of 70 & 0 of 70 \\
 \end{figure*}
 
 \begin{table}[t]
-\caption{Q2 effects, after ChatGPT against before}
+\caption{Question 2 effects, after ChatGPT against before}
 \label{tab:q2}
 \centering
 \footnotesize
@@ -355,12 +354,12 @@ Using AI in every quarter & $+3.2$ & $+7.8^{**}$ & $+6.7^{**}$ \\ \addlinespace[
 
 \textbf{Main test.} None of the three outcomes moves significantly (Table~\ref{tab:q2}), and in Fig.~\ref{fig:es}, which plots $\beta_k$ from Eq.~\eqref{eq:es}, the grey band covers effects smaller than the data could detect. Operating margin rose 2.1 points more for high-AI firms (95\% interval $-0.3$ to 4.6, $p=0.16$), revenue per employee rose 0.0\% more ($-4.6$ to 4.7, $p=0.99$), and forecast revisions rose 2.7 points more ($-1.8$ to 7.3, $p=0.29$). None passes the equivalence test either ($p$ = 0.81, 0.20 and 0.13), so the data neither show a gain nor rule one out. The test reliably detects only margin effects above 3.5 points and revenue per employee effects above 6.6\%. We consider revenue per employee a weak measure here, as its gap was already trending before ChatGPT (trend over the last two pre-ChatGPT years, $p=0.003$). Operating margin and forecast revisions show no pre-trend over the last two years ($p=0.30$ and $0.71$).
 
-We see no sign yet of AI costs lowering exposed firms' margins. Operating margin is measured after the AI bill, so exposed firms' margins would lag if AI cost them more than it earned them, and they have not. The central case needs margins about 1 point higher after the AI bill, which is the \$0.96 per \$100 of sales that firms keep from the \$2.88 gain in Q1. Our 2.1 points is a gap between two groups since ChatGPT, not the average firm's gain by 2035.
+We see no sign yet of AI costs lowering exposed firms' margins. Operating margin is measured after the AI bill, so exposed firms' margins would lag if AI cost them more than it earned them, and they have not. The central case needs margins about 1 point higher after the AI bill, which is the \$0.96 per \$100 of sales that firms keep from the \$2.88 gain in Question 1. Our 2.1 points is a gap between two groups since ChatGPT, not the average firm's gain by 2035.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.58\textwidth]{q2_robustness.pdf}
-\caption{The main Q2 result (blue) and the versions that change one choice each. An arrow marks a range cut at the axis edge, with its true end printed beside it}
+\caption{The main Question 2 result (blue) and the versions that change one choice each. An arrow marks a range cut at the axis edge, with its true end printed beside it}
 \label{fig:rob}
 \end{figure*}
 
@@ -375,7 +374,7 @@ We see no sign yet of AI costs lowering exposed firms' margins. Operating margin
 \label{fig:adopt}
 \end{figure}
 
-\subsection{Q3. Shareholders and lenders}
+\subsection{Question 3. Shareholders and lenders}
 
 Share, bond and CDS prices show no measurable reaction to surprise spending (Fig.~\ref{fig:q3}). None of our 40 estimates has a clustered p-value below 0.05, and the smallest is 0.25. They cover 310 share-price events of 22 builders, 246 bond events of 18 builders and 195 CDS events of 16, and include two other surprise measures and the CDS change in logs. With a few hundred events, intervals are wide, for example $-0.36$ to $+0.33$ percentage points of share return per 10 points of surprise, and moderate reactions cannot be ruled out.
 
@@ -418,7 +417,7 @@ In our system (Fig.~\ref{fig:arch}), grey boxes are data sources, blue boxes run
 \node[gpu, below=0.3cm of units] (qwen) {Qwen3-8B on vLLM\\Colab L4 (calls)};
 % Row 3: analysis and outputs, right to left.
 \node[box, below=0.3cm of oai] (stage) {AI-stage table\\52,054 firm quarters};
-\node[box] (an) at (wrds |- stage) {Analysis Q1 to Q3\\SciPy, pyfixest};
+\node[box] (an) at (wrds |- stage) {Analysis of Questions 1 to 3\\SciPy, pyfixest};
 \node[box] (res) at (panel |- stage) {Result CSVs\\and charts};
 \node[cloud] (bq) at (pub |- stage) {BigQuery\\23 public tables};
 \draw[arr] (sec) -- (dl); \draw[arr] (dl) -- (gcs); \draw[arr] (gcs) -- (spark); \draw[arr] (spark) -- (units);
@@ -522,13 +521,13 @@ A user installs the packages, points \texttt{CAPEX\_CONFIG} at the trial or clou
 
 \subsection{Bottlenecks and improvements}
 
-Packing the filings into fewer, larger files may shrink the third of the Spark job that more machines do not speed up. A Google Cloud GPU would let Airflow run the call labelling too, and running Q2's three wild bootstraps in parallel may cut their 52 minutes by up to two thirds.
+Packing the filings into fewer, larger files may shrink the third of the Spark job that more machines do not speed up. A Google Cloud GPU would let Airflow run the call labelling too, and running Question 2's three wild bootstraps in parallel may cut their 52 minutes by up to two thirds.
 
 % =====================================================================
 \section{Limitations}
 % =====================================================================
 
-Our label reference is itself a language model and may share the checked model's blind spots. Q1 rests on assumed discount rates, margins and customer inputs. We also miss consumers, private firms and foreign buyers. AI labs appear only as the builders' customers, as they had no 2022 market value for Q1 to start from. GPU-rental firms such as CoreWeave rent much of their capacity to the five (Microsoft paid 67\% of CoreWeave's 2025 revenue~\cite{coreweave2026tenk}), and adding them would count spending twice. The profit series includes foreign earnings, and its 70 stretches overlap, so only about 8 share no years.
+Our label reference is itself a language model and may share the checked model's blind spots. Question 1 rests on assumed discount rates, margins and customer inputs. We also miss consumers, private firms and foreign buyers. AI labs appear only as the builders' customers, as they had no 2022 market value for Question 1 to start from. GPU-rental firms such as CoreWeave rent much of their capacity to the five (Microsoft paid 67\% of CoreWeave's 2025 revenue~\cite{coreweave2026tenk}), and adding them would count spending twice. The profit series includes foreign earnings, and its 70 stretches overlap, so only about 8 share no years.
 
 % =====================================================================
 \section{Conclusion}
@@ -536,7 +535,7 @@ Our label reference is itself a language model and may share the checked model's
 
 For AI spending to pay off as the builders' share prices assume, US profits must grow 6.2\% a year after inflation. Only 2 of the 70 nine-year stretches since 1947 did so, both just after a fall in profits, and none from a record high like 2025. Margins at high-AI firms rose 2.1 points more than at low-AI firms, but with $p=0.16$ a gap this large would turn up about 1 time in 6 even if AI made no difference. Part of the AI bill reaches the builders through labs such as OpenAI, so the payoff also rests on the labs growing into their compute commitments. In the events we tested, share, bond and CDS prices showed no measurable reaction to surprise spending, though moderate reactions cannot be ruled out.
 
-A language model with a written guide labelled AI use far better than keywords (kappa 0.605 versus 0.076). Eight Spark workers gave only a 2.03 times speed-up. Future work could track the margin gap each quarter, test the call labels blind and rerun Q3 on later quarters. The code, with the source of each number in \nolinkurl{src/analysis/paper_stats.py}, is at \href{https://github.com/jianyangg/ai-capex-payoff}{github.com/jianyangg/ai-capex-payoff}, and the video is at \todo{YouTube link}.
+A language model with a written guide labelled AI use far better than keywords (kappa 0.605 versus 0.076). Eight Spark workers gave only a 2.03 times speed-up. Future work could track the margin gap each quarter, test the call labels blind and rerun Question 3 on later quarters. The code, with the source of each number in \nolinkurl{src/analysis/paper_stats.py}, is at \href{https://github.com/jianyangg/ai-capex-payoff}{github.com/jianyangg/ai-capex-payoff}, and the video is at \todo{YouTube link}.
 
 \bibliographystyle{IEEEtran}
 \bibliography{references}
