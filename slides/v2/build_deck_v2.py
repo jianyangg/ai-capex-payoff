@@ -55,7 +55,8 @@ FONT = "Arial"
 TITLE_FONT = "Trebuchet MS"
 COURSE_BLUE = RGBColor(0x54, 0x64, 0xD6)
 LOGO = HERE / "columbia_logo.png"    # Columbia crown and wordmark, stacked like the lectures, from a vector copy
-LOGO_W = 0.8
+LOGO_W = 1.1
+LOGO_ASPECT = 487 / 800             # height over width of columbia_logo.png
 FOOTER_TOP = 7.1
 FOOTER_PT = 11
 
@@ -83,7 +84,7 @@ SOURCE_PT = 14
 # ---- Small drawing helpers -------------------------------------------------
 
 def text(slide, x, y, w, h, paragraphs, size=BODY_PT, color=INK, bold=False,
-         align=PP_ALIGN.LEFT, anchor=MSO_ANCHOR.TOP, space_after=0, line_spacing=1.08, font=FONT):
+         align=PP_ALIGN.LEFT, anchor=MSO_ANCHOR.TOP, space_after=0, line_spacing=1.15, font=FONT):
     """Add a text box. `paragraphs` is a list; each item is a string or a list of runs.
 
     A run is a tuple (text, overrides) where overrides is a dict that may set
@@ -191,7 +192,11 @@ def course_frame(slide, number):
 
     The cover keeps the crown but no footer, as the lectures' first page does.
     """
-    slide.shapes.add_picture(str(LOGO), Inches(SLIDE_W - LEFT - LOGO_W), Inches(0.32), width=Inches(LOGO_W))
+    # The crown sits on the content's right margin, centred on the two-line title beside it
+    # (the title block runs from TITLE_TOP for about 0.8 in), so the two read as one band.
+    logo_h = LOGO_W * LOGO_ASPECT
+    logo_top = TITLE_TOP + (0.8 - logo_h) / 2 if number != 1 else TITLE_TOP
+    slide.shapes.add_picture(str(LOGO), Inches(SLIDE_W - LEFT - LOGO_W), Inches(logo_top), width=Inches(LOGO_W))
     if number == 1:
         return
     y = FOOTER_TOP
@@ -227,14 +232,12 @@ def slide_2(prs):
          "which build the most AI data centres.", size=BODY_PT, color=MUTED)
     cols = [
         ("How much AI revenue do their share prices assume?",
-         "We work back from share prices on 23 Nov 2026 to the AI revenue they need by 2035, "
-         "then to the profit US customers must earn to pay for it."),
+         "We work back from share prices to the AI revenue they need by 2035, then to the "
+         "profit customers must earn."),
         ("Are the firms that can use AI earning higher margins?",
-         "We compare 1,764 US firms before and after ChatGPT, using our own dataset of "
-         "which firms use AI."),
+         "We compare 1,764 US firms before and after ChatGPT, with our own data on which use AI."),
         ("Do markets react when a builder spends more than analysts expected?",
-         "We track share, bond and debt-insurance prices around the spending "
-         "announcements of 22 builders, including chip and data-centre firms."),
+         "We track share, bond and debt-insurance prices when 22 builders announce their spending."),
     ]
     col_w, gutter = 3.71, 0.45
     for i, (q, how) in enumerate(cols):
@@ -244,8 +247,8 @@ def slide_2(prs):
         text(s, x, 4.05, col_w, 1.5, how, size=BODY_PT, color=INK)
     hline(s, LEFT, 5.8, CONTENT_W)
     text(s, LEFT, 5.97, CONTENT_W, 0.7,
-         "Two things are new. We link the revenue the share prices need to the profit customers must "
-         "earn, and we built a quarterly dataset of which US firms use AI, which no public source gives.",
+         "New in this work: we link the revenue prices need to the profit customers must earn, "
+         "and we built a quarterly dataset of which US firms use AI.",
          size=BODY_PT)
 
 
@@ -254,12 +257,12 @@ def slide_3(prs):
     title(s, "Share prices need about $3.2tn of AI revenue a year by 2035, "
              "growth no firm this large has kept up")
     big_figure(s, LEFT, BODY_TOP + 0.05, 4.5, "$3.2tn",
-               "of AI revenue a year by 2035 for the five builders together, in the central case")
+               "of AI revenue a year by 2035 for the five builders, in the central case")
     text(s, LEFT, 3.75, 4.4, 2.6,
-         ["Across the 18 sets of assumptions we tried, the figure runs from $1.7tn to $6.8tn.",
-          "Microsoft and Amazon report $62bn of AI revenue today. From there, the prices need "
-          "43% to 65% growth a year after inflation, for nine years."],
-         size=BODY_PT, space_after=12)
+         ["$1.7tn to $6.8tn across the 18 sets of assumptions we tried.",
+          "From the $62bn Microsoft and Amazon report today, that is 43% to 65% growth a year "
+          "after inflation, for nine years."],
+         size=BODY_PT, space_after=16)
     cx = 5.75
     text(s, cx, BODY_TOP, 6.9, CAPTION_H,
          "Of 506 US firms with over $31bn of yearly sales since 1980, the number "
@@ -274,7 +277,7 @@ def slide_4(prs):
     title(s, "To pay for AI, US firms must be 28% more profitable by 2035, "
              "a pace reached in only 2 of 70 past stretches")
     big_figure(s, LEFT, BODY_TOP + 0.05, 4.4, "28%",
-               "more profit in 2035 than US firms would otherwise make, in the central case",
+               "more profit in 2035 than US firms would otherwise make",
                words_pt=BODY_PT)
     # A small ledger: per $100 of US business sales in 2035 (paper, Q1 results).
     y0 = 3.6
@@ -286,16 +289,16 @@ def slide_4(prs):
         ("One-third is the firms' reward", "$0.96", False),
     ]
     for i, (label, val, strong) in enumerate(rows):
-        y = y0 + 0.45 + i * 0.37
+        y = y0 + 0.5 + i * 0.42
         indent = 0.25 if i >= 2 else 0
         text(s, LEFT + indent, y, 3.3 - indent, 0.35, label, size=CAPTION_PT,
              color=INK if i < 2 else MUTED, bold=strong)
         text(s, LEFT + 3.35, y, 0.95, 0.35, val, size=CAPTION_PT, align=PP_ALIGN.RIGHT,
              color=ACCENT if strong else INK, bold=strong)
     hline(s, LEFT, y0 + 0.4, 4.3)
-    text(s, LEFT, 5.57, 4.4, 0.9,
-         "That needs real profit growth of 6.2% a year, against 3.3% from 1995 to 2025, "
-         "starting from record profits in 2025.", size=CAPTION_PT)
+    text(s, LEFT, 5.85, 4.4, 0.6,
+         "That needs 6.2% real profit growth a year, against 3.3% from 1995 to 2025.",
+         size=CAPTION_PT)
     cx = 5.25
     text(s, cx, BODY_TOP, 7.4, CAPTION_H,
          "Real growth a year of US company profits, in each nine-year stretch since 1947",
@@ -384,18 +387,15 @@ def slide_6(prs):
          fill=WHITE, line=GREY)
     arrow(s, lx + w / 2, cy, lx + w / 2, top + h + 0.04)
     text(s, lx + w + gap, cy + 0.05, w + 0.1, 0.9,
-         "Licensed call text reaches only Qwen3-8B, which we run ourselves on vLLM.",
+         "Call text reaches only Qwen3-8B, which we run ourselves.",
          size=14, color=MUTED)
     # The three measured results are the slide's point, so they get the accent colour.
     hy = cy + 1.08
     hline(s, LEFT, hy, CONTENT_W)
     facts = [
-        ("2.03\u00d7", "as fast on 16 CPUs as on one 4-CPU machine, against an ideal of 4. "
-                  "About a third of the job cannot be split."),
-        ("32", "requests at once on one GPU with memory for about 3, since vLLM stores "
-               "the shared guide only once"),
-        ("1 h 22 min", "for the 16 tasks of the cloud run, all passing first time, with "
-                       "results identical byte for byte"),
+        ("2.03\u00d7", "as fast on 16 CPUs as on 4, since a third of the job cannot be split"),
+        ("32", "requests at once on a GPU with room for about 3, as vLLM stores the guide once"),
+        ("1 h 22 min", "for the cloud run's 16 tasks, all passing first time, with identical results"),
     ]
     fw = (CONTENT_W - 2 * 0.45) / 3
     for i, (fig, words) in enumerate(facts):
@@ -412,18 +412,17 @@ def slide_7(prs):
                "of stages right for the language model, against 58% for a keyword rule",
                words_pt=BODY_PT)
     text(s, LEFT, 3.7, 4.3, 2.9,
-         ["Its kappa, agreement beyond chance, is 0.61 against 0.08 for keywords, "
-          "short of the 0.7 we set before the test.",
-          "When the model says a firm is using AI it is right 43 times in 49, but it misses "
-          "about a third of real users.",
-          "The test used 250 SEC snippets, 50 a year from 2022 to 2026, labelled blind by a "
-          "second model, Claude Fable 5.2."],
+         ["Kappa, agreement beyond chance, is 0.61 against 0.08, short of the 0.7 we set "
+          "in advance.",
+          "When the model says a firm uses AI it is right 43 times in 49, but it misses about "
+          "a third of users."],
          size=CAPTION_PT, space_after=12)
     cx = 5.35
     text(s, cx, BODY_TOP, 7.3, CAPTION_H, "Agreement with the blind reference labels on 250 SEC snippets",
          size=CAPTION_PT, bold=True)
     picture(s, "s7_label_accuracy", cx, CHART_TOP - 0.2, 7.4)
-    source(s, "Source: team blind test of gpt-6-luna and a keyword rule. Black lines show 95% intervals.")
+    source(s, "Source: team blind test on 250 SEC snippets, reference labels by Claude Fable 5.2. "
+              "Lines show 95% intervals.")
 
 
 def slide_8(prs):
@@ -434,10 +433,10 @@ def slide_8(prs):
                "points of margin for high-AI firms against low-AI firms, after paying for AI",
                words_pt=BODY_PT)
     text(s, LEFT, 3.7, 3.75, 2.8,
-         ["The 95% range runs from \u22120.3 to +4.6. A gap this large would appear about 1 time in 6 "
-          "even if AI had no effect.",
-          "High-AI firms (563) are in the third of industries where a language model could do the most "
-          "of their workers' tasks, and low-AI firms (588) in the third where it could do the least."],
+         ["95% range \u22120.3 to +4.6. A gap this large would appear about 1 time in 6 even if "
+          "AI made no difference.",
+          "High-AI (563 firms) and low-AI (588) are the thirds of industries where a language model "
+          "could do the most and the least of the work."],
          size=CAPTION_PT, space_after=12)
     cx = 4.7
     text(s, cx, BODY_TOP, 8.0, CAPTION_H,
@@ -456,10 +455,9 @@ def slide_9(prs):
                "estimates are significant at the 5% level, across share, bond and "
                "debt-insurance prices", words_pt=BODY_PT)
     text(s, LEFT, 3.7, 4.2, 2.9,
-         ["A spending surprise is how far a builder's reported capital spending is above "
-          "analysts' average forecast, as a share of that forecast.",
-          "We tested 310 share-price, 246 bond and 195 debt-insurance events, from the day "
-          "before to the day after. Moderate reactions cannot be ruled out."],
+         ["A surprise is spending above analysts' average forecast, as a share of that forecast.",
+          "310 share-price, 246 bond and 195 debt-insurance events. Moderate reactions cannot "
+          "be ruled out."],
          size=CAPTION_PT, space_after=12)
     cx = 5.3
     text(s, cx, BODY_TOP, 7.4, CAPTION_H,
