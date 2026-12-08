@@ -1,6 +1,6 @@
 """Draws the three charts used in the final-presentation slides.
 
-What it makes (PNG files in slides/figures/, 300 dots per inch):
+What it makes (PNG files in slides/v1/figures/, 300 dots per inch):
     profit_growth.png     every nine-year stretch of real US profit growth since
                           1947, against the growth the share prices need
     margin_gap.png        the operating-margin gap between the most and least
@@ -14,7 +14,7 @@ comes from one of those tables. If a table, a column or a row is missing the
 script stops with an error. It never draws made-up or stand-in values.
 
 Run from the repository root:
-    .venv/bin/python slides/make_slide_charts.py
+    .venv/bin/python slides/v1/make_slide_charts.py
 """
 
 from pathlib import Path
@@ -29,9 +29,9 @@ from matplotlib import font_manager
 # ---------------------------------------------------------------------------
 # Paths
 # ---------------------------------------------------------------------------
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parents[2]
 RESULTS_DIR = REPO_ROOT / "results"
-FIGURES_DIR = REPO_ROOT / "slides" / "figures"
+FIGURES_DIR = REPO_ROOT / "slides" / "v1" / "figures"
 
 # ---------------------------------------------------------------------------
 # Look. The accent blue is the one the demo page uses (docs/demo/index.html),

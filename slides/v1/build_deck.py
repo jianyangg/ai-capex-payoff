@@ -1,10 +1,10 @@
 """Builds the final-presentation slide deck as a PowerPoint file.
 
 What it makes:
-    slides/ai-capex-payoff-slides.pptx   10 slides, 16:9, no speaker notes
+    slides/v1/ai-capex-payoff-slides.pptx   10 slides, 16:9, no speaker notes
 
 What it reads:
-    slides/figures/*.png   the three charts drawn by slides/make_slide_charts.py
+    slides/v1/figures/*.png   the three charts drawn by slides/v1/make_slide_charts.py
                            (run that script first)
 
 How the deck hangs together: the whole talk answers one big question, "Is AI
@@ -19,8 +19,8 @@ paper, paper/main.tex. The comment above each slide function names the paper
 section it was copied from. The charts read their numbers from results/.
 
 Run from the repository root:
-    .venv/bin/python slides/make_slide_charts.py
-    .venv/bin/python slides/build_deck.py
+    .venv/bin/python slides/v1/make_slide_charts.py
+    .venv/bin/python slides/v1/build_deck.py
 """
 
 from pathlib import Path
@@ -34,9 +34,9 @@ from pptx.util import Inches, Pt
 # ---------------------------------------------------------------------------
 # Paths
 # ---------------------------------------------------------------------------
-REPO_ROOT = Path(__file__).resolve().parent.parent
-FIGURES_DIR = REPO_ROOT / "slides" / "figures"
-DECK_PATH = REPO_ROOT / "slides" / "ai-capex-payoff-slides.pptx"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+FIGURES_DIR = REPO_ROOT / "slides" / "v1" / "figures"
+DECK_PATH = REPO_ROOT / "slides" / "v1" / "ai-capex-payoff-slides.pptx"
 
 # ---------------------------------------------------------------------------
 # Look. One neutral grey family plus one accent blue. The blue is the demo
@@ -174,10 +174,10 @@ def add_source(slide, text):
 
 
 def add_chart(slide, file_name):
-    """Place a chart from slides/figures/ across the full content width."""
+    """Place a chart from slides/v1/figures/ across the full content width."""
     path = FIGURES_DIR / file_name
     if not path.exists():
-        raise FileNotFoundError(f"{path} is missing. Run slides/make_slide_charts.py first.")
+        raise FileNotFoundError(f"{path} is missing. Run slides/v1/make_slide_charts.py first.")
     slide.shapes.add_picture(str(path), Inches(MARGIN_X), Inches(VISUAL_TOP),
                              width=Inches(CONTENT_WIDTH), height=Inches(CHART_HEIGHT))
 
@@ -212,10 +212,10 @@ def add_panel(slide, top=PANEL_TOP, bottom=PANEL_BOTTOM):
 
 
 def add_background(slide, file_name):
-    """Fill the whole slide with a picture from slides/figures/, behind everything else."""
+    """Fill the whole slide with a picture from slides/v1/figures/, behind everything else."""
     path = FIGURES_DIR / file_name
     if not path.exists():
-        raise FileNotFoundError(f"{path} is missing. Run slides/make_slide_charts.py first.")
+        raise FileNotFoundError(f"{path} is missing. Run slides/v1/make_slide_charts.py first.")
     slide.shapes.add_picture(str(path), 0, 0, width=Inches(SLIDE_WIDTH), height=Inches(SLIDE_HEIGHT))
 
 
