@@ -54,7 +54,7 @@ FONT = "Arial"
 # footer (page number, course name, authors).
 TITLE_FONT = "Trebuchet MS"
 COURSE_BLUE = RGBColor(0x54, 0x64, 0xD6)
-LOGO = HERE / "columbia_logo.png"    # cropped from the course's Lecture 1 PDF
+LOGO = HERE / "columbia_logo.png"    # Columbia crown and wordmark, stacked like the lectures, from a vector copy
 LOGO_W = 0.8
 FOOTER_TOP = 7.1
 FOOTER_PT = 11
