@@ -798,16 +798,27 @@ function playLlm() {
    at a time, and each task lights the machine it ran on.
 
    Playing the 1 h 22 min run at one even speed would leave the screen still
-   for most of it, since two tasks take 71 of the 82 minutes. So every task
-   gets the same screen time, TASK_SECONDS, long enough to read its name. The
-   clock and the strip at the bottom stay in real time, so the long tasks
-   still show as long there.
+   for most of it, since two tasks take 71 of the 82 minutes. Giving every
+   task the same screen time hides that, though, since the 52-minute Q2 test
+   would flash by as fast as a skipped task. So screenSeconds() gives each
+   task screen time that grows with the log of its real time. Every task gets
+   at least MIN_SCREEN_SECONDS, enough to read its name, and each tenfold
+   rise in real time adds only SECONDS_PER_TENFOLD more. A skipped task
+   (0.1 s) shows for about 0.5 s, a 30-second task for about 1.3 s, Spark's
+   19 minutes for about 2.2 s and the Q2 test's 52 minutes for about 2.4 s.
+   The long tasks still feel long, and the whole run plays in about 26 s.
+   The clock and the strip at the bottom stay in real time, so the long tasks
+   show their true length there.
 
    The presenter moves through the run with two buttons. "Next step" starts
    one task (Space does the same), and "Play the rest" runs every remaining
-   task on its own, TASK_SECONDS each. The whole room stays in view, so the
-   audience always sees where each task sits in the system. */
-const TASK_SECONDS = 1.0;
+   task on its own, each for its screen time. The whole room stays in view,
+   so the audience always sees where each task sits in the system. */
+const MIN_SCREEN_SECONDS = 0.5;
+const SECONDS_PER_TENFOLD = 0.55;
+// log10(1 + x) is 0 when x is 0 and about log10(x) for large x, so a task of
+// no length gets exactly the minimum and long tasks grow slowly.
+const screenSeconds = (realSeconds) => MIN_SCREEN_SECONDS + SECONDS_PER_TENFOLD * Math.log10(1 + realSeconds);
 const TASKS = [
   ["wrds_sample", "skipped", "15:56:42.446", "15:56:42.573", "Pick the companies", ["wrds"]],
   ["public_download", "skipped", "15:56:43.816", "15:56:43.964", "Download public statistics", ["join"]],
@@ -839,6 +850,7 @@ function playAirflow() {
   const secs = (s) => { const [h, m, x] = s.split(":"); return +h * 3600 + +m * 60 + +x; };
   const T0 = secs(TASKS[0][2]), T1 = secs(TASKS[TASKS.length - 1][3]);
   const tasks = TASKS.map(([id, state, a, b, what, on]) => ({ id, state, start: secs(a) - T0, end: secs(b) - T0, what, on }));
+  for (const t of tasks) t.screen = screenSeconds(t.end - t.start);
 
   // The strip: the whole run in real time, one segment per task that ran.
   const strip = $("strip");
@@ -857,7 +869,7 @@ function playAirflow() {
   // The state of the replay. `idx` is the task on screen: -1 before the
   // first one, tasks.length once all are done. `since` is when that task
   // came up, so its clock and its workers animate from then. In `auto` mode
-  // the next task comes up TASK_SECONDS after the last one.
+  // the next task comes up once the current one has had its screen time.
   let idx = -1, since = 0, auto = false, now = 0, shown = -2, endAt = Infinity;
   const next = $("af-next"), all = $("af-all");
   function advance() {
@@ -877,10 +889,10 @@ function playAirflow() {
 
   const frame = (t) => {
     now = t;
-    if (auto && idx < tasks.length && t - since >= TASK_SECONDS) advance();
+    if (auto && idx >= 0 && idx < tasks.length && t - since >= tasks[idx].screen) advance();
     const cur = idx >= 0 && idx < tasks.length ? tasks[idx] : null;
     const finished = idx >= tasks.length;
-    const real = cur ? cur.start + (cur.end - cur.start) * clamp01((t - since) / TASK_SECONDS) : finished ? T1 - T0 : 0;
+    const real = cur ? cur.start + (cur.end - cur.start) * clamp01((t - since) / cur.screen) : finished ? T1 - T0 : 0;
     for (const s of SYSTEMS) w.set(s.id, cur ? cur.state === "success" && cur.on.includes(s.id) : finished, t);
     w.workers((n) => finished || (cur && cur.on.includes("dataproc") && t - since >= n * 0.08));
     w.flow(t);
