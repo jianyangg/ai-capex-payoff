@@ -38,7 +38,7 @@ Whatever is submitted appears at once on the [course projects page](https://www.
 
 - [x] Fill in the authors' UNIs and make the repository at the paper's link public (1 Dec 2026).
 - [ ] Check that the sign-up sheet has the project title, the three team members and a GitHub ID (was due Tue 8 Dec, 23:59 EST), and find our group id there.
-- [ ] Put a link to the slides we present (`slides/v3/ai-capex-payoff-slides-v3.pdf`, if v3 is the final deck) in the sign-up sheet before **Fri 11 Dec, 4 pm**.
+- [x] Put a link to the slides we present (`slides/v3/ai-capex-payoff-slides-v3.pdf`, if v3 is the final deck) in the sign-up sheet before **Fri 11 Dec, 4 pm** (done 10 Dec 2026).
 - [ ] Accept the TA's GitHub invitation and upload the code to our repository in the Sapphirine organisation. The paper and the README still link to `github.com/jianyangg/ai-capex-payoff`, so decide whether they keep that link or point to the Sapphirine copy.
 - [ ] Add a Contributions section to the paper, after the Conclusion. It must say precisely what each member did and, since we used AI, how AI was used for the report and for the project work (the README's AI assistance section is a starting point). Check the paper still has fewer than 10 pages.
 - [ ] Fill in the paper's last placeholder, the YouTube link.

@@ -170,7 +170,7 @@ We run the reverse DCF in three steps in Python with SciPy.
 V(g, w) = \sum_{t=1}^{10} \frac{f S_0 (1+g)^t}{(1+w)^t} + \frac{f S_0 (1+g)^{10}(1.03)}{(w-0.03)(1+w)^{10}},
 \label{eq:dcf}
 \end{equation}
-where $S_0$ is sales, $f$ is the group's free cash flow over sales in fiscal 2020 to 2022, $g$ is growth and $w$ is the discount rate. First, we find the growth $g_0$ that makes $V$ equal the EV at the end of 2022, which is the growth investors expected then. The AI value is today's EV minus the value today of the growth path expected in 2022. For today we try discount rates of 8\%, 9\% and 10\% (assumed). We set the 2022 rate to today's rate minus the rise in the 10-year Treasury yield since then, which keeps value created only by changed interest rates out of the AI value. Across the three rates the AI value is \$7.6tn to \$8.1tn.
+where $S_0$ is sales, $f$ is the group's free cash flow over sales in fiscal 2020 to 2022, $g$ is growth and $w$ is the discount rate. First, we find the growth $g_0$ that makes $V$ equal the EV at the end of 2022, which is the growth investors expected then. The AI value is today's EV minus the value today of the growth path expected in 2022. For today we try discount rates of 8\%, 9\% and 10\% (assumed). To exclude valuation changes driven by interest rates, we set the 2022 discount rate by subtracting the rise in the 10-year Treasury yield since 2022 from each 2026 discount rate. Across the three rates, the implied AI value is \$7.6tn to \$8.1tn.
 
 \textbf{The required AI revenue.} We assume AI revenue grows at a constant rate from a 2026 starting point $A_{2026}$ to 2035, then at 3\% for ever, with an AI free cash flow margin $f_{AI}$ of 15\%, 25\% or 35\% (assumed), and we solve for the growth $g$ with Brent's method until the present value of the AI cash flows equals the AI value. Only two of the five builders report AI revenue in dollars, and their actual combined AI revenue in 2026 is not published, so we use two starting points that bracket it. The low one is the AI run-rates that Microsoft and AWS report in their results (\$62bn), and the high one is the cloud revenue of Microsoft Azure, AWS, Google Cloud and Oracle's cloud infrastructure, latest quarter times four (\$469bn). Three rates, three margins and two starting points give 18 required paths, and we report each path's 2035 revenue.
 
@@ -535,7 +535,27 @@ Our label reference is itself a language model and may share the checked model's
 
 For AI spending to pay off as the builders' share prices assume, US profits must grow 6.2\% a year after inflation. Only 2 of the 70 nine-year stretches since 1947 did so, both just after a fall in profits, and none from a record high like 2025. Margins at high-AI firms rose 2.1 points more than at low-AI firms, but with $p=0.16$ a gap this large would turn up about 1 time in 6 even if AI made no difference. Part of the AI bill reaches the builders through labs such as OpenAI, so the payoff also rests on the labs growing into their compute commitments. In the events we tested, share, bond and CDS prices showed no measurable reaction to surprise spending, though moderate reactions cannot be ruled out.
 
-A language model with a written guide labelled AI use far better than keywords (kappa 0.605 versus 0.076). Eight Spark workers gave only a 2.03 times speed-up. Future work could track the margin gap each quarter, test the call labels blind and rerun Question 3 on later quarters. The code, with the source of each number in \nolinkurl{src/analysis/paper_stats.py}, is at \href{https://github.com/jianyangg/ai-capex-payoff}{github.com/jianyangg/ai-capex-payoff}, and the video is at \todo{YouTube link}.
+A language model with a written guide labelled AI use far better than keywords (kappa 0.605 versus 0.076). Eight Spark workers gave only a 2.03 times speed-up. Future work could track the margin gap each quarter, test the call labels blind and rerun Question 3 on later quarters. The code and sources can be found in  \href{https://github.com/jianyangg/ai-capex-payoff}{github.com/jianyangg/ai-capex-payoff}, and the video is at \todo{YouTube link}.
+
+% =====================================================================
+\section{Contributions}
+% =====================================================================
+% The course asks for this section after the Conclusion (professor's email
+% of 10 Dec 2026): what each member did, precisely, and how AI was used for
+% the report and the project work. Each member writes their own line; the
+% \todo markers keep the final build (\finaltrue) from compiling until all
+% three are filled. The AI paragraph condenses the README's AI assistance
+% section, but its writing part follows the team's own account (10 Dec 2026):
+% Claude collated the talking points, we wrote the paper and slides, and
+% Claude then corrected grammar and sentence structure.
+
+\textbf{Jian Yang Lim.} \todo{what Jian Yang did, e.g. which steps, scripts and parts of the paper}
+
+\textbf{Vy Dang.} \todo{what Vy did}
+
+\textbf{William Deng.} \todo{what William did}
+
+\textbf{How we used AI.} The research question, the methods and every design decision are ours. Claude, an AI coding assistant, drafted much of the code, mostly the syntax-heavy Spark job, Airflow pipeline and D3 pages, and we reviewed, edited and tested every piece in the laptop trial and the full cloud run. For the writing, Claude collated the key talking points from our results. We wrote the bulk of the paper and slides ourselves, then had Claude correct our grammar and smooth the sentence structure. No WRDS data went to an AI service we do not run ourselves. The labelling models, \texttt{gpt-6-luna} and the reference labeller Claude Fable 5.2 (Section~\ref{sec:labelling}), are part of our method, separate from this help.
 
 \bibliographystyle{IEEEtran}
 \bibliography{references}
