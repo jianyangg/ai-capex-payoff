@@ -9,10 +9,11 @@
 // one number, pressing keys quickly, going backwards or jumping to a step
 // can never leave a half-finished drawing behind.
 //
-// What moves. Four things play as a short replay when a beat is entered
-// going forward: the scan line down the report (step 2), the chart drawing
-// left to right and the snippet card flying into it (step 5), and the answer
-// arriving in order on the last beat. Each is started after the final state
+// What moves. Five things play as a short replay when a beat is entered
+// going forward: the scan down the call table inside WRDS (step 1), the
+// followed report opening out of its dot and the scan line down it (step 2),
+// the chart drawing left to right and the snippet card flying into it
+// (step 5), and the answer arriving in order on the last beat. Each is started after the final state
 // is already in place and is only a way of arriving there, so cancelling one
 // (cancelMotion) leaves the page correct. The lit stage box slides along the
 // rail on every beat (placeLit); it is a CSS transition, so it retargets. Nothing here
@@ -170,10 +171,15 @@ checkLiveRules();
 const FACTS = DATA.facts;
 const RUN = DATA.run;
 const MAIN = exampleOf("main");
-const STEP_TITLES = ["Where the data comes from", "What goes in", "Spark finds the AI paragraph", "The model labels it", "Labelling the licensed calls",
+const STEP_TITLES = ["Where the data comes from", "What goes in", "Spark finds the AI passages", "The model labels it", "Labelling the licensed calls",
   "Labels joined by company and quarter", "What comes out", "Proof that it reruns"];
 const lastStep = STEP_TITLES.length - 1;
 const runDate = plainDate(FACTS.run_date);
+// A company's name as people say it: "Baker Hughes Co" becomes "Baker Hughes",
+// "Interpublic Group of Companies, Inc." becomes "Interpublic Group".
+function shortName(company) {
+  return company.replace(/,? (Inc\.?|Co\.?|Corp\.?|Corporation|Company)$/, "").replace(/ of Companies$/, "");
+}
 const keywordWord = () => {
   const words = LIVE.testing.words;
   if (!words.length) fail("the keyword rule finds no word in the testing example");
@@ -193,6 +199,10 @@ const QUESTION = "Is Big Tech's AI spending paying off?";
 // playBuilds). Each entry is [CSS selector, delay in ms, gap in ms between
 // the matched elements]. With reduced motion they are simply there at once.
 const BEATS = [
+  // The story follows one thing at a time and always says when it changes:
+  // all the reports, then one report (Baker Hughes), then its passage, then
+  // its snippet, then the label, then the company in the crowd, then the
+  // answer. The calls run beside it and join at the snippets.
   { id: "map", step: 0, box: null, scene: "map", bigQuestion: true,
     builds: [["#scene-map .source-well", 500, 140]],
     caption: () => `No public dataset says which companies use AI, so we built one from three sources. We follow one paragraph of one report through all ${DATA.stages.length} stages.` },
@@ -200,48 +210,58 @@ const BEATS = [
   // system, 1 Spark, 2 the language models, 3 Airflow). Words in *stars* in
   // a caption are shown in the accent colour.
   { id: "world", step: 0, box: "overview", scene: "system", system: 0,
-    caption: () => "118.3 GB of SEC reports and a 65 GB table of earnings calls pass through these machines and end as 23 tables." },
+    caption: () => `Spark searches ${FACTS.sec_html_gb} GB of *SEC* reports. The ${FACTS.call_table_gb} GB table of *WRDS* earnings calls is searched with SQL inside WRDS. Both routes end as ${stageOf("analysis").rows_out} result tables in BigQuery.` },
   { id: "in", step: 1, box: "download", scene: "paper", paper: { left: "filing", middle: "counter" },
     builds: [["#counter .sizes", 600, 0]],
-    caption: () => "A Python script downloads every annual and quarterly report from the SEC. This is part of one." },
-  { id: "spark", step: 2, box: "spark", scene: "paper", paper: { left: "filing", middle: "passage", right: "spark-facts", example: "main", found: true, neighbours: true, live: true },
-    caption: () => `Spark searched every report in ${stageOf("spark").minutes} minutes on ${FACTS.spark_workers} workers. It kept each paragraph that mentions AI.` },
+    caption: () => `A Python script downloads all ${whole(stageOf("download").rows_out)} annual and quarterly reports from the SEC. We follow one of them, from ${shortName(MAIN.company)}.` },
+  // The calls are the other way in: the table is too big and too private to
+  // download, so the search goes to the data instead of the data to the search.
+  { id: "calls", step: 1, box: "download", scene: "calls",
+    caption: () => `The earnings calls cannot be downloaded whole. A SQL query searches the ${FACTS.call_table_gb} GB table inside WRDS, and only the speaker turns that mention AI come out.` },
+  // All the reports first, then one of them: the Spark view ends by ringing
+  // the followed report's dot, and the next beat opens that dot into its page.
   { id: "cluster", step: 2, box: "spark", scene: "system", system: 1,
-    caption: () => "Spark cuts the 51,829 reports into 400 pieces and spreads them over 8 workers, which search them side by side. Each grey dot is one report." },
-  { id: "snippet", step: 3, box: "snippets", scene: "paper", paper: { middle: "passage", right: "snippet-facts", example: "main", card: true },
-    builds: [["#snippet-facts", 450, 0]],
-    caption: () => "Each kept paragraph becomes a snippet, i.e. one company's evidence for one quarter." },
+    caption: () => `Spark splits the ${whole(stageOf("spark").rows_in)} reports into 400 pieces, and ${FACTS.spark_workers} workers search them side by side. Each grey dot is one report.` },
+  { id: "spark", step: 2, box: "spark", scene: "paper", paper: { left: "filing", middle: "passage", right: "spark-facts", example: "main", found: true, neighbours: true, live: true },
+    caption: () => `Spark found ${DATA.filing.n_ai_paragraphs_in_report} AI paragraphs in ${shortName(MAIN.company)}'s ${whole(DATA.filing.n_paragraphs_in_report)}. It keeps each with one paragraph either side, as a passage.` },
+  { id: "snippet", step: 3, box: "snippets", scene: "paper", paper: { left: "filing", middle: "passage", right: "snippet-facts", example: "main", card: true, found: true },
+    builds: [["#snippet-facts > *", 450, 380]],
+    caption: () => `A pandas script cuts long text at sentence ends and drops pieces with no AI word. ${shortName(MAIN.company)}'s passage stays whole, as one snippet.` },
   { id: "label", step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "main", card: true, verdict: true },
     builds: [["#verdict-model", 500, 0]],
     caption: () => "A language model gives each snippet one of four AI stages and underlines the sentence it used." },
   { id: "talks", step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "talks", card: true, verdict: true },
     builds: [["#verdict-model", 500, 0]],
-    caption: () => "This snippet mentions AI only as a risk, so the label is talks." },
+    caption: () => `Three other snippets show the other stages. ${shortName(exampleOf("talks").company)} mentions AI only as a risk, so the label is talks.` },
   { id: "none", step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "none", card: true, verdict: true },
     builds: [["#verdict-model", 500, 0]],
-    caption: () => "Here \"generative\" describes cash flow, not AI, so the label is no AI." },
+    caption: () => `Here "generative" describes cash flow, not AI, so the label is no AI.` },
   { id: "testing", step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "testing", card: true, verdict: true },
     builds: [["#verdict-model", 500, 0]],
-    caption: () => "A trial is labelled testing, because the company does not use AI yet." },
+    caption: () => `${shortName(exampleOf("testing").company)} describes experimenting with a new AI model, so the label for this snippet is testing.` },
   { id: "keyword", step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "testing", card: true, verdict: true, rule: true },
     builds: [["#verdict-rule", 450, 0]],
     caption: () => `A keyword rule sees "${keywordWord()}" and labels the snippet using, but here the word refers to a browser.` },
   { id: "score", step: 3, box: "label_sec", scene: "score",
     builds: [["#scene-score .honest > *", 700, 500]],
-    caption: () => `On the test set the model got ${percent(DATA.accuracy.model.accuracy)} right and the keyword rule ${percent(DATA.accuracy.keyword_rule.accuracy)}. The model still missed the agreement target we set in advance.` },
+    caption: () => `On ${DATA.accuracy.n_snippets} test snippets, the model matched the reference label ${percent(DATA.accuracy.model.accuracy)} of the time and the keyword rule matched it ${percent(DATA.accuracy.keyword_rule.accuracy)}. The model still missed the target we set in advance.` },
   { id: "lane", step: 4, box: "label_calls", scene: "lane",
     builds: [["#scene-lane > :nth-child(n+3)", 400, 220]],
-    caption: () => "Earnings call transcripts are licensed, so their text is never shown. A model on our own GPU labels them." },
+    caption: () => "The call snippets are licensed, so their text is never shown. A model on our own GPU labels them." },
   { id: "race", step: 4, box: "label_calls", scene: "system", system: 2,
-    caption: () => "Public *SEC* snippets went to the OpenAI API. Licensed *WRDS* call snippets stayed on our own *vLLM* server, for a twentieth of the cost but twice the time." },
+    caption: () => "Public *SEC* snippets went to the OpenAI API. Licensed *WRDS* call snippets stayed on our own *vLLM* server, at a twentieth of the API's list price but twice the time." },
   { id: "crowd", step: 5, box: "stage_table", scene: "crowd",
-    caption: () => `Joined by company and quarter, the labels show the share of companies using AI rose from ${percent(FACTS.share_using_2022)} in 2022 to ${percent(FACTS.share_using_2025)} in ${DATA.adoption.last_year}.` },
+    builds: [["#crowd-rule", 900, 0]],
+    caption: () => `Each company takes the highest stage among its snippets in a quarter. The share using AI rose from ${percent(FACTS.share_using_2022)} in 2022 to ${percent(FACTS.share_using_2025)} in ${DATA.adoption.last_year}.` },
+  { id: "tables", step: 6, box: "analysis", scene: "tables",
+    builds: [["#scene-tables .tgroup", 200, 120], ["#scene-tables .tables-foot", 1100, 0]],
+    caption: () => `The analysis writes ${stageOf("analysis").rows_out} small tables of totals and averages, and each becomes a BigQuery table anyone can query with SQL.` },
   { id: "gap", step: 6, box: "analysis", scene: "gap",
     builds: [["#scene-gap .side", 700, 0]],
-    caption: () => `After ChatGPT, margins of the companies most exposed to AI rose ${oneDecimal(DATA.margin.main.effect * 100)} points more than the least exposed. The gap may be chance.` },
+    caption: () => `WRDS company accounts show margins in the most AI-exposed industries rose ${oneDecimal(DATA.margin.main.effect * 100)} points more after ChatGPT than in the least exposed. It may be chance.` },
   { id: "payoff", step: 6, box: "analysis", scene: "payoff",
     builds: [["#scene-payoff .side", 700, 0]],
-    caption: () => `To justify the share prices of the five AI builders, US company profits must grow ${percent(DATA.payoff.needed)} a year. They usually grow ${percent(DATA.payoff.usual)}.` },
+    caption: () => `Public statistics show that to justify the five AI builders' share prices, US company profits must grow ${percent(DATA.payoff.needed)} a year. They usually grow ${percent(DATA.payoff.usual)}.` },
   { id: "airflow", step: 7, box: "airflow", scene: "system", system: 3, proof: true,
     caption: () => "Airflow starts all 23 tasks in order from one trigger. Next step runs one task, Play the rest runs them all." },
   { id: "proof", step: 7, box: "airflow", scene: "proof", proof: true,
@@ -417,10 +437,132 @@ function fact(value, text) {
   const spark = stageOf("spark");
   // One figure per beat. The workers and minutes are in the caption, so
   // they are not printed a second time here.
-  $("spark-facts").append(fact(whole(spark.rows_out), "AI paragraphs kept"));
+  $("spark-facts").append(fact(whole(spark.rows_out), "AI passages kept from all the reports"));
+  buildFunnel();
+})();
+
+// The snippet beat's picture: what the cutting does to the counts, as three
+// bars on one scale (the pieces cut). The first is every piece, the second
+// shows the pieces with no AI word falling away, the third splits what is
+// left by where it came from. Each row is a child of #snippet-facts, so the
+// beat can bring them in one after another.
+function buildFunnel() {
   const snippets = stageOf("snippets");
-  $("snippet-facts").append(fact(whole(snippets.rows_out),
-    `snippets, ${whole(stageOf("label_sec").rows_in)} from reports and ${whole(stageOf("label_calls").rows_in)} from earnings calls`));
+  const fromReports = stageOf("label_sec").rows_in, fromCalls = stageOf("label_calls").rows_in;
+  if (fromReports + fromCalls !== snippets.rows_out) fail("data.js: the report and call snippets do not add up to the snippets cut");
+  // The pieces dropped are the pieces cut minus the snippets left: 21,050 in
+  // the run, the figure the paper gives. A difference of two recorded counts.
+  const dropped = snippets.rows_in - snippets.rows_out;
+  const width = (count) => (count / snippets.rows_in) * 100 + "%";
+  const row = (words, segments, key) => {
+    const block = element("div", "funnel-row");
+    const line = element("p");
+    words.forEach((part, k) => line.append(k % 2 ? element("b", "", part) : document.createTextNode(part)));
+    const bar = element("div", "funnel-bar");
+    for (const [className, count] of segments) { const piece = element("i", className); piece.style.width = width(count); bar.append(piece); }
+    block.append(line, bar);
+    if (key) block.append(key);
+    return block;
+  };
+  const key = element("div", "funnel-key");
+  for (const [className, text] of [["reports", `${whole(fromReports)} from reports`], ["calls", `${whole(fromCalls)} from calls`]]) {
+    const entry = element("span");
+    entry.append(element("i", className), document.createTextNode(text));
+    key.append(entry);
+  }
+  $("snippet-facts").append(
+    row(["", whole(snippets.rows_in), ` pieces, after long text is cut to at most ${whole(FACTS.max_snippet_chars)} characters`], [["all", snippets.rows_in]]),
+    row(["", whole(dropped), " hold no AI word and are dropped"], [["kept", snippets.rows_out], ["dropped", dropped]]),
+    row(["", whole(snippets.rows_out), " snippets are left"], [["reports", fromReports], ["calls", fromCalls]], key));
+}
+
+// ------------------------------------------------------ building: the calls
+// The call table drawn as rows of bars, one bar per speaker turn. Which bars
+// match is drawn, not recorded (the scene says so): the point is that the
+// search runs inside WRDS and only the matching turns leave it.
+// 8 rows of 4, which fits the vault at any 16:9 size; 6 of the 32 match.
+const CALL_BARS = 32;
+const CALL_MATCHES = new Set([2, 9, 14, 20, 27, 29]);
+(function buildCalls() {
+  $("calls-what").textContent = `Earnings call transcripts, one ${FACTS.call_table_gb} GB table. This query, shortened from our code, runs where the data is.`;
+  // The query as it is in src/ingest/wrds_calls.py, shortened: the keywords
+  // and the case-insensitive match operator ~* are picked out.
+  const lines = [
+    [["select", true], [" transcriptid, componenttext"]],
+    [["from", true], [" ciq_transcripts.ciqtranscriptcomponent"]],
+    [["where", true], [" componenttext "], ["~*", true], [" 'artificial\\s+intelligence|…'"]],
+  ];
+  const sql = $("calls-sql");
+  lines.forEach((parts, k) => {
+    if (k) sql.append("\n");
+    for (const [text, strong] of parts) sql.append(strong ? element("b", "", text) : text);
+  });
+  const turns = $("calls-turns"), kept = $("calls-kept");
+  for (let i = 0; i < CALL_BARS; i++) {
+    const bar = element("i");
+    // Widths vary like the length of people's answers; the pattern is fixed.
+    bar.style.width = 45 + ((i * 37) % 55) + "%";
+    if (CALL_MATCHES.has(i)) {
+      bar.classList.add("match");
+      bar.dataset.match = "";
+      const copy = element("i");
+      copy.style.width = bar.style.width;
+      kept.append(copy);
+    }
+    turns.append(bar);
+  }
+  $("calls-out-what").textContent = `Only the speaker turns that mention AI, in ${FACTS.call_month_files} monthly files. At step 3 they become call snippets.`;
+})();
+
+// ------------------------------------------------------ building: the tables
+// The 23 public result tables as tiles, grouped by what they answer. Each
+// tile's little grid has more lines for more rows, on a log scale, so a
+// 3-row table and a 639-row table look different at a glance. Tiles the
+// demo's own charts are drawn from are filled soft blue.
+(function buildTables() {
+  const groups = DATA.result_tables;
+  // A data.js from before the tables picture existed (an old copy, or one a
+  // browser kept in its cache) has no list. Say so instead of a blank page.
+  if (!Array.isArray(groups)) fail("data.js has no list of result tables. Rerun `python -m src.charts.build_demo`, or reload the page if it is an old copy.");
+  const total = d3.sum(groups, (group) => group.tables.length);
+  if (total !== stageOf("analysis").rows_out) fail(`data.js lists ${total} result tables, but the analysis stage says ${stageOf("analysis").rows_out}`);
+  const glyph = (rows) => {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    const add = (tag, attrs) => { const node = document.createElementNS(svg.namespaceURI, tag); for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v); svg.append(node); };
+    add("rect", { x: 1.5, y: 1.5, width: 21, height: 21, rx: 3, fill: "#ffffff", stroke: CONTEXT_STRONG, "stroke-width": 1.2 });
+    add("rect", { x: 1.5, y: 1.5, width: 21, height: 5, rx: 2, fill: CONTEXT_STRONG });
+    // 1 line for a handful of rows, up to 5 lines for several hundred.
+    const lines = Math.max(1, Math.min(5, Math.round(Math.log10(rows) * 1.8)));
+    for (let k = 0; k < lines; k++) add("rect", { x: 4, y: 9 + k * 2.6, width: 16, height: 1.3, rx: 0.6, fill: CONTEXT });
+    return svg;
+  };
+  const tile = (table) => {
+    const node = element("div", "tile" + (table.in_demo ? " used" : ""));
+    const words = element("div");
+    words.append(element("div", "tname", table.name), element("div", "trows", `${whole(table.rows)} ${table.rows === 1 ? "row" : "rows"}`));
+    node.append(glyph(table.rows), words);
+    return node;
+  };
+  const group = (data) => {
+    const node = element("div", "tgroup");
+    const tiles = element("div", "tiles");
+    tiles.append(...data.tables.map(tile));
+    node.append(element("h3", "", data.name), tiles);
+    return node;
+  };
+  // Columns: Question 1, Question 2, then the three small groups under each other.
+  const columns = [element("div", "tcol"), element("div", "tcol"), element("div", "tcol")];
+  groups.forEach((data, k) => columns[Math.min(k, 2)].append(group(data)));
+  // One line across the bottom: the key, and a real query on the loaded
+  // dataset (the main margin result, 3 rows).
+  const foot = element("div", "tables-foot");
+  const key = element("p", "tables-key");
+  key.append(element("i"), document.createTextNode("The demo's charts and figures are drawn from the tables in blue"));
+  const sql = element("pre", "sql");
+  sql.append(element("b", "", "select"), " * ", element("b", "", "from"), " capex.q2_main  -- in BigQuery");
+  foot.append(key, sql);
+  $("scene-tables").append(...columns, foot);
 })();
 
 // Write a passage into the page with three kinds of mark around its words:
@@ -679,15 +821,36 @@ const crowd = (function buildCrowd() {
   // The join's output only. Its input, the 109,419 snippets, was step 3's figure.
   $("crowd-facts").append(
     fact(whole(stageOf("stage_table").rows_out), `quarters of data on ${whole(FACTS.stage_table_firms)} companies`));
+  // The join rule as a picture: a made-up company's snippets in one quarter,
+  // and the one stage the quarter gets, the highest of them.
+  const rule = element("div", "rule-pic");
+  rule.id = "crowd-rule";
+  const chip = (stage, top) => {
+    const node = element("span", "chip" + (top ? " top" : ""));
+    const swatch = element("i");
+    swatch.style.background = STAGE_WORDS[stage].colour;
+    node.append(swatch, document.createTextNode(STAGE_WORDS[stage].name));
+    return node;
+  };
+  const snippetRow = element("div", "rule-row");
+  snippetRow.append(element("span", "rule-label", "Snippets"), chip("talks"), chip("none"), chip("using"));
+  const quarterRow = element("div", "rule-row");
+  quarterRow.append(element("span", "rule-label", "The quarter"), chip("using", true));
+  rule.append(element("p", "", "For example, one company in one quarter"), snippetRow, quarterRow);
+  $("crowd-facts").append(rule);
   // The flying card: the main snippet as the room saw it in step 3, its
   // company line, its first lines and the stage the model gave it.
   const head = element("p", "fly-head");
   head.append(element("strong", "", MAIN.company), document.createTextNode(`, ${MAIN.form} filed ${plainDate(MAIN.filed)}`));
   // The label line says plainly which stage the model gave the snippet,
   // since that stage is the band the dot lands in.
+  // Using is the highest stage, so this one snippet already decides the
+  // company's quarter, whatever its other snippets say. For any lower stage
+  // that would not hold, so the page stops rather than claim it.
+  if (MAIN.model_stage !== "using") fail("the followed snippet is not labelled using, so it alone cannot set its company's quarter; rewrite step 5");
   const stage = element("p", "fly-stage");
-  stage.append(document.createTextNode("The model labelled it "), element("strong", "", STAGE_WORDS[MAIN.model_stage].name.toLowerCase()),
-    document.createTextNode(", so it goes in that band."));
+  stage.append(document.createTextNode("Labelled "), element("strong", "", STAGE_WORDS[MAIN.model_stage].name.toLowerCase()),
+    document.createTextNode(`, the highest stage, so ${shortName(MAIN.company)} counts as using in ${spacedQuarter(quarterOf(MAIN.filed))}.`));
   $("fly-card").append(head, element("p", "fly-text", MAIN.passage), stage);
   return { svg, clip, dot, labels, brackets, margin, select, draw, place: () => dotPlace };
 })();
@@ -870,6 +1033,7 @@ function cancelMotion() {
   motion.timers = [];
   motion.animations = [];
   $("scene-paper").classList.remove("scanning");
+  for (const bar of $("calls-turns").querySelectorAll("[data-match]")) bar.classList.add("match");
   for (const bar of $("filing-bars").children) bar.classList.remove("read");
   crowd.clip.interrupt().attr("width", CHART.width);
   crowd.labels.interrupt().attr("opacity", 1);
@@ -890,7 +1054,11 @@ function cancelMotion() {
 // a moment later, one after another.
 const SCAN_MS = 1300;       // the line's travel time, top to bottom
 const SCAN_HOLD_MS = 360;   // the stop on the AI paragraph
-function playScan() {
+// Before the scan, the report opens out of a dot, because the beat before
+// (the Spark view) ended on this report as one ringed dot among 51,829. It
+// grows from its own top centre, where the column starts, on an ease-out.
+const ZOOM_MS = 650;
+function playScan(fromDot) {
   const paper = $("scene-paper");
   const bars = $("filing-bars");
   const hit = bars.querySelector(".hit");
@@ -898,7 +1066,14 @@ function playScan() {
   paper.classList.remove("found");
   paper.classList.add("scanning");
   const line = $("scan");
-  const start = SCENE_IN_MS + 200;
+  if (fromDot) {
+    animate(bars, [
+      { transform: "scale(0.04)", opacity: 0.6, borderRadius: "0.3rem", backgroundColor: TEXT },
+      { transform: "scale(1)", opacity: 1, borderRadius: "0", backgroundColor: "transparent" },
+    ], { duration: ZOOM_MS, delay: SCENE_IN_MS, easing: EASE_OUT, fill: "backwards" });
+    bars.style.transformOrigin = "50% 0";
+  }
+  const start = SCENE_IN_MS + (fromDot ? ZOOM_MS + 150 : 200);
   // Where the line is when it reaches the middle of the AI paragraph, as a
   // share of the column, and so when (in ms after `start`) it gets there.
   const hitY = hit.offsetTop + hit.offsetHeight / 2;
@@ -934,6 +1109,32 @@ function playScan() {
       animate(fact, [{ opacity: 0, transform: "translateY(0.5rem)" }, { opacity: 1, transform: "none" }],
         { duration: 380, delay: 180 + index * 110, easing: EASE_OUT, fill: "backwards" });
     });
+  });
+}
+
+// Step 1, the calls: a scan passes down the call table inside the vault. A
+// matching turn turns soft blue as the scan reaches it, and after the scan
+// the matching turns appear outside the vault, one after another, coming in
+// from the vault's side. The final state (matches marked, copies outside) is
+// already in place; this only replays the way there.
+const CALL_SCAN_MS = 1800;
+function playCalls() {
+  const turns = $("calls-turns");
+  const height = turns.offsetHeight;
+  const matches = Array.from(turns.querySelectorAll("[data-match]"));
+  for (const bar of matches) {
+    bar.classList.remove("match");
+    later(SCENE_IN_MS + 300 + CALL_SCAN_MS * ((bar.offsetTop + bar.offsetHeight) / height), () => bar.classList.add("match"));
+  }
+  animate($("calls-scan"), [
+    { transform: "translateY(0)", opacity: 0 },
+    { transform: `translateY(${0.05 * height}px)`, opacity: 1, offset: 0.05 },
+    { transform: `translateY(${0.97 * height}px)`, opacity: 1, offset: 0.97 },
+    { transform: `translateY(${height + 40}px)`, opacity: 0 },
+  ], { duration: CALL_SCAN_MS, delay: SCENE_IN_MS + 300, easing: "linear" });
+  Array.from($("calls-kept").children).forEach((bar, index) => {
+    animate(bar, [{ opacity: 0, transform: "translateX(-1.5rem)" }, { opacity: 1, transform: "none" }],
+      { duration: 380, delay: SCENE_IN_MS + 300 + CALL_SCAN_MS + 150 + index * 110, easing: EASE_OUT, fill: "backwards" });
   });
 }
 
@@ -1054,7 +1255,24 @@ let current = -1;
 const caption = $("caption");
 function show(forward) {
   const beat = BEATS[current];
-  for (const scene of document.querySelectorAll(".scene")) scene.classList.toggle("on", scene.id === "scene-" + beat.scene);
+  // The two big-question beats use their own layout: no title row and no
+  // white panel, so the question sits on the grey page. That layout flips the
+  // moment the page class changes below, but a leaving scene normally fades
+  // out over --t-exit. Between the question beats and the rest, that fade
+  // would show the old scene (the large question) inside the newly white
+  // panel for a moment. So when the layout changes, the leaving scene goes at
+  // once instead of fading. The arriving scene still fades in as usual.
+  const layoutChanges = $("page").classList.contains("big-question") !== Boolean(beat.bigQuestion);
+  for (const scene of document.querySelectorAll(".scene")) {
+    const on = scene.id === "scene-" + beat.scene;
+    if (!on && layoutChanges && scene.classList.contains("on")) {
+      scene.style.transition = "none";
+      scene.classList.remove("on");
+      void scene.offsetWidth;          // apply the hidden state before the transition comes back
+      scene.style.transition = "";
+    }
+    scene.classList.toggle("on", on);
+  }
 
   // The rail: one lit box, or every box with its done or skipped mark.
   rail.classList.toggle("proof", Boolean(beat.proof));
@@ -1108,7 +1326,10 @@ function show(forward) {
   // The replays play only when the beat is entered going forward, and never
   // when the viewer has asked for less motion.
   if (forward && !calm.matches) {
-    if (beat.id === "spark") playScan();
+    if (beat.id === "calls") playCalls();
+    // The report opens out of its dot only when the Spark view, which ends on
+    // that dot, came just before.
+    if (beat.id === "spark") playScan(BEATS[current - 1].id === "cluster");
     if (beat.id === "crowd") playCrowd();
     if (beat.id === "answer") playAnswer();
     playBuilds(beat);
@@ -1126,7 +1347,9 @@ function showSystem(beat) {
   const view = beat.system === undefined ? -1 : beat.system;
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
   // One frame later, so the scene is laid out and the Spark canvas has its size.
-  requestAnimationFrame(() => systemFrame.contentWindow.postMessage({ view, rem }, "*"));
+  // `follow` names the report the story follows, so the Spark view can ring its dot.
+  const follow = { name: shortName(MAIN.company), what: `${MAIN.form}, filed ${plainDate(MAIN.filed)}` };
+  requestAnimationFrame(() => systemFrame.contentWindow.postMessage({ view, rem, follow }, "*"));
 }
 window.addEventListener("message", (event) => {
   if (event.source !== systemFrame.contentWindow || !event.data) return;

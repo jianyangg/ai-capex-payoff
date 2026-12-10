@@ -16,8 +16,9 @@ from src.charts.build_demo import (
     AIRFLOW_FILE, EXAMPLES_FILE, JS_VARIABLE, LAST_COMPLETE_YEAR, PIPELINE_FILE, PUBLIC_FOLDER, adoption, airflow_run,
     ai_terms_found, all_sectors, as_javascript, build_data, customer_payoff, example_passages, filing_paragraphs,
     javascript_pattern, keyword_words_found, margin_gap, pipeline_rules, pipeline_stages, read_airflow_tasks,
-    read_yaml, refuse_private_ids,
+    read_yaml, refuse_private_ids, result_tables,
 )
+from src.charts.load_bigquery import PUBLIC_TABLES
 from src.common.config import PROJECT_ROOT
 from src.llm.build_stage_table import MIN_FIRMS_PER_PUBLIC_CELL
 from src.llm.keyword_baseline import USING_WORDS
@@ -295,6 +296,10 @@ def real_llm_runs() -> pd.DataFrame:
     return pd.read_csv(PROJECT_ROOT / "results" / "llm_runs.csv")[["config", "source", "n_units", "wall_hours"]]
 
 
+# The tables picture only passes the groups through, so a one-table stand-in is enough here.
+TABLES = [{"name": "Question 2, use and margins", "tables": [{"file": "q2_main", "name": "The main margin result", "rows": 3, "in_demo": True}]}]
+
+
 def build_from_committed(**changes: object) -> dict:
     inputs = {**committed_inputs(), **changes}
     accuracy = {"sec": {"n_units": 250, "passes": False, "llm_vs_human": {"accuracy": 0.8, "kappa": 0.6},
@@ -302,7 +307,7 @@ def build_from_committed(**changes: object) -> dict:
     return build_data(inputs["pipeline"], inputs["tasks"], inputs["examples"],
                       stages=pd.concat([sector_rows(21, [10, 10]), sector_rows(51, [30, 30])]),
                       coefficients=coefficient_rows(), main_effects=MAIN_EFFECT, payoff=PAYOFF, history=HISTORY, levels=LEVELS,
-                      llm_runs=real_llm_runs(), accuracy=accuracy)
+                      llm_runs=real_llm_runs(), accuracy=accuracy, tables=TABLES)
 
 
 def test_the_committed_public_files_build_and_hold_no_private_id():
@@ -322,3 +327,15 @@ def test_build_data_refuses_an_example_that_carries_a_unit_id():
     examples["examples"][0]["note"] = "This is unit 006136_2024Q1_sec_3."
     with pytest.raises(ValueError, match="snippet id or a WRDS company id"):
         build_from_committed(examples=examples)
+
+
+def test_result_tables_name_every_bigquery_table_once(tmp_path):
+    """The picture of the tables must show exactly the tables loaded into BigQuery, with their row counts."""
+    for position, name in enumerate(PUBLIC_TABLES):
+        pd.DataFrame({"x": range(position + 1)}).to_csv(tmp_path / f"{name}.csv", index=False)
+    groups = result_tables(tmp_path)
+    shown = [table for group in groups for table in group["tables"]]
+    assert sorted(table["file"] for table in shown) == sorted(PUBLIC_TABLES)
+    assert all(table["rows"] == PUBLIC_TABLES.index(table["file"]) + 1 for table in shown)
+    # The page draws from these 7 files, and only from these, so only they are marked.
+    assert sum(table["in_demo"] for table in shown) == 7

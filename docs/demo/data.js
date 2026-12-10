@@ -10,6 +10,9 @@ window.DEMO_DATA = {
   "sec_html_gb": 118.3,
   "sec_stored_gb": 7.63,
   "spark_workers": 8,
+  "call_table_gb": 65,
+  "call_month_files": 94,
+  "max_snippet_chars": 4000,
   "stage_table_firms": 1762,
   "share_using_2022": 0.12,
   "share_using_2025": 0.283,
@@ -6321,5 +6324,170 @@ window.DEMO_DATA = {
     "profits_busd": 4024.962
    }
   ]
- }
+ },
+ "result_tables": [
+  {
+   "name": "Question 1, the payoff",
+   "tables": [
+    {
+     "file": "q1_customer_payoff",
+     "name": "AI revenue each case needs",
+     "rows": 489,
+     "in_demo": true
+    },
+    {
+     "file": "q1_required_path",
+     "name": "Revenue path to 2035",
+     "rows": 36,
+     "in_demo": false
+    },
+    {
+     "file": "q1_profit_growth_history",
+     "name": "Profit growth, nine-year stretches",
+     "rows": 70,
+     "in_demo": true
+    },
+    {
+     "file": "q1_profit_levels",
+     "name": "US profits each year",
+     "rows": 80,
+     "in_demo": true
+    },
+    {
+     "file": "q1_profits_and_prices",
+     "name": "Profits against share prices",
+     "rows": 79,
+     "in_demo": false
+    },
+    {
+     "file": "q1_productivity_history",
+     "name": "Past productivity growth",
+     "rows": 4,
+     "in_demo": false
+    },
+    {
+     "file": "q1_base_rate",
+     "name": "How often firms grew that fast",
+     "rows": 36,
+     "in_demo": false
+    },
+    {
+     "file": "q1_base_rate_exceedance",
+     "name": "Firms reaching each growth rate",
+     "rows": 24,
+     "in_demo": false
+    },
+    {
+     "file": "q1_base_rate_level",
+     "name": "Sales of the largest firms",
+     "rows": 4,
+     "in_demo": false
+    }
+   ]
+  },
+  {
+   "name": "Question 2, use and margins",
+   "tables": [
+    {
+     "file": "stage_by_industry_quarter",
+     "name": "AI stages by sector and quarter",
+     "rows": 639,
+     "in_demo": true
+    },
+    {
+     "file": "q2_adoption",
+     "name": "AI stages, exposed against not",
+     "rows": 60,
+     "in_demo": false
+    },
+    {
+     "file": "q2_hype_gap",
+     "name": "Talk against use, by sector",
+     "rows": 600,
+     "in_demo": false
+    },
+    {
+     "file": "q2_event_coefficients",
+     "name": "Margin gap by quarter",
+     "rows": 69,
+     "in_demo": true
+    },
+    {
+     "file": "q2_main",
+     "name": "The main margin result",
+     "rows": 3,
+     "in_demo": true
+    },
+    {
+     "file": "q2_robustness",
+     "name": "Margin result, other versions",
+     "rows": 28,
+     "in_demo": false
+    },
+    {
+     "file": "q2_usage",
+     "name": "Users against non-users",
+     "rows": 18,
+     "in_demo": false
+    },
+    {
+     "file": "q2_usage_association",
+     "name": "Use and revenue per employee",
+     "rows": 9,
+     "in_demo": false
+    },
+    {
+     "file": "q2_usage_checks",
+     "name": "Checks on that link",
+     "rows": 9,
+     "in_demo": false
+    }
+   ]
+  },
+  {
+   "name": "Question 3, lenders",
+   "tables": [
+    {
+     "file": "q3_reactions",
+     "name": "Price reactions to capex",
+     "rows": 40,
+     "in_demo": false
+    }
+   ]
+  },
+  {
+   "name": "The run itself",
+   "tables": [
+    {
+     "file": "spark_scaling",
+     "name": "Spark speed test",
+     "rows": 8,
+     "in_demo": false
+    },
+    {
+     "file": "spark_scaling_prices",
+     "name": "Google's prices for the test",
+     "rows": 4,
+     "in_demo": false
+    },
+    {
+     "file": "llm_runs",
+     "name": "Labelling speed and cost",
+     "rows": 3,
+     "in_demo": true
+    }
+   ]
+  },
+  {
+   "name": "The paper",
+   "tables": [
+    {
+     "file": "paper_stats",
+     "name": "Every test in the paper",
+     "rows": 223,
+     "in_demo": false
+    }
+   ]
+  }
+ ]
 };

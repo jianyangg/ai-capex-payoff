@@ -92,6 +92,7 @@
   .world .shadow { fill: rgba(29, 29, 31, 0.08); }
   .world .name { font-size: 17px; font-weight: 650; text-anchor: middle; }
   .world .count { font-size: 15px; fill: var(--text-secondary); text-anchor: middle; font-variant-numeric: tabular-nums lining-nums; }
+  .world .format { font-size: 13.5px; fill: var(--text-muted); font-style: italic; }
   .world .click { cursor: pointer; }
   .world .click:hover .name, .world .click:focus-visible .name { fill: var(--accent); }
   .world .click:focus { outline: none; }
@@ -104,8 +105,12 @@
   .world .key { font-size: 14px; fill: var(--text-secondary); }
 
   /* ---- view 1, Spark */
-  #spark { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; column-gap: 2.25rem; height: 100%; }
-  #spark canvas { width: 100%; height: 100%; display: block; }
+  /* The canvas is placed absolutely inside its own box. A canvas in a grid
+     cell otherwise lends the row its own pixel height, the row grows past
+     the view and the bottom workers are cut off. */
+  #spark { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; grid-template-rows: minmax(0, 1fr); column-gap: 2.25rem; height: 100%; }
+  .canvas-box { position: relative; min-height: 0; }
+  #spark canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .side { display: grid; align-content: start; gap: 1.4rem; }
   .figure { font-size: 3.25rem; line-height: 1; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums lining-nums; }
   .figure-text { font-size: 1.0625rem; color: var(--text-secondary); margin-top: 0.3rem; line-height: 1.35; }
@@ -113,15 +118,25 @@
   #spark .figure { font-size: 2.5rem; }
   .side-head { font-size: 1.0625rem; font-weight: 650; margin-bottom: 0.45rem; }
   .side-head .blue { color: var(--accent); }
-  .steps { margin: 0; padding-left: 1.3rem; font-size: 1rem; line-height: 1.4; color: var(--text-secondary); }
-  .steps li + li { margin-top: 0.2rem; }
-  .vs-row { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) 3.6rem; align-items: center; gap: 0.6rem; font-size: 0.9375rem; color: var(--text-secondary); }
+  .vs-row { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr) 3.6rem; align-items: center; gap: 0.6rem; font-size: 0.9375rem; color: var(--text-secondary); }
   .vs-row + .vs-row { margin-top: 0.45rem; }
   .vs-track { height: 0.55rem; border-radius: 0.3rem; background: var(--fill-strong); overflow: hidden; }
   .vs-bar { height: 100%; width: 0; border-radius: 0.3rem; background: var(--context-strong); }
-  .vs-bar.blue { background: var(--accent); }
+  .vs-bar.blue { background: #7fa3d1; }
   .vs-row .num { text-align: right; color: var(--text); }
   .vs-note { font-size: 0.9375rem; color: var(--text-secondary); margin-top: 0.5rem; line-height: 1.35; }
+  /* What a worker does with a piece, as four small pictures in a row. The
+     step worker 1 is on is drawn dark; the others stay light. */
+  .flow4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 0.5rem; }
+  .fstep { display: grid; justify-items: center; align-content: start; gap: 0.35rem; text-align: center; }
+  .fstep svg { width: 100%; max-width: 4.2rem; height: auto; overflow: visible; }
+  .fstep p { font-size: 0.8125rem; line-height: 1.25; color: var(--text-muted); transition: color 200ms ease-out; }
+  .fstep .pg { fill: #ffffff; stroke: var(--context-strong); stroke-width: 1.2; transition: stroke 200ms ease-out; }
+  .fstep .ln { fill: var(--context); }
+  .fstep .near { fill: #c9daf0; }
+  .fstep .hit { fill: #7fa3d1; }
+  .fstep.on p { color: var(--text); }
+  .fstep.on .pg { stroke: #7fa3d1; stroke-width: 1.8; }
   .side .foot { font-size: 0.9375rem; color: var(--text-muted); line-height: 1.4; }
   #replay {
     position: absolute; right: 1rem; bottom: 0.75rem; z-index: 3; display: flex; align-items: center; gap: 0.35rem;
@@ -191,22 +206,36 @@
 
     <section class="view" id="v1">
       <div id="spark">
-        <canvas id="spark-canvas"></canvas>
+        <div class="canvas-box"><canvas id="spark-canvas"></canvas></div>
         <div class="side">
           <div>
             <p class="side-head">What <span class="blue">worker 1</span> does with each piece</p>
-            <ol class="steps">
-              <li>Gets its next piece, about 130 reports</li>
-              <li>Turns each report into plain paragraphs</li>
-              <li>Keeps each paragraph that mentions AI, plus the one before and after it</li>
-              <li>Adds them to the blue pile and starts again</li>
-            </ol>
-            <p class="foot" style="margin-top: 0.5rem">The totals are real. Which worker took which piece is made up for the drawing.</p>
+            <!-- Four pictures of one piece's way through a worker. A report is
+                 a page of grey lines (its paragraphs); an AI paragraph is the
+                 dark line, kept with one light line either side. -->
+            <div class="flow4" id="flow4">
+              <div class="fstep"><svg viewBox="0 0 64 52" aria-hidden="true">
+                <rect class="pg" x="4" y="4" width="34" height="42" rx="3"/><rect class="pg" x="12" y="2" width="34" height="42" rx="3" transform="translate(0 4)"/><rect class="pg" x="20" y="8" width="34" height="42" rx="3"/>
+                <rect class="ln" x="25" y="15" width="24" height="3" rx="1.5"/><rect class="ln" x="25" y="22" width="20" height="3" rx="1.5"/></svg>
+                <p>A piece of about 130 reports</p></div>
+              <div class="fstep"><svg viewBox="0 0 64 52" aria-hidden="true">
+                <rect class="pg" x="14" y="2" width="36" height="48" rx="3"/>
+                <rect class="ln" x="19" y="8" width="26" height="3" rx="1.5"/><rect class="ln" x="19" y="14" width="22" height="3" rx="1.5"/><rect class="ln" x="19" y="20" width="26" height="3" rx="1.5"/><rect class="ln" x="19" y="26" width="24" height="3" rx="1.5"/><rect class="ln" x="19" y="32" width="26" height="3" rx="1.5"/><rect class="ln" x="19" y="38" width="18" height="3" rx="1.5"/></svg>
+                <p>Each report split into paragraphs</p></div>
+              <div class="fstep"><svg viewBox="0 0 64 52" aria-hidden="true">
+                <rect class="pg" x="14" y="2" width="36" height="48" rx="3"/>
+                <rect class="ln" x="19" y="8" width="26" height="3" rx="1.5"/><rect class="near" x="19" y="14" width="22" height="3" rx="1.5"/><rect class="hit" x="19" y="20" width="26" height="3" rx="1.5"/><rect class="near" x="19" y="26" width="24" height="3" rx="1.5"/><rect class="ln" x="19" y="32" width="26" height="3" rx="1.5"/><rect class="ln" x="19" y="38" width="18" height="3" rx="1.5"/></svg>
+                <p>AI paragraph kept with one either side</p></div>
+              <div class="fstep"><svg viewBox="0 0 64 52" aria-hidden="true">
+                <g fill="#9cbbe0"><rect x="18" y="12" width="8" height="8"/><rect x="28" y="12" width="8" height="8"/><rect x="38" y="12" width="8" height="8"/><rect x="18" y="22" width="8" height="8"/><rect x="28" y="22" width="8" height="8"/><rect x="38" y="22" width="8" height="8"/><rect x="18" y="32" width="8" height="8"/><rect x="28" y="32" width="8" height="8"/></g></svg>
+                <p>Added to the pile as one passage</p></div>
+            </div>
+            <p class="foot" style="margin-top: 0.6rem">The totals are real. Which worker took which piece, and where each report sits, are drawn.</p>
           </div>
           <div>
             <p class="side-head">Same job, one machine against Spark</p>
-            <div class="vs-row"><span>One machine</span><div class="vs-track"><div class="vs-bar" id="vs-one"></div></div><span class="num" id="vs-one-s">0 s</span></div>
-            <div class="vs-row"><span>8 workers</span><div class="vs-track"><div class="vs-bar blue" id="vs-eight"></div></div><span class="num" id="vs-eight-s">0 s</span></div>
+            <div class="vs-row"><span>1 machine, 4 CPUs</span><div class="vs-track"><div class="vs-bar" id="vs-one"></div></div><span class="num" id="vs-one-s">0 s</span></div>
+            <div class="vs-row"><span>8 workers, 16 CPUs</span><div class="vs-track"><div class="vs-bar blue" id="vs-eight"></div></div><span class="num" id="vs-eight-s">0 s</span></div>
             <p class="vs-note">Speed test on the 2024 reports, 0.91 GB. Spark was 2.03 times as fast, but cost about twice as much per GB.</p>
           </div>
         </div>
@@ -388,17 +417,19 @@ const DRAW = {
 
 // Where each machine stands, what it is called, what it ends up holding and
 // when the data reaches it in view 0. The counts are the run's (README.md and
-// the paper's "Data and preparation").
+// the paper's "Data and preparation"). `format` is the form the data takes
+// there, so the drawing shows that files, a database table and result
+// tables are different things at different machines.
 const SYSTEMS = [
-  { id: "sec",      draw: "sec",      x: 100,  y: 285, name: "SEC EDGAR",              count: [51829, " reports"],                    at: 0.0 },
-  { id: "gcs",      draw: "gcs",      x: 285,  y: 285, name: "Google Cloud Storage",   count: [7.63, " GB stored"],                   at: 0.6, decimals: 2 },
-  { id: "dataproc", draw: "dataproc", x: 500,  y: 285, name: "Spark on Dataproc",      count: [61888, " AI paragraphs"],              at: 1.2, view: 1 },
-  { id: "wrds",     draw: "wrds",     x: 560,  y: 505, name: "WRDS",                   count: [65, " GB of calls, searched there"],   at: 1.2 },
+  { id: "sec",      draw: "sec",      x: 100,  y: 285, name: "SEC EDGAR",              count: [51829, " reports"],                    at: 0.0, format: "web pages (HTML)" },
+  { id: "gcs",      draw: "gcs",      x: 285,  y: 285, name: "Google Cloud Storage",   count: [7.63, " GB stored"],                   at: 0.6, decimals: 2, format: "as Parquet files" },
+  { id: "dataproc", draw: "dataproc", x: 500,  y: 285, name: "Spark on Dataproc",      count: [61888, " AI passages"],                at: 1.2, view: 1 },
+  { id: "wrds",     draw: "wrds",     x: 560,  y: 505, name: "WRDS",                   count: [65, " GB table of calls"],             at: 1.2, format: "searched by SQL inside WRDS" },
   { id: "units",    draw: "laptop",   x: 715,  y: 285, name: "pandas, cut snippets",   count: [109419, " snippets"],                  at: 2.0 },
   { id: "api",      draw: "api",      x: 915,  y: 150, name: "OpenAI API",             count: [57407, " SEC labels"],                 at: 2.6, view: 2 },
   { id: "gpu",      draw: "gpu",      x: 935,  y: 475, name: "Colab L4 GPU",           count: [52012, " call labels"],                at: 2.6, view: 2 },
   { id: "join",     draw: "laptop",   x: 1120, y: 285, name: "pandas, join and test",  count: [52054, " rows"],                       at: 3.4 },
-  { id: "bq",       draw: "bq",       x: 1300, y: 285, name: "BigQuery",               count: [23, " public tables"],                 at: 4.0 },
+  { id: "bq",       draw: "bq",       x: 1300, y: 285, name: "BigQuery",               count: [23, " result tables"],                 at: 4.0, format: "loaded from CSV files" },
 ];
 // The lines data runs along. Licensed call text only runs on dotted lines,
 // which stay on machines we run.
@@ -445,8 +476,9 @@ function buildWorld(svg, { counts = true, clickable = true } = {}) {
     const lg = el(labels, "g", { transform: `translate(${s.x},${s.y})` });
     el(lg, "text", { class: "name", x: 0, y: LABEL_Y + 22 }, s.name);
     const count = counts ? el(lg, "text", { class: "count", x: 0, y: LABEL_Y + 42 }, "") : null;
+    if (counts && s.format) el(lg, "text", { class: "count format", x: 0, y: LABEL_Y + 60 }, s.format);
     if (clickable && s.view) {
-      el(lg, "text", { class: "hint", x: 0, y: LABEL_Y + (counts ? 62 : 42) }, "Look inside");
+      el(lg, "text", { class: "hint", x: 0, y: LABEL_Y + (counts ? (s.format ? 80 : 62) : 42) }, "Look inside");
       lg.classList.add("click");
       lg.addEventListener("click", () => zoomInto(svg, s, s.view));
       g.setAttribute("tabindex", 0); g.setAttribute("role", "button"); g.setAttribute("aria-label", "Look inside " + s.name);
@@ -529,8 +561,19 @@ function zoomInto(svg, s, view) {
    The run's job: 51,829 reports in Google Cloud Storage, cut into 400 pieces
    (config/cloud.yaml, shuffle_partitions), read by 8 e2-standard-2 workers
    with 2 cores each, so 16 pieces are read at a time. Each grey dot is one
-   report and each blue dot one AI paragraph kept, at their real counts. */
+   report and each blue dot one AI passage kept (an AI paragraph with one
+   paragraph either side), at their real counts. */
 const SPARK = { reports: 51829, kept: 61888, pieces: 400, workers: 8, minutes: 14.7, seconds: 7 };
+// The view's blues are softer than the page's accent: tens of thousands of
+// dots in full accent blue pulled the eye away from the words. One soft blue
+// for the dots of the pile and one a step darker for work in progress.
+const SOFT_BLUE = "#9cbbe0", WORK_BLUE = "#7fa3d1";
+// The report the demo follows. The demo sends its company and filing in its
+// message (see the end of this file), and once the run ends that report's
+// dot is ringed and named, so the next step can zoom into it. Where the dot
+// sits in the grid is drawn, like which worker takes which piece.
+let follow = null;
+const FOLLOW_PIECE = 57;
 // The speed test (results/spark_scaling.csv, mean of two runs each): the
 // 2024 reports, 0.91 GB, on one e2-highmem-4 machine with 4 cores, against
 // a cluster of 8 e2-standard-2 workers. After the main run, the two bars
@@ -565,6 +608,7 @@ function playSpark() {
     return { pitch, perRow, size, at: (i) => [b.x + (i % perRow) * pitch, b.y + Math.floor(i / perRow) * pitch] };
   }
   const gIn = grid(bucket, SPARK.reports), gOut = grid(pile, SPARK.kept);
+  const flowSteps = Array.from($("flow4").children);
 
   // The two dot fields live on their own canvases and change only where a
   // piece moved, so a frame never redraws 100,000 dots.
@@ -611,7 +655,7 @@ function playSpark() {
         const b = Math.round((done / SPARK.pieces) * SPARK.kept);
         for (let k = 0; k < 3; k++) {
           const [tx, ty] = gOut.at(a + Math.floor(((k + 0.5) / 3) * (b - a)));
-          packets.push({ x0: core.x + core.w, y0: core.y + core.h / 2, x1: tx, y1: ty, t0: t + k * 0.04, color: css("--accent"), fill: k === 2 ? [a, b] : null });
+          packets.push({ x0: core.x + core.w, y0: core.y + core.h / 2, x1: tx, y1: ty, t0: t + k * 0.04, color: WORK_BLUE, fill: k === 2 ? [a, b] : null });
         }
       }
     }
@@ -633,7 +677,7 @@ function playSpark() {
     ctx.fillText(clockText, mid.x, 38);
     ctx.fillText(`${fmt(outTarget)} of 61,888 kept`, pile.x, 38);
     ctx.font = `650 15px ${font}`; ctx.fillStyle = css("--text");
-    ctx.fillText("AI paragraphs kept", pile.x, 18);
+    ctx.fillText("AI passages kept", pile.x, 18);
 
     // The driver hands out the pieces, and its bar fills as they go out.
     ctx.fillStyle = css("--fill"); rr(driver.x, driver.y, driver.w, driver.h, 10); ctx.fill();
@@ -643,12 +687,12 @@ function playSpark() {
     const handed = `${taken} of ${SPARK.pieces} pieces handed out`;
     ctx.fillText(handed, driver.x + driver.w - 14 - ctx.measureText(handed).width, driver.y + 22);
     ctx.fillStyle = css("--fill-strong"); rr(driver.x + 14, driver.y + 34, driver.w - 28, 9, 4.5); ctx.fill();
-    ctx.fillStyle = css("--accent"); rr(driver.x + 14, driver.y + 34, (driver.w - 28) * (taken / SPARK.pieces), 9, 4.5); ctx.fill();
+    ctx.fillStyle = WORK_BLUE; rr(driver.x + 14, driver.y + 34, (driver.w - 28) * (taken / SPARK.pieces), 9, 4.5); ctx.fill();
 
     workers.forEach((w, i) => {
       ctx.fillStyle = css("--fill"); rr(w.x, w.y, w.w, w.h, 10); ctx.fill();
       // Worker 1 is outlined in blue: the side panel says what it does.
-      if (i === 0) { ctx.strokeStyle = css("--accent"); ctx.lineWidth = 2; rr(w.x + 1, w.y + 1, w.w - 2, w.h - 2, 9); ctx.stroke(); }
+      if (i === 0) { ctx.strokeStyle = WORK_BLUE; ctx.lineWidth = 2; rr(w.x + 1, w.y + 1, w.w - 2, w.h - 2, 9); ctx.stroke(); }
       ctx.fillStyle = i === 0 ? css("--accent") : css("--text"); ctx.font = `650 14px ${font}`;
       ctx.fillText(`Worker ${i + 1}`, w.x + 14, w.y + 21);
       ctx.fillStyle = css("--text-muted"); ctx.font = `13px ${font}`;
@@ -657,14 +701,14 @@ function playSpark() {
     cores.forEach((c, ci) => {
       ctx.fillStyle = css("--fill-strong"); rr(c.x, c.y, c.w, c.h, 4); ctx.fill();
       const s = pieces.find((p) => p.core === ci && t >= p.start && t < p.end);
-      if (s) { ctx.fillStyle = css("--navy"); rr(c.x, c.y, c.w * ((t - s.start) / (s.end - s.start)), c.h, 4); ctx.fill(); }
+      if (s) { ctx.fillStyle = WORK_BLUE; rr(c.x, c.y, c.w * ((t - s.start) / (s.end - s.start)), c.h, 4); ctx.fill(); }
     });
     for (let k = packets.length - 1; k >= 0; k--) {
       const p = packets[k], f = (t - p.t0) / TRAVEL;
       if (f < 0) continue;
       if (f >= 1) {
         if (p.fill) {
-          outL.x.fillStyle = css("--accent");
+          outL.x.fillStyle = SOFT_BLUE;
           for (let i = p.fill[0]; i < p.fill[1]; i++) { const [x, y] = gOut.at(i); outL.x.fillRect(x, y, gOut.size, gOut.size); }
         }
         packets.splice(k, 1); continue;
@@ -673,6 +717,12 @@ function playSpark() {
       ctx.fillStyle = p.color; ctx.fillRect(p.x0 + (p.x1 - p.x0) * e - 3, p.y0 + (p.y1 - p.y0) * e - 3, 6, 6);
     }
 
+    // The side pictures follow worker 1's first core: its piece's progress
+    // picks the picture, so the dark one moves as that core's bar fills.
+    const own = pieces.find((p) => p.core === 0 && t >= p.start && t < p.end);
+    const stepOn = own ? Math.min(3, Math.floor(((t - own.start) / (own.end - own.start)) * 4)) : -1;
+    flowSteps.forEach((node, k) => node.classList.toggle("on", k === stepOn));
+    if (follow) drawFollow(clamp01((t - SPARK.seconds - TRAVEL) / 0.5));
 
     // The comparison starts once the run ends. Both bars use one scale, the
     // one machine's 606 s, so the 8 workers' bar stops at about half.
@@ -685,9 +735,30 @@ function playSpark() {
     return t < SPARK.seconds + TRAVEL + VS_SECONDS + 0.1;
   }
 
+  // The followed report's dot: ringed in dark and named in a white label
+  // under it, fading in over `alpha`. The dot is one of FOLLOW_PIECE's reports.
+  function drawFollow(alpha) {
+    if (alpha <= 0) return;
+    const [x, y] = gIn.at(firstOf(FOLLOW_PIECE) + 3);
+    const cx = x + gIn.size / 2, cy = y + gIn.size / 2;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = css("--text"); ctx.fillRect(x - 1, y - 1, gIn.size + 2, gIn.size + 2);
+    ctx.strokeStyle = css("--text"); ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cx, cy, 9, 0, 2 * Math.PI); ctx.stroke();
+    ctx.font = `650 14px ${font}`;
+    const w = Math.max(ctx.measureText(follow.name).width, (ctx.font = `13px ${font}`, ctx.measureText(follow.what).width)) + 20;
+    const lx = Math.min(Math.max(bucket.x, cx - w / 2), bucket.x + bucket.w - w), ly = cy + 16;
+    ctx.fillStyle = "#ffffff"; rr(lx, ly, w, 44, 8); ctx.fill();
+    ctx.strokeStyle = css("--context"); ctx.lineWidth = 1; rr(lx, ly, w, 44, 8); ctx.stroke();
+    ctx.fillStyle = css("--text"); ctx.font = `650 14px ${font}`; ctx.fillText(follow.name, lx + 10, ly + 18);
+    ctx.fillStyle = css("--text-secondary"); ctx.font = `13px ${font}`; ctx.fillText(follow.what, lx + 10, ly + 36);
+    ctx.restore();
+  }
+
   if (calm.matches) {
     // With reduced motion nothing flies, so the whole pile is painted at once.
-    outL.x.fillStyle = css("--accent");
+    outL.x.fillStyle = SOFT_BLUE;
     for (let i = 0; i < SPARK.kept; i++) { const [x, y] = gOut.at(i); outL.x.fillRect(x, y, gOut.size, gOut.size); }
     frame(SPARK.seconds + TRAVEL + VS_SECONDS + 0.1); setDone(true); return;
   }
@@ -710,9 +781,12 @@ const RACE = {
   seconds: 6,
   lanes: [
     { name: "OpenAI API", lines: ["gpt-6-luna, run by OpenAI", "public *SEC* report snippets", "7 requests at a time", "1.3 s per request on average"],
-      slots: 7, cols: 7, slotW: 88, slotH: 62, request: 1.33, labels: 51583, hours: 2.948, usd: 28.84, tokensPer: 5310, costNote: "at list prices" },
+      slots: 7, cols: 7, slotW: 88, slotH: 62, request: 1.33, labels: 51583, hours: 2.948, usd: 28.84, tokensPer: 5310,
+      labelsNote: ["labels sent live. The other 5,824 of the", "57,407 went through the Batch API"],
+      costNote: ["at list prices. With the prompt cache, the", "whole project's real bill was $12.82"] },
     { name: "Google Colab, L4 GPU", lines: ["Qwen3-8B on our own *vLLM* server", "licensed *WRDS* call snippets", "32 requests at a time", "13.2 s per request on average"],
-      slots: 32, cols: 8, slotW: 74, slotH: 40, request: 13.17, labels: 52012, hours: 5.945, usd: 1.38, tokensPer: 5497, costNote: "of GPU time", locked: true },
+      slots: 32, cols: 8, slotW: 74, slotH: 40, request: 13.17, labels: 52012, hours: 5.945, usd: 1.38, tokensPer: 5497,
+      labelsNote: ["labels, every call snippet"], costNote: ["of GPU time"], locked: true },
   ],
 };
 
@@ -757,10 +831,13 @@ function playLlm() {
 
     const sx = 1100;
     const labels = el(svg, "text", { x: sx, y: y + 30, class: "num", style: "font-size: 40px; font-weight: 650; letter-spacing: -0.5px" }, "0");
-    el(svg, "text", { x: sx, y: y + 54, style: "font-size: 15px; fill: var(--text-secondary)" }, `of ${fmt(L.labels)} labels`);
-    const cost = el(svg, "text", { x: sx, y: y + 98, class: "num", style: "font-size: 32px; font-weight: 650" }, "$0.00");
-    el(svg, "text", { x: sx, y: y + 120, style: "font-size: 15px; fill: var(--text-secondary)" }, L.costNote);
-    const tokens = el(svg, "text", { x: sx, y: y + 148, class: "num", style: "font-size: 15px; fill: var(--text-muted)" }, "");
+    // Each note is one or two lines; the figures under it move down to make room.
+    const note = (lines, top) => lines.forEach((text, i) => el(svg, "text", { x: sx, y: top + i * 18, style: "font-size: 15px; fill: var(--text-secondary)" }, i ? text : `${top === y + 54 ? "of " + fmt(L.labels) + " " : ""}${text}`));
+    note(L.labelsNote, y + 54);
+    const costY = y + 98 + (L.labelsNote.length - 1) * 18;
+    const cost = el(svg, "text", { x: sx, y: costY, class: "num", style: "font-size: 32px; font-weight: 650" }, "$0.00");
+    note(L.costNote, costY + 22);
+    const tokens = el(svg, "text", { x: sx, y: costY + 50 + (L.costNote.length - 1) * 18, class: "num", style: "font-size: 15px; fill: var(--text-muted)" }, "");
     const lane = { L, boxes, progress, gridW, labels, cost, tokens, doneAt: L.hours / hoursPerSecond, rand: seeded(L.slots), per: L.request * REQUEST_SCALE };
     // Inside the demo the stage is shorter, so the lanes sit closer together.
     y += Math.max(gridH + (L.locked ? 76 : 40), 160) + (EMBED ? 50 : 100);
@@ -918,9 +995,9 @@ let airflowNext = () => {};
 
 /* ---------------------------------------------------------------- switching */
 const VIEWS = [
-  { caption: "118.3 GB of SEC reports and a 65 GB table of earnings calls pass through these machines and end as 23 tables.", play: playWorld },
-  { caption: "Spark cuts the 51,829 reports into 400 pieces and spreads them over 8 workers, which search them side by side. Each grey dot is one report.", play: playSpark },
-  { caption: "Public *SEC* snippets went to the OpenAI API. Licensed *WRDS* call snippets stayed on our own *vLLM* server, for a twentieth of the cost but twice the time.", play: playLlm },
+  { caption: "Spark searches the 118.3 GB of *SEC* reports. The 65 GB table of *WRDS* earnings calls is searched with SQL inside WRDS. Both routes end as 23 result tables in BigQuery.", play: playWorld },
+  { caption: "Spark splits the 51,829 reports into 400 pieces and 8 workers search them side by side. Each grey dot is one report.", play: playSpark },
+  { caption: "Public *SEC* snippets went to the OpenAI API. Licensed *WRDS* call snippets stayed on our own *vLLM* server, at a twentieth of the API's list price but twice the time.", play: playLlm },
   { caption: "Airflow starts all 23 tasks in order from one trigger. This replays the run of 26 Nov 2026.", play: playAirflow },
 ];
 let current = -1;
@@ -976,6 +1053,7 @@ if (EMBED) {
     if (e.data.ping) { parent.postMessage({ systemsReady: true }, "*"); return; }
     if (typeof e.data.view !== "number") return;
     if (e.data.rem) document.documentElement.style.fontSize = `${e.data.rem}px`;
+    if (e.data.follow) follow = e.data.follow;
     if (e.data.view < 0) { stopLoop(); current = -1; return; }
     show(e.data.view);
   });

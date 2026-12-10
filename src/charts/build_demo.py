@@ -29,6 +29,8 @@ What goes in: a fixed list of public files, and nothing else.
   grew in every nine-year stretch since 1947.
 - results/llm_runs.csv and llm_accuracy.json: how long the labelling took,
   and how often the model and the keyword rule agreed with the reference.
+- the 23 public result tables that load_bigquery.py loads into BigQuery:
+  only their number of rows, for the picture of the tables on step 6.
 
 What comes out: docs/demo/data.js. Numbers are copied as they are, with no
 rounding. The page formats them and never works out a result of its own.
@@ -66,6 +68,7 @@ import pandas as pd
 import yaml
 
 from src.analysis.q2_event_study import EVENT_QUARTER, FIRM_COUNT_COLUMNS
+from src.charts.load_bigquery import PUBLIC_TABLES
 from src.charts.build_explorer import (
     ACCURACY_SCORERS, ACCURACY_SOURCE, EFFECT_COLUMNS, EVENT_COEFFICIENTS_FILE, EVENT_POINT_COLUMNS,
     FIRM_COUNT_COLUMN, LLM_ACCURACY_FILE, LLM_RUNS_FILE, MAIN_EFFECT_FILE, PAYOFF_FILE, PROFIT_HISTORY_COLUMNS,
@@ -526,6 +529,77 @@ def label_accuracy(accuracy: dict) -> dict:
     }
 
 
+# --------------------------------------------------------- the result tables
+# The page shows the 23 public result tables as a picture (step 6): one tile
+# per table, grouped by what the table answers, with a plain name and its
+# number of rows. The list of tables is load_bigquery.PUBLIC_TABLES, the
+# same list that is loaded into BigQuery, so the picture can never show a
+# table BigQuery does not hold, or miss one.
+#
+# File names such as q2_event_coefficients mean nothing to the room, so each
+# table gets a plain name here. A group is a list of (file name, plain name).
+RESULT_TABLE_GROUPS = [
+    ("Question 1, the payoff", [
+        ("q1_customer_payoff", "AI revenue each case needs"),
+        ("q1_required_path", "Revenue path to 2035"),
+        ("q1_profit_growth_history", "Profit growth, nine-year stretches"),
+        ("q1_profit_levels", "US profits each year"),
+        ("q1_profits_and_prices", "Profits against share prices"),
+        ("q1_productivity_history", "Past productivity growth"),
+        ("q1_base_rate", "How often firms grew that fast"),
+        ("q1_base_rate_exceedance", "Firms reaching each growth rate"),
+        ("q1_base_rate_level", "Sales of the largest firms"),
+    ]),
+    ("Question 2, use and margins", [
+        ("stage_by_industry_quarter", "AI stages by sector and quarter"),
+        ("q2_adoption", "AI stages, exposed against not"),
+        ("q2_hype_gap", "Talk against use, by sector"),
+        ("q2_event_coefficients", "Margin gap by quarter"),
+        ("q2_main", "The main margin result"),
+        ("q2_robustness", "Margin result, other versions"),
+        ("q2_usage", "Users against non-users"),
+        ("q2_usage_association", "Use and revenue per employee"),
+        ("q2_usage_checks", "Checks on that link"),
+    ]),
+    ("Question 3, lenders", [
+        ("q3_reactions", "Price reactions to capex"),
+    ]),
+    ("The run itself", [
+        ("spark_scaling", "Spark speed test"),
+        ("spark_scaling_prices", "Google's prices for the test"),
+        ("llm_runs", "Labelling speed and cost"),
+    ]),
+    ("The paper", [
+        ("paper_stats", "Every test in the paper"),
+    ]),
+]
+
+
+# The result files this page draws from (read in main below). Their tiles are
+# marked `in_demo`, so the picture can say which tables the coming charts use.
+DEMO_RESULT_FILES = {SECTOR_STAGES_FILE, EVENT_COEFFICIENTS_FILE, MAIN_EFFECT_FILE, PAYOFF_FILE,
+                     PROFIT_HISTORY_FILE, PROFIT_LEVELS_FILE, LLM_RUNS_FILE}
+
+
+def result_tables(folder: Path) -> list[dict]:
+    """Return the public result tables in their groups, each with its plain name and row count.
+
+    Stops if the groups above and PUBLIC_TABLES disagree, so a table added to
+    BigQuery later cannot be left off the picture without anyone noticing.
+    """
+    named = [file_name for _, tables in RESULT_TABLE_GROUPS for file_name, _ in tables]
+    if sorted(named) != sorted(PUBLIC_TABLES) or len(named) != len(set(named)):
+        raise ValueError("RESULT_TABLE_GROUPS must name every table of load_bigquery.PUBLIC_TABLES exactly once")
+    groups = []
+    for group_name, tables in RESULT_TABLE_GROUPS:
+        # len() of the read table counts data rows only, not the header line.
+        rows = [{"file": file_name, "name": plain, "rows": len(pd.read_csv(folder / f"{file_name}.csv")),
+                 "in_demo": f"{file_name}.csv" in DEMO_RESULT_FILES}
+                for file_name, plain in tables]
+        groups.append({"name": group_name, "tables": rows})
+    return groups
+
+
 # ------------------------------------------------------------- the last check
 def refuse_private_ids(value: object, where: str = "the demo data") -> None:
     """Stop if the data holds a WRDS company id or one of the pipeline's snippet ids.
@@ -555,7 +629,7 @@ def refuse_private_ids(value: object, where: str = "the demo data") -> None:
 # ------------------------------------------------------------------- writing
 def build_data(pipeline: dict, tasks: pd.DataFrame, examples: dict, *, stages: pd.DataFrame,
                coefficients: pd.DataFrame, main_effects: pd.DataFrame, payoff: pd.DataFrame, history: pd.DataFrame,
-               levels: pd.DataFrame, llm_runs: pd.DataFrame, accuracy: dict) -> dict:
+               levels: pd.DataFrame, llm_runs: pd.DataFrame, accuracy: dict, tables: list[dict]) -> dict:
     """Check every input and return everything the page needs as one plain dictionary."""
     passages = example_passages(examples["examples"])
     data = {
@@ -571,6 +645,7 @@ def build_data(pipeline: dict, tasks: pd.DataFrame, examples: dict, *, stages: p
         "adoption": adoption(stages),
         "margin": margin_gap(coefficients, main_effects),
         "payoff": customer_payoff(payoff, history, levels),
+        "result_tables": tables,
     }
     refuse_private_ids(data)
     return data
@@ -603,6 +678,7 @@ def main() -> None:
         levels=read_columns(folder, PROFIT_LEVELS_FILE, PROFIT_LEVELS_COLUMNS),
         llm_runs=read_columns(folder, LLM_RUNS_FILE, ["config", "source", "n_units", "wall_hours"]),
         accuracy=read_json(folder, LLM_ACCURACY_FILE),
+        tables=result_tables(folder),
     )
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT_PATH.write_text(as_javascript(data), encoding="utf-8")

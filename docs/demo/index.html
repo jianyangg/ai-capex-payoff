@@ -357,6 +357,81 @@
   .kappa-mark.below { top: 2.2rem; }
   .verdict-check.miss { margin-top: 0.4rem; }
 
+  /* ---- step 1, second beat: the calls are searched where they live
+     A dark vault holds the call table, drawn as rows of grey bars (one bar
+     per speaker turn, never text). The SQL query sits on top of it. A scan
+     passes down the rows, the ones that match turn soft blue, and only those
+     appear on the right, outside the vault. */
+  #scene-calls { display: grid; grid-template-columns: minmax(0, 1fr) 5rem 22rem; align-items: stretch; }
+  .vault { background: var(--text); color: #ffffff; border-radius: var(--radius-control); padding: 1.4rem 1.6rem 1.6rem; display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 1rem; min-height: 0; }
+  .vault h2, .calls-out h2 { display: flex; align-items: center; gap: 0.6rem; font-size: 1.5rem; line-height: 1.2; font-weight: var(--weight-strong); }
+  .vault h2 svg { width: 1.4rem; height: 1.4rem; flex: none; }
+  .vault-what { font-size: var(--type-body); color: var(--context); margin-top: 0.35rem; }
+  .sql { margin: 0; font: 1rem/1.45 ui-monospace, Menlo, monospace; color: #e8e8ed; background: rgba(255, 255, 255, 0.08); border-radius: var(--radius-inner); padding: 0.7rem 0.9rem; white-space: pre; overflow: hidden; }
+  .sql b { color: #9cbbe0; font-weight: 600; }
+  .turns { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 0.45rem; gap: 0.38rem 1rem; align-content: start; overflow: hidden; }
+  .turns i { display: block; border-radius: 0.125rem; background: #48484a; transition: background-color 200ms ease-out; }
+  .turns i.match { background: #9cbbe0; }
+  .calls-scan { position: absolute; left: 0; right: 0; top: -2.5rem; height: 2.5rem; opacity: 0; pointer-events: none;
+    background: linear-gradient(to bottom, rgba(156, 187, 224, 0), rgba(156, 187, 224, 0.25)); border-bottom: 0.1875rem solid #9cbbe0; }
+  .calls-out { background: var(--fill); border-radius: var(--radius-control); padding: 1.4rem 1.6rem; display: grid; align-content: start; gap: 0.8rem; }
+  .calls-out p { font-size: var(--type-body); line-height: 1.4; color: var(--text-secondary); }
+  .calls-out .turns { grid-template-columns: 1fr; grid-auto-rows: 0.45rem; margin-top: 0.4rem; }
+  .calls-out .turns i { background: #9cbbe0; }
+  #scene-calls .lane-arrow { align-self: center; }
+  .calls-foot { grid-column: 1 / -1; margin-top: 0.9rem; font-size: var(--type-note); color: var(--text-secondary); }
+
+  /* ---- step 3, the snippet beat: what the cutting does to the counts
+     Three bars on one scale: everything cut, the pieces dropped for holding
+     no AI word, and the snippets left, split by where they came from. */
+  .funnel { display: grid; gap: 1.05rem; }
+  .funnel-row p { font-size: var(--type-small); line-height: 1.3; color: var(--text-secondary); margin-bottom: 0.35rem; }
+  .funnel-row p b { color: var(--text); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
+  .funnel-bar { display: flex; height: 1.1rem; border-radius: var(--radius-swatch); overflow: hidden; gap: 0.125rem; }
+  .funnel-bar i { display: block; height: 100%; }
+  .funnel-bar .all { background: var(--context); }
+  .funnel-bar .dropped { background: repeating-linear-gradient(135deg, var(--fill-strong) 0 0.25rem, #ffffff 0.25rem 0.5rem); box-shadow: inset 0 0 0 0.0625rem var(--context); }
+  .funnel-bar .kept { background: var(--context-strong); }
+  .funnel-bar .reports { background: #7fa3d1; }
+  .funnel-bar .calls { background: var(--context-strong); }
+  .funnel-key { display: flex; gap: 1rem; margin-top: 0.4rem; font-size: var(--type-note); color: var(--text-secondary); }
+  .funnel-key span { display: flex; align-items: center; gap: 0.35rem; }
+  .funnel-key i { width: 0.75rem; height: 0.75rem; border-radius: 0.15rem; }
+  .funnel-key i.reports { background: #7fa3d1; }
+  .funnel-key i.calls { background: var(--context-strong); }
+
+  /* ---- step 5: a company's stage in a quarter is its highest snippet stage */
+  .rule-pic { display: grid; gap: 0.5rem; }
+  .rule-pic p { font-size: var(--type-small); line-height: 1.3; color: var(--text-secondary); }
+  .rule-row { display: flex; align-items: center; gap: 0.35rem; }
+  .rule-row .rule-label { font-size: var(--type-note); color: var(--text-secondary); width: 4.6rem; flex: none; }
+  .chip { display: inline-flex; align-items: center; gap: 0.35rem; font-size: var(--type-note); padding: 0.25rem 0.55rem; border-radius: var(--radius-swatch); background: var(--fill); }
+  .chip i { width: 0.7rem; height: 0.7rem; border-radius: 0.15rem; }
+  .chip.top { background: var(--text); color: #ffffff; font-weight: var(--weight-strong); }
+  .rule-row svg { width: 1.3rem; height: 1.3rem; color: var(--context-strong); }
+
+  /* ---- step 6, first beat: the 23 result tables
+     One tile per table, grouped by what it answers. The little grid on each
+     tile has more lines for more rows (on a log scale), so the 3-row table
+     and the 639-row table look different at a glance. The tables the demo's
+     charts are drawn from are filled in soft blue. */
+  /* Three columns of groups, then one footer line across all of them with
+     the key and a real query, so nothing runs below the panel. */
+  #scene-tables { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto; column-gap: 1.75rem; row-gap: 1rem; align-content: start; }
+  .tgroup + .tgroup { margin-top: 0.8rem; }
+  .tgroup h3 { font-size: var(--type-small); font-weight: var(--weight-strong); margin-bottom: 0.4rem; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3rem; }
+  .tile { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); column-gap: 0.45rem; align-items: center; min-height: 2.45rem; padding: 0.25rem 0.45rem; border-radius: var(--radius-inner); background: var(--fill); }
+  .tile.used { background: var(--accent-soft); }
+  .tile svg { width: 1.5rem; height: 1.5rem; }
+  .tile .tname { font-size: 0.84rem; line-height: 1.15; }
+  .tile .trows { font-size: 0.78rem; line-height: 1.2; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .tables-foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 2rem; }
+  .tables-key { font-size: var(--type-note); color: var(--text-secondary); display: flex; align-items: center; gap: 0.4rem; }
+  .tables-key i { width: 0.8rem; height: 0.8rem; border-radius: 0.15rem; background: var(--accent-soft); box-shadow: inset 0 0 0 0.0625rem #9cbbe0; }
+  #scene-tables .sql { background: var(--fill); color: var(--text); font-size: 0.875rem; padding: 0.4rem 0.8rem; }
+  #scene-tables .sql b { color: var(--accent); }
+
   /* ---- step 4, the licensed lane */
   #scene-lane { display: grid; grid-template-columns: 1fr 5rem 1fr 5rem 1fr; grid-template-rows: auto auto; align-content: center; align-items: stretch; padding: 1.5rem 1rem 0; }
   .lane-box { border-radius: var(--radius-control); padding: 1.5rem 1.6rem; min-height: 15.5rem; }
@@ -615,6 +690,25 @@
       </div>
     </section>
 
+    <!-- Step 1, second beat: the calls are searched inside WRDS -->
+    <section class="scene" id="scene-calls">
+      <div class="vault">
+        <div>
+          <h2><svg><use href="#i-lock"/></svg>Inside WRDS's database</h2>
+          <p class="vault-what" id="calls-what"></p>
+        </div>
+        <pre class="sql" id="calls-sql"></pre>
+        <div class="turns" id="calls-turns"><div class="calls-scan" id="calls-scan"></div></div>
+      </div>
+      <svg class="lane-arrow"><use href="#i-arrow"/></svg>
+      <div class="calls-out">
+        <h2>Downloaded to our machines</h2>
+        <p id="calls-out-what"></p>
+        <div class="turns" id="calls-kept"></div>
+      </div>
+      <p class="calls-foot">Each bar stands for one speaker turn, i.e. one person's answer on a call. No call text is shown, and which bars match is drawn.</p>
+    </section>
+
     <!-- Steps 1 to 3: one report, one paragraph, one label -->
     <section class="scene" id="scene-paper">
       <div class="col" id="col-a">
@@ -714,7 +808,10 @@
       <div id="fly" aria-hidden="true"><div id="fly-drop"><div id="fly-card"></div></div></div>
     </section>
 
-    <!-- Step 6, first beat: exposed companies against the least exposed -->
+    <!-- Step 6, first beat: the 23 result tables, loaded into BigQuery -->
+    <section class="scene" id="scene-tables"></section>
+
+    <!-- Step 6, second beat: exposed companies against the least exposed -->
     <section class="scene chart-scene" id="scene-gap">
       <div>
         <p class="chart-title">Operating margin, most AI-exposed industries minus least exposed</p>

@@ -154,6 +154,15 @@ facts:
   spark_workers:
     value: 8
     source: paper, "AI passages with Spark on Dataproc", "8 e2-standard-2 workers". dashboard, step 8.
+  call_table_gb:
+    value: 65
+    source: paper, "The three Vs", "a 65 GB earnings-call table", and "Data and preparation", Table 1.
+  call_month_files:
+    value: 94
+    source: paper, "Download and storage", "download only matching speaker turns, in 94 monthly files".
+  max_snippet_chars:
+    value: 4000
+    source: paper, "Labelling", "already capped at 4,000 characters by the Spark job", "split at sentence ends beyond 4,000 characters".
   stage_table_firms:
     value: 1762
     source: paper, "Data and preparation", "52,054 firm-quarters of 1,762 firms". dashboard, step 20.
