@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Capex Payoff</title>
+<!--
+  The project's front door. GitHub Pages serves this folder, so this page is
+  what a reader sees at .../ai-capex-payoff/docs/ (and the repository's root
+  index.html sends readers here). It only routes: one card per thing to open,
+  each saying what the reader will find there, so the demo and the explorer
+  no longer need a page switcher of their own.
+
+  Plain HTML and CSS with no script, so it opens the same from GitHub Pages
+  or by double-clicking it in a clone. The colours, type and corners repeat
+  the demo's tokens (docs/demo/index.html), so the pages read as one site.
+-->
+<style>
+  :root {
+    --page: #f5f5f7; --surface: #ffffff; --fill: #f5f5f7;
+    --text: #1d1d1f; --text-secondary: #6e6e73; --text-muted: #86868b;
+    --accent: #2a78d6;
+    --radius-panel: 1.1rem;
+    --weight-strong: 650;
+    --font: "Helvetica Neue", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--page); color: var(--text); font-family: var(--font); -webkit-font-smoothing: antialiased; }
+  main { max-width: 72rem; margin: 0 auto; padding: 4.5rem 2rem 3rem; }
+  .project { font-size: 1.0625rem; color: var(--text-secondary); }
+  h1 { font-size: clamp(2.25rem, 5vw, 3.75rem); line-height: 1.08; letter-spacing: -0.025em; font-weight: var(--weight-strong); margin-top: 0.6rem; text-wrap: balance; }
+  /* The answer sits right under the question, the biggest thing after it,
+     in the accent blue the results explorer gives it. */
+  .answer { font-size: clamp(1.6rem, 3vw, 2.25rem); line-height: 1.2; font-weight: var(--weight-strong); color: var(--accent); margin-top: 0.5rem; }
+  .lead { font-size: 1.1875rem; line-height: 1.5; color: var(--text-secondary); margin-top: 1.25rem; max-width: 44rem; text-wrap: pretty; }
+
+  /* The cards: the two pages to explore come first and larger, then the
+     reading (paper, walkthrough) and the code, smaller. The whole card is
+     the link, so the target is as big as the card. */
+  .cards { display: grid; gap: 1rem; margin-top: 3rem; }
+  .cards.main { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cards.more { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 1rem; }
+  .card {
+    display: block; background: var(--surface); border-radius: var(--radius-panel); padding: 1.75rem 1.9rem 1.9rem;
+    color: inherit; text-decoration: none;
+    transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 200ms ease-out;
+  }
+  .card:hover { box-shadow: 0 1px 2px rgba(29, 29, 31, 0.04), 0 8px 24px rgba(29, 29, 31, 0.07); }
+  .card:active { transform: scale(0.985); }
+  .card:focus-visible { outline: 0.1875rem solid var(--accent); outline-offset: 0.2rem; }
+  .card h2 { font-size: 1.5rem; letter-spacing: -0.01em; font-weight: var(--weight-strong); display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+  .card h2 .go { font-size: 1.25rem; color: var(--accent); transition: transform 200ms ease-out; }
+  .card:hover h2 .go { transform: translateX(0.2rem); }
+  .card p { font-size: 1.0625rem; line-height: 1.45; color: var(--text-secondary); margin-top: 0.6rem; text-wrap: pretty; }
+  .more .card { padding: 1.4rem 1.6rem 1.5rem; }
+  .more .card h2 { font-size: 1.2rem; }
+  .more .card p { font-size: 1rem; }
+
+  footer { margin-top: 3rem; font-size: 0.9375rem; line-height: 1.5; color: var(--text-muted); }
+
+  @media (max-width: 52rem) {
+    main { padding-top: 3rem; }
+    .cards.main, .cards.more { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .card, .card h2 .go { transition: none; }
+    .card:active { transform: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <p class="project">AI Capex Payoff</p>
+  <h1>Is Big Tech's AI spending paying off?</h1>
+  <p class="answer">Not visibly yet.</p>
+  <p class="lead">We built a big-data pipeline that searches 51,829 company reports and a 65 GB table of earnings calls to find out which companies use AI. Then we tested what the share prices of the five biggest AI data-centre builders assume, whether AI users' margins rose, and whether investors react to the spending.</p>
+
+  <div class="cards main">
+    <a class="card" href="demo/index.html">
+      <h2>Pipeline demo <span class="go" aria-hidden="true">→</span></h2>
+      <p>Step through how the data was built. One Baker Hughes report goes from download, through Spark and the language models, to a dot on the chart of who uses AI.</p>
+    </a>
+    <a class="card" href="explorer/index.html">
+      <h2>Results explorer <span class="go" aria-hidden="true">→</span></h2>
+      <p>The results with their charts and numbers. What the share prices require, whether customers could pay, who is adopting AI, and how investors react. Pick a sector to see how its AI use changed.</p>
+    </a>
+  </div>
+  <div class="cards more">
+    <a class="card" href="../paper/main.pdf">
+      <h2>Paper <span class="go" aria-hidden="true">→</span></h2>
+      <p>The full write-up, with the methods, results and limits (PDF).</p>
+    </a>
+    <a class="card" href="walkthrough.html">
+      <h2>Walkthrough <span class="go" aria-hidden="true">→</span></h2>
+      <p>An illustrated tour of the project, from the data to the results.</p>
+    </a>
+    <a class="card" href="https://github.com/jianyangg/ai-capex-payoff">
+      <h2>Code <span class="go" aria-hidden="true">→</span></h2>
+      <p>The repository on GitHub, with the Airflow pipeline and every script.</p>
+    </a>
+  </div>
+
+  <footer>EECS E6893 Big Data Analytics final project, Columbia University, December 2026. Jian Yang Lim, Vy Dang and William Deng.</footer>
+</main>
+</body>
+</html>

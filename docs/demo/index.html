@@ -125,15 +125,11 @@
      aside so it is not on screen twice. Its space is kept, so nothing moves. */
   .top .project.aside { opacity: 0; visibility: hidden; }
 
-  /* The two project pages share this switcher, so a reader always knows which
-     page this is and can reach the other one. The current page gets the one
-     soft fill; the other is a plain link. */
-  .site { display: flex; align-items: center; gap: 0.25rem; }
-  .site-name { font-weight: var(--weight-strong); color: var(--text); margin-right: 0.75rem; }
-  .site a { color: var(--text-secondary); text-decoration: none; padding: 0.3rem 0.7rem; border-radius: var(--radius-control); transition: background-color 160ms ease-out, color 160ms ease-out; }
-  .site a:hover { color: var(--text); background: var(--surface); }
-  .site a[aria-current="page"] { color: var(--text); background: var(--surface); font-weight: var(--weight-strong); }
-  .site a:focus-visible { outline: 0.1875rem solid var(--accent); outline-offset: 0.125rem; }
+  /* The way back to the project's start page (docs/index.html), which links
+     every page. One quiet link, so the demo has no page switcher of its own. */
+  .home { color: var(--text-muted); text-decoration: none; padding: 0.3rem 0.7rem; border-radius: var(--radius-control); transition: background-color 160ms ease-out, color 160ms ease-out; }
+  .home:hover { color: var(--text); background: var(--surface); }
+  .home:focus-visible { outline: 0.1875rem solid var(--accent); outline-offset: 0.125rem; }
 
   /* ---------------------------------------------------------- the stage boxes
      Seven plain boxes, the paper's architecture figure without its side
@@ -647,15 +643,11 @@
 
 <div id="page">
   <!-- The project's question names the page at the top left, and the page
-       switcher sits at the right. Which run this replays is fine print in
+       link back to the start page sits at the right. Which run this replays is fine print in
        the foot. -->
   <header class="top">
     <span class="project" id="question"></span>
-    <nav class="site" aria-label="Project pages">
-      <a href="../demo/index.html" aria-current="page">Pipeline demo</a>
-      <a href="../explorer/index.html">Results explorer</a>
-      <a href="../../paper/main.pdf">Paper</a>
-    </nav>
+    <a class="home" href="../index.html">All project pages</a>
   </header>
 
   <div class="rail-wrap">

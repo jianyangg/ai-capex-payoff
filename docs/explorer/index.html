@@ -118,11 +118,12 @@
   p { margin: 0; text-wrap: pretty; }
   .lead { font-size: var(--type-lead); line-height: 1.45; margin-top: var(--space-3); max-width: 62ch; }
 
-  /* The two project pages share this switcher, so a reader always knows which
-     page this is and can reach the other one. The current page gets the one
-     soft fill; the other is a plain link. */
+  /* The row at the top: the project name and a link to the start page. */
   .site { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin-bottom: var(--space-6); font-size: var(--type-small); }
-  .site-name { font-weight: var(--weight-strong); margin-right: var(--space-3); }
+  /* The project name and one link lead back to the start page
+     (docs/index.html), which links every page, so there is no switcher here. */
+  .site .site-name { font-weight: var(--weight-strong); color: var(--text); padding-left: 0; margin-right: var(--space-1); }
+  .site .site-name:hover { background: none; }
   .site a { color: var(--text-secondary); text-decoration: none; padding: 6px 12px; border-radius: var(--radius-control); transition: background-color 160ms ease-out, color 160ms ease-out; }
   .site a:hover { color: var(--text); background: var(--fill); }
   .site a[aria-current="page"] { color: var(--text); background: var(--fill); font-weight: var(--weight-strong); }
@@ -411,10 +412,8 @@
 
 <header id="top">
   <nav class="site" aria-label="Project pages">
-    <span class="site-name">AI Capex Payoff</span>
-    <a href="../demo/index.html">Pipeline demo</a>
-    <a href="../explorer/index.html" aria-current="page">Results explorer</a>
-    <a href="../../paper/main.pdf">Paper</a>
+    <a class="site-name" href="../index.html">AI Capex Payoff</a>
+    <a href="../index.html">All project pages</a>
   </nav>
   <h1>Is Big Tech's AI spending paying off?</h1>
   <p class="answer">Not visibly yet.</p>

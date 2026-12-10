@@ -258,10 +258,10 @@ const BEATS = [
     caption: () => `The analysis writes ${stageOf("analysis").rows_out} small tables of totals and averages, and each becomes a BigQuery table anyone can query with SQL.` },
   { id: "gap", step: 6, box: "analysis", scene: "gap",
     builds: [["#scene-gap .side", 700, 0]],
-    caption: () => `WRDS company accounts show margins in the most AI-exposed industries rose ${oneDecimal(DATA.margin.main.effect * 100)} points more after ChatGPT than in the least exposed. It may be chance.` },
+    caption: () => `WRDS company accounts show operating margins in the most AI-exposed industries rose ${oneDecimal(DATA.margin.main.effect * 100)} points more after ChatGPT than in the least exposed. It may be chance.` },
   { id: "payoff", step: 6, box: "analysis", scene: "payoff",
     builds: [["#scene-payoff .side", 700, 0]],
-    caption: () => `Public statistics show that to justify the five AI builders' share prices, US company profits must grow ${percent(DATA.payoff.needed)} a year. They usually grow ${percent(DATA.payoff.usual)}.` },
+    caption: () => `Public statistics show US company profits must grow ${percent(DATA.payoff.needed)} a year after inflation until 2035 to justify the five AI builders' share prices. From 1995 to 2025 they grew ${percent(DATA.payoff.usual)}.` },
   { id: "airflow", step: 7, box: "airflow", scene: "system", system: 3, proof: true,
     caption: () => "Put together, the data flows through 7 phases. One Airflow trigger runs the first 6, and the GPU labelling and the BigQuery load are run by hand." },
   { id: "proof", step: 7, box: "airflow", scene: "proof", proof: true,
@@ -373,8 +373,11 @@ $("question").textContent = QUESTION;
 for (const place of document.querySelectorAll(".question-text")) place.textContent = QUESTION;
 // The two figures behind the answer, one from each result of step 6.
 $("answer-facts").append(
-  fact(percent(DATA.payoff.needed) + " a year", "the profit growth the share prices need, reached only in " + fastStretchYears()),
-  fact(signed(DATA.margin.main.effect * 100) + " points", "the margin gain of AI-exposed companies so far, too uncertain to call a payoff"));
+  // Each line says whose number it is and against what, so it reads on its own.
+  fact(percent(DATA.payoff.needed) + " a year",
+    `the growth in US company profits, after inflation, needed until 2035 to justify the five AI builders' share prices. Only ${DATA.payoff.n_reaching} of ${DATA.payoff.n_stretches} nine-year stretches since ${DATA.payoff.stretches[0].start_year} grew that fast.`),
+  fact(signed(DATA.margin.main.effect * 100) + " points",
+    "how much more operating margins rose after ChatGPT in the industries most exposed to AI than in the least exposed. Its 95% range includes zero, so it may be chance."));
 $("badge-text").textContent = `Replay of the ${runDate} run`;
 
 // ------------------------------------------------- building: the report scene
@@ -707,7 +710,7 @@ function pickStage(stage) {
   svg.append("text").attr("x", x(accuracy.keyword_rule.kappa) - 8).attr("y", y - 20).attr("text-anchor", "start").text(`Rule ${d3.format(".3f")(accuracy.keyword_rule.kappa)}`);
   if (accuracy.passes) fail("data.js says the model met the bar, but this step is written for a bar that was missed; rewrite it");
   // The two numbers are already on the scale above, so this line only gives the verdict.
-  $("kappa-text").textContent = "The model misses our target";
+  $("kappa-text").textContent = "The model's kappa, its agreement with the reference beyond chance, falls short of the target we set in advance";
 })();
 
 // ------------------------------------------------------- building: the lane
@@ -893,9 +896,9 @@ const crowd = (function buildCrowd() {
     .text(`Average, ${signed(effect)}`);
   svg.append("text").attr("x", margin.left + 6).attr("y", y(d3.min(points, (p) => p.ci_low)) - 4).text("Shaded band, the 95% range");
 
-  $("gap-sub").textContent = `In percentage points of sales, ${whole(gap.main.n_firms_high)} companies against ${whole(gap.main.n_firms_low)}`;
+  $("gap-sub").textContent = `Operating profit per 100 of sales, ${whole(gap.main.n_firms_high)} companies in the most exposed industries against ${whole(gap.main.n_firms_low)} in the least`;
   $("gap-figure").textContent = signed(effect);
-  $("gap-text").textContent = `points of margin after ChatGPT. The 95% range, ${signed(gap.main.ci_low * 100)} to ${signed(gap.main.ci_high * 100)}, includes zero, so the true gap may be zero.`;
+  $("gap-text").textContent = `points more margin gained after ChatGPT by the most AI-exposed industries than by the least. The 95% range, ${signed(gap.main.ci_low * 100)} to ${signed(gap.main.ci_high * 100)}, includes zero, so the true gap may be zero.`;
   $("gap-check").textContent = `Not significant, p = ${d3.format(".2f")(gap.main.p_wild)}`;
 })();
 
@@ -910,13 +913,6 @@ const LATEST_PROFIT_YEAR = d3.max(DATA.payoff.levels, (row) => row.year);
 const LATEST_IS_RECORD = PROFITS.get(LATEST_PROFIT_YEAR) === d3.max(DATA.payoff.levels, (row) => row.profits_busd);
 function startChange(stretch) {
   return PROFITS.get(stretch.start_year) / PROFITS.get(stretch.start_year - 1) - 1;
-}
-
-function fastStretchYears() {
-  const names = DATA.payoff.stretches.filter((stretch) => stretch.real_growth >= DATA.payoff.needed)
-    .sort((a, b) => b.real_growth - a.real_growth)
-    .map((stretch) => `${stretch.start_year} to ${stretch.end_year}`);
-  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
 // ------------------------------------------------ building: the payoff chart
@@ -977,8 +973,8 @@ function fastStretchYears() {
   $("payoff-figure").textContent = percent(payoff.needed);
   // How many stretches were that fast is written in the chart, next to the
   // filled dots, so this line does not repeat it.
-  $("payoff-text").textContent = "a year, to pay for the AI revenue the builders' share prices assume" +
-    (LATEST_IS_RECORD ? `, starting from record profits in ${LATEST_PROFIT_YEAR}` : "");
+  $("payoff-text").textContent = "a year of growth in US company profits, after inflation, until 2035. That pays for the AI revenue the five builders' share prices assume" +
+    (LATEST_IS_RECORD ? `, starting from record profits in ${LATEST_PROFIT_YEAR}.` : ".");
 })();
 
 // ------------------------------------------------------ building: the proof
