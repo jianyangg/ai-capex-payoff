@@ -125,11 +125,6 @@
      aside so it is not on screen twice. Its space is kept, so nothing moves. */
   .top .project.aside { opacity: 0; visibility: hidden; }
 
-  /* The way back to the project's start page (docs/index.html), which links
-     every page. One quiet link, so the demo has no page switcher of its own. */
-  .home { color: var(--text-muted); text-decoration: none; padding: 0.3rem 0.7rem; border-radius: var(--radius-control); transition: background-color 160ms ease-out, color 160ms ease-out; }
-  .home:hover { color: var(--text); background: var(--surface); }
-  .home:focus-visible { outline: 0.1875rem solid var(--accent); outline-offset: 0.125rem; }
 
   /* ---------------------------------------------------------- the stage boxes
      Seven plain boxes, the paper's architecture figure without its side
@@ -642,12 +637,11 @@
 </svg>
 
 <div id="page">
-  <!-- The project's question names the page at the top left, and the page
-       link back to the start page sits at the right. Which run this replays is fine print in
-       the foot. -->
+  <!-- The project's question names the page at the top left. The demo has
+       no links to other pages: the start page (docs/index.html) links to it.
+       Which run this replays is fine print in the foot. -->
   <header class="top">
     <span class="project" id="question"></span>
-    <a class="home" href="../index.html">All project pages</a>
   </header>
 
   <div class="rail-wrap">
