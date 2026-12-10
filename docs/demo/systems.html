@@ -155,11 +155,22 @@
   /* ---- view 3, Airflow */
   #airflow { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; grid-template-rows: minmax(0, 1fr) auto; column-gap: 2rem; row-gap: 0.75rem; height: 100%; }
   #airflow .world { grid-column: 1; grid-row: 1; min-height: 0; }
-  .now { grid-column: 2; grid-row: 1; display: grid; align-content: center; gap: 1.6rem; }
+  /* The panel runs the full height beside the drawing and the strip of
+     phases, since phase 6 lists 9 steps. */
+  .now { grid-column: 2; grid-row: 1 / 3; display: grid; align-content: center; gap: 1.1rem; }
   .now-label { font-size: 0.9375rem; color: var(--text-muted); }
-  .now-what { font-size: 1.75rem; line-height: 1.2; font-weight: 650; letter-spacing: -0.01em; min-height: 4.2rem; margin-top: 0.2rem; }
-  .now-task { font-family: ui-monospace, Menlo, monospace; font-size: 0.9375rem; color: var(--text-secondary); margin-top: 0.4rem; }
-  .now-took { font-size: 1.0625rem; color: var(--text-secondary); margin-top: 0.2rem; min-height: 1.5rem; }
+  .now-what { font-size: 1.6rem; line-height: 1.2; font-weight: 650; letter-spacing: -0.01em; margin-top: 0.2rem; }
+  .now-desc { font-size: 1rem; line-height: 1.4; color: var(--text-secondary); margin-top: 0.4rem; }
+  /* The phase's steps: a filled blue square for an Airflow task, an empty
+     ring for a step run by hand, which also says so in words. */
+  .af-tasks { list-style: none; display: grid; gap: 0.2rem; font-size: 0.9375rem; line-height: 1.3; }
+  .af-tasks li { display: grid; grid-template-columns: 0.6rem minmax(0, 1fr) auto; column-gap: 0.55rem; align-items: baseline; }
+  .af-tasks li::before { content: ""; width: 0.6rem; height: 0.6rem; border-radius: 2px; background: #7fa3d1; transform: translateY(0.05rem); }
+  .af-tasks li.hand::before { background: transparent; border: 1.5px solid var(--text-muted); border-radius: 50%; box-sizing: border-box; }
+  .af-tasks .by-hand { font-size: 0.8125rem; color: var(--text-muted); }
+  .af-key { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8125rem; color: var(--text-muted); margin-top: 0.7rem; }
+  .af-key i { width: 0.55rem; height: 0.55rem; border-radius: 2px; background: #7fa3d1; }
+  .af-key i.hand { margin-left: 0.6rem; background: transparent; border: 1.5px solid var(--text-muted); border-radius: 50%; box-sizing: border-box; }
   .af-buttons { display: flex; gap: 0.6rem; }
   .af-buttons button { border: 0; border-radius: var(--radius-control); padding: 0.55rem 1rem; font-size: 1rem; font-weight: 650; cursor: pointer; transition: background-color 160ms ease-out, opacity 200ms ease-out; }
   .af-buttons button:active { transform: scale(0.97); }
@@ -178,11 +189,15 @@
   .embed #stage { background: transparent; border-radius: 0; }
   .embed .view { inset: 0; }
   /* The demo's stage is shorter, so the Airflow panel is set tighter there. */
-  .embed .now { gap: 0.9rem; }
-  .embed .now .figure { font-size: 2.25rem; }
-  .embed .now-what { font-size: 1.4rem; min-height: 3.4rem; }
-  .embed .now .figure-text { margin-top: 0.15rem; }
-  #strip { grid-column: 1 / 3; grid-row: 2; width: 100%; height: auto; }
+  /* Phase 6 lists 9 steps, so the panel is set tight enough for all 9 to
+     fit above the strip of phases at the demo's 16:9 size. */
+  .embed .now { gap: 0.6rem; }
+  .embed .now-what { font-size: 1.25rem; min-height: 0; }
+  .embed .now-desc { font-size: 0.875rem; line-height: 1.35; margin-top: 0.25rem; }
+  .embed .af-tasks { font-size: 0.84rem; line-height: 1.25; gap: 0.12rem; }
+  .embed .af-key { margin-top: 0.4rem; }
+  .embed .af-buttons button { padding: 0.45rem 0.9rem; font-size: 0.9375rem; }
+  #strip { grid-column: 1; grid-row: 2; width: 100%; height: auto; }
 </style>
 </head>
 <body>
@@ -193,7 +208,7 @@
       <button role="tab" data-view="0">The whole system</button>
       <button role="tab" data-view="1">Spark</button>
       <button role="tab" data-view="2">Language models</button>
-      <button role="tab" data-view="3">Airflow</button>
+      <button role="tab" data-view="3">All together</button>
     </nav>
     <span class="note">Prototype. Keys 0 to 3, r replays</span>
   </header>
@@ -251,19 +266,20 @@
         <svg class="draw world" id="world-af" viewBox="0 0 1400 640" preserveAspectRatio="xMidYMid meet"></svg>
         <div class="now">
           <div>
-            <p class="now-label" id="af-label">Now running</p>
+            <p class="now-label" id="af-label">Ready</p>
             <p class="now-what" id="af-what"></p>
-            <p class="now-task" id="af-task"></p>
-            <p class="now-took num" id="af-took"></p>
+            <p class="now-desc" id="af-desc"></p>
           </div>
-          <div><div class="figure num" id="af-done">0</div><div class="figure-text">of 23 tasks finished</div></div>
-          <div><div class="figure num" id="af-clock">0:00</div><div class="figure-text">hours and minutes into the run</div></div>
+          <div>
+            <ul class="af-tasks" id="af-tasks"></ul>
+            <p class="af-key" id="af-key" hidden><i></i>an Airflow task<i class="hand"></i>run by hand</p>
+          </div>
           <div class="af-buttons">
             <button type="button" id="af-next">Next step</button>
-            <button type="button" id="af-all">Play the rest</button>
+            <button type="button" id="af-all">Play all</button>
           </div>
         </div>
-        <svg id="strip" viewBox="0 0 1400 74" preserveAspectRatio="xMidYMid meet"></svg>
+        <svg id="strip" viewBox="0 0 1400 72" preserveAspectRatio="xMidYMid meet"></svg>
       </div>
     </section>
   </main>
@@ -887,162 +903,192 @@ function playLlm() {
 }
 
 /* ---------------------------------------------------------- view 3, Airflow
-   The run of 26 Nov 2026, task by task, in Airflow's real order and with its
-   real times (data_public/airflow_cloud_run_tasks.csv). Airflow ran one task
-   at a time, and each task lights the machine it ran on.
+   The whole pipeline put together, phase by phase, in the order the data
+   flows: download, find the AI text, cut snippets, label, join by company,
+   answer the questions, publish. Each press of "Next step" plays one phase on
+   the drawing of the system: its machines light up, data moves along its
+   lines, and the side panel lists its steps, each marked as an Airflow task
+   or as a step run by hand. Machines from earlier phases stay lit, so the
+   system builds up until everything is running.
 
-   Playing the 1 h 22 min run at one even speed would leave the screen still
-   for most of it, since two tasks take 71 of the 82 minutes. Giving every
-   task the same screen time hides that, though, since the 52-minute Q2 test
-   would flash by as fast as a skipped task. So screenSeconds() gives each
-   task screen time that grows with the log of its real time. Every task gets
-   at least MIN_SCREEN_SECONDS, enough to read its name, and each tenfold
-   rise in real time adds only SECONDS_PER_TENFOLD more. A skipped task
-   (0.1 s) shows for about 0.5 s, a 30-second task for about 1.3 s, Spark's
-   19 minutes for about 2.2 s and the Q2 test's 52 minutes for about 2.4 s.
-   The long tasks still feel long, and the whole run plays in about 26 s.
-   The clock and the strip at the bottom stay in real time, so the long tasks
-   show their true length there.
+   This is the order the data needs, not the order of the 26 Nov run's log.
+   Airflow only promises that each task starts after the tasks it needs (the
+   arrows at the end of dags/capex_pipeline.py). It ran the 23 tasks one at a
+   time and slipped tasks that need no text (the Question 1 and 3 tests, for
+   example) in between the text tasks. The order below is one Airflow is
+   allowed to run, which checkPhases() makes sure of. The facts of the real
+   run (1 h 22 min, 16 ran, 7 skipped) are on the demo's next step. */
 
-   The presenter moves through the run with two buttons. "Next step" starts
-   one task (Space does the same), and "Play the rest" runs every remaining
-   task on its own, each for its screen time. The whole room stays in view,
-   so the audience always sees where each task sits in the system. */
-const MIN_SCREEN_SECONDS = 0.5;
-const SECONDS_PER_TENFOLD = 0.55;
-const SKIPPED_SCREEN_SECONDS = 1;
-// log10(1 + x) is 0 when x is 0 and about log10(x) for large x, so a task of
-// no length gets exactly the minimum and long tasks grow slowly.
-const screenSeconds = (realSeconds) => MIN_SCREEN_SECONDS + SECONDS_PER_TENFOLD * Math.log10(1 + realSeconds);
-// One row per task, in the order the 26 Nov run's log shows them starting.
-// Columns: task id, state, start and end (from the log), what it does, the
-// machines it lights, and the lines its data takes (keys such as "wrds>join").
-// Airflow ran one task at a time, and picked any task whose inputs were
-// ready, so text tasks and number tasks take turns (the arrows are at the end
-// of dags/capex_pipeline.py). The run was triggered with refresh_ingest off,
-// so the 7 download tasks skipped and the run reused the data already pulled.
-const TASKS = [
-  ["wrds_sample", "skipped", "15:56:42.446", "15:56:42.573", "Pick the companies", ["wrds", "join"], ["wrds>join"]],
-  ["public_download", "skipped", "15:56:43.816", "15:56:43.964", "Download public statistics", ["join"], []],
-  ["wrds_lenders", "skipped", "15:56:45.190", "15:56:45.303", "Pull lender data", ["wrds", "join"], ["wrds>join"]],
-  ["sec_index", "skipped", "15:56:46.550", "15:56:46.648", "List the SEC reports", ["sec"], []],
-  ["wrds_calls", "skipped", "15:56:47.856", "15:56:48.000", "Search the earnings calls", ["wrds", "units"], ["wrds>units"]],
-  ["wrds_pull", "skipped", "15:56:49.622", "15:56:49.830", "Pull company accounts", ["wrds", "join"], ["wrds>join"]],
-  ["exposure", "success", "15:56:51.232", "15:57:23.969", "Score each industry's AI exposure", ["join"], []],
-  ["q3_lenders", "success", "15:57:25.428", "15:57:42.198", "Question 3, do lenders react", ["join"], []],
-  ["sec_download", "skipped", "15:57:45.756", "15:57:45.859", "Download the SEC reports", ["sec", "gcs"], ["sec>gcs"]],
-  ["panel", "success", "15:57:47.010", "15:57:54.593", "Build the company table", ["join"], []],
-  ["q1_reverse_dcf", "success", "15:57:55.646", "15:58:00.017", "Question 1, work back from share prices", ["join"], []],
-  ["spark_extract", "success", "15:58:01.223", "16:17:19.777", "Find the AI passages with Spark", ["gcs", "dataproc"], ["gcs>dataproc"]],
-  ["q2_event_study", "success", "16:17:21.239", "17:09:46.284", "Question 2, margins before and after ChatGPT", ["join"], []],
-  ["q1_base_rate", "success", "17:09:47.716", "17:09:54.677", "Question 1, how often profits grew that fast", ["join"], []],
-  // The passages Spark saved go to the cutting machine. Spark's cluster is
-  // gone by now, so its machine stays dark while the data leaves it.
-  ["build_units", "success", "17:09:58.085", "17:14:05.610", "Cut the snippets", ["units"], ["dataproc>units"]],
-  ["q1_customer_payoff", "success", "17:14:07.262", "17:14:12.595", "Question 1, the profit growth customers need", ["join"], []],
-  // Both labelling tasks collect labels made earlier (the SEC ones through
-  // the API, the call ones in Colab), so data only comes back to the join.
-  ["label_sec", "success", "17:14:16.182", "17:15:04.869", "Collect the SEC labels", ["api", "join"], ["api>join"]],
-  ["wait_for_call_labels", "success", "17:15:06.018", "17:15:40.932", "Collect the call labels", ["gpu", "join"], ["gpu>join"]],
-  ["keyword_baseline", "success", "17:15:43.550", "17:16:14.529", "Label with the keyword rule", ["units"], []],
-  ["stage_table", "success", "17:16:18.189", "17:17:03.313", "Join the labels by company", ["join"], []],
-  ["llm_runs", "success", "17:17:04.847", "17:17:38.722", "Compare the models' speed and cost", ["join"], []],
-  ["q2_usage", "success", "17:17:42.256", "17:18:02.715", "Question 2, the heaviest AI users", ["join"], []],
-  // The charts task writes the result tables. Loading them into BigQuery is
-  // a step run by hand afterwards, so BigQuery stays dark in this replay.
-  ["charts", "success", "17:18:05.566", "17:18:29.627", "Draw the charts and tables", ["join"], []],
+// The pipeline's 23 Airflow tasks and, for each, the tasks it waits for.
+// This copies the arrows in dags/capex_pipeline.py, so the page can check
+// that the phases below put every task after everything it needs.
+const AIRFLOW_NEEDS = {
+  public_download: [], wrds_sample: [], wrds_lenders: [],
+  wrds_pull: ["wrds_sample"], wrds_calls: ["wrds_sample"], sec_index: ["wrds_sample"],
+  sec_download: ["sec_index"], spark_extract: ["sec_download"],
+  exposure: ["wrds_sample", "public_download"],
+  build_units: ["spark_extract", "wrds_calls"],
+  label_sec: ["build_units"], wait_for_call_labels: ["build_units"], keyword_baseline: ["build_units"],
+  stage_table: ["label_sec", "wait_for_call_labels"], llm_runs: ["label_sec", "wait_for_call_labels"],
+  panel: ["wrds_pull", "exposure"],
+  q1_reverse_dcf: ["wrds_pull", "wrds_lenders", "public_download"], q1_base_rate: ["q1_reverse_dcf"],
+  q2_event_study: ["panel"], q2_usage: ["panel", "stage_table"], q3_lenders: ["wrds_lenders"],
+  q1_customer_payoff: ["q1_reverse_dcf", "q2_event_study", "public_download"],
+  charts: ["q1_reverse_dcf", "q1_base_rate", "q1_customer_payoff", "q2_event_study", "q2_usage", "q3_lenders", "llm_runs"],
+};
+
+// The 7 phases. Each step is [Airflow task id or null for a step run by
+// hand, what it does in plain words]. `on` lists the machines the phase
+// works on and `routes` the lines its data moves along ("from>to").
+const PHASES = [
+  { name: "Download", what: "Get the data",
+    desc: "SEC reports go to Cloud Storage. From WRDS, the call turns that mention AI go to the snippet machine, and accounts and lender data go to the join machine.",
+    on: ["sec", "gcs", "wrds", "units", "join"], routes: ["sec>gcs", "wrds>units", "wrds>join"],
+    steps: [["wrds_sample", "Pick the companies"], ["sec_index", "List the SEC reports"],
+      ["sec_download", "Download the SEC reports"], ["wrds_calls", "Search the earnings calls"],
+      ["wrds_pull", "Pull company accounts"], ["wrds_lenders", "Pull lender data"],
+      ["public_download", "Download public statistics"]] },
+  { name: "Find AI text", what: "Find the AI passages",
+    desc: "Spark reads the reports from Cloud Storage on 8 workers and keeps every AI paragraph with one paragraph either side.",
+    on: ["gcs", "dataproc"], routes: ["gcs>dataproc"],
+    steps: [["spark_extract", "Find the AI passages with Spark"]] },
+  { name: "Cut snippets", what: "Cut the snippets",
+    desc: "pandas cuts Spark's passages and the call turns into snippets of at most 4,000 characters.",
+    on: ["dataproc", "units"], routes: ["dataproc>units"],
+    steps: [["build_units", "Cut the snippets"]] },
+  { name: "Label", what: "Label every snippet",
+    desc: "SEC snippets go to the OpenAI API. Call snippets go only to our own GPU, started by hand in Colab. Airflow waits until their labels are in.",
+    on: ["units", "api", "gpu", "join"], routes: ["units>api", "api>join", "units>gpu", "gpu>join"],
+    steps: [["label_sec", "Label the SEC snippets"], [null, "Label the call snippets on the GPU"],
+      ["wait_for_call_labels", "Wait for the call labels"], ["keyword_baseline", "Label with the keyword rule"]] },
+  { name: "Join by company", what: "Join the labels by company",
+    desc: "Each company's quarter takes the highest stage among its snippets. A second task adds up the labelling's speed and cost.",
+    on: ["join"], routes: [],
+    steps: [["stage_table", "Join the labels by company"], ["llm_runs", "Compare the models' speed and cost"]] },
+  { name: "Answer", what: "Answer the three questions",
+    desc: "The tests run on the company table and public statistics. The last task draws the charts and writes the result tables.",
+    on: ["join"], routes: [],
+    steps: [["exposure", "Score each industry's AI exposure"], ["panel", "Build the company table"],
+      // Question 1 comes last: what customers need uses Question 2's estimate.
+      ["q2_event_study", "Question 2, margins and ChatGPT"], ["q2_usage", "Question 2, the heaviest users"],
+      ["q3_lenders", "Question 3, lenders"], ["q1_reverse_dcf", "Question 1, share prices"],
+      ["q1_base_rate", "Question 1, past profit growth"], ["q1_customer_payoff", "Question 1, what customers need"],
+      ["charts", "Draw the charts and tables"]] },
+  { name: "Publish", what: "Publish the results",
+    desc: "The 23 result tables are loaded into BigQuery, and the explorer and this demo are built from them.",
+    on: ["join", "bq"], routes: ["join>bq"],
+    steps: [[null, "Load the 23 tables into BigQuery"], [null, "Build the explorer and this demo"]] },
 ];
-// Which row of the strip each task sits on. The text route turns reports and
-// calls into labels; the number route works on accounts, prices and public
-// statistics. The two tasks that use both routes' results span both rows.
-const TEXT_TASKS = new Set(["sec_index", "sec_download", "spark_extract", "wrds_calls", "build_units", "label_sec", "wait_for_call_labels", "keyword_baseline", "stage_table", "llm_runs"]);
-const BOTH_TASKS = new Set(["q2_usage", "charts"]);
+const PHASE_SECONDS = 3.2;   // how long each phase holds under "Play all"
+
+// Stops the page if the phases leave out an Airflow task, list one twice, or
+// put one before a task it needs, so the drawing can never claim an order
+// Airflow would not run.
+function checkPhases() {
+  const placed = new Set();
+  for (const phase of PHASES) for (const [id] of phase.steps) {
+    if (!id) continue;
+    if (!(id in AIRFLOW_NEEDS)) throw new Error(`unknown Airflow task ${id}`);
+    if (placed.has(id)) throw new Error(`Airflow task ${id} is listed twice`);
+    const missing = AIRFLOW_NEEDS[id].filter((need) => !placed.has(need));
+    if (missing.length) throw new Error(`${id} comes before ${missing.join(", ")}, which it needs`);
+    placed.add(id);
+  }
+  const left = Object.keys(AIRFLOW_NEEDS).filter((id) => !placed.has(id));
+  if (left.length) throw new Error(`the phases leave out ${left.join(", ")}`);
+}
 
 function playAirflow() {
+  checkPhases();
   const w = buildWorld($("world-af"), { counts: false, clickable: false });
-  const secs = (s) => { const [h, m, x] = s.split(":"); return +h * 3600 + +m * 60 + +x; };
-  const T0 = secs(TASKS[0][2]), T1 = secs(TASKS[TASKS.length - 1][3]);
-  const tasks = TASKS.map(([id, state, a, b, what, on, routes]) => ({ id, state, start: secs(a) - T0, end: secs(b) - T0, what, on, routes }));
-  // A skipped task gets a full second, long enough to see the outlined line
-  // its data would have taken, though its real time is a tenth of a second.
-  for (const t of tasks) t.screen = t.state === "skipped" ? SKIPPED_SCREEN_SECONDS : screenSeconds(t.end - t.start);
+  const allRoutes = PIPES.map(([a, b]) => `${a}>${b}`);
 
-  // The strip: the whole run in real time, one segment per task that ran,
-  // on two rows (text tasks above, number tasks below), so the eye sees the
-  // two routes taking turns and meeting in the last two tasks.
+  // The strip: the 7 phases in a row, with a bracket over the 6 that one
+  // Airflow trigger runs. The 7th is run by hand.
   const strip = $("strip");
   strip.textContent = "";
-  const X0 = 150, sw = 1400 - X0, sx = (s) => X0 + (s / (T1 - T0)) * sw;
-  const ROW_H = 16, TEXT_Y = 4, NUM_Y = 26;
-  const rowLabel = { style: "font-size: 14px; fill: var(--text-secondary)", "dominant-baseline": "central" };
-  el(strip, "text", { ...rowLabel, x: 0, y: TEXT_Y + ROW_H / 2 }, "Reports and calls");
-  el(strip, "text", { ...rowLabel, x: 0, y: NUM_Y + ROW_H / 2 }, "Accounts and prices");
-  for (const y of [TEXT_Y, NUM_Y]) el(strip, "rect", { x: X0, y, width: sw, height: ROW_H, rx: 5, fill: css("--fill") });
-  for (const t of tasks) {
-    if (t.state !== "success") continue;
-    const both = BOTH_TASKS.has(t.id), y = both || TEXT_TASKS.has(t.id) ? TEXT_Y : NUM_Y;
-    t.seg = el(strip, "rect", { x: sx(t.start), y, width: Math.max(2, sx(t.end) - sx(t.start)), height: both ? NUM_Y + ROW_H - TEXT_Y : ROW_H, fill: css("--fill-strong") });
-  }
-  for (const [id, text] of [["spark_extract", "Spark, 19 min"], ["q2_event_study", "Question 2 test, 52 min"]]) {
-    const t = tasks.find((k) => k.id === id);
-    el(strip, "text", { x: sx(t.start) + 8, y: 66, style: "font-size: 15px; fill: var(--text-secondary)" }, text);
-  }
-  el(strip, "text", { x: 1400, y: 66, "text-anchor": "end", style: "font-size: 15px; fill: var(--text-secondary)" }, "The run in real time, 1 h 22 min");
-  const head = el(strip, "rect", { x: X0, y: 0, width: 3, height: NUM_Y + ROW_H + 4, rx: 1.5, fill: css("--text") });
-  const fmtTook = (s) => (s < 60 ? `took ${Math.round(s)} s` : `took ${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, "0")} s`);
+  const n = PHASES.length, gap = 10, bw = (1400 - gap * (n - 1)) / n, bx = (k) => k * (bw + gap);
+  const lastAirflow = n - 2;
+  const bracketEnd = bx(lastAirflow) + bw;
+  el(strip, "path", { d: `M1,20 V8 H${bracketEnd - 1} V20`, fill: "none", stroke: css("--text-muted"), "stroke-width": 1.5 });
+  // The strip sits beside the panel, so it is drawn at about three
+  // quarters of its width on screen; the type is set larger to make up.
+  const tag = { style: "font-size: 18px; fill: var(--text-secondary)", "text-anchor": "middle" };
+  el(strip, "rect", { x: bracketEnd / 2 - 190, y: 0, width: 380, height: 18, fill: css("--surface") });
+  el(strip, "text", { ...tag, x: bracketEnd / 2, y: 14 }, "One Airflow trigger runs phases 1 to 6");
+  el(strip, "text", { ...tag, x: bx(n - 1) + bw / 2, y: 14 }, "Run by hand");
+  const boxes = PHASES.map((phase, k) => {
+    const g = el(strip, "g");
+    const rect = el(g, "rect", { x: bx(k), y: 26, width: bw, height: 44, rx: 9 });
+    const text = el(g, "text", { x: bx(k) + bw / 2, y: 54, "text-anchor": "middle", style: "font-size: 19px; font-weight: 600" }, `${k + 1}. ${phase.name}`);
+    return { rect, text };
+  });
 
-  // The state of the replay. `idx` is the task on screen: -1 before the
-  // first one, tasks.length once all are done. `since` is when that task
-  // came up, so its clock and its workers animate from then. In `auto` mode
-  // the next task comes up once the current one has had its screen time.
-  let idx = -1, since = 0, auto = false, now = 0, shown = -2, endAt = Infinity;
+  // `idx` is the phase on screen: -1 before the first, n once all are shown.
+  let idx = -1, auto = false, now = 0, since = 0, endAt = Infinity;
   const next = $("af-next"), all = $("af-all");
+  function showPhase() {
+    boxes.forEach(({ rect, text }, k) => {
+      const state = k === idx ? "now" : k < idx ? "done" : "later";
+      rect.setAttribute("fill", state === "now" ? css("--accent") : state === "done" ? css("--accent-soft") : css("--fill"));
+      text.setAttribute("fill", state === "now" ? "#fff" : state === "done" ? css("--text") : css("--text-muted"));
+    });
+    const phase = PHASES[idx];
+    const list = $("af-tasks");
+    list.textContent = "";
+    if (phase) {
+      $("af-label").textContent = `Phase ${idx + 1} of ${n}`;
+      $("af-what").textContent = phase.what;
+      $("af-desc").textContent = phase.desc;
+      for (const [id, what] of phase.steps) {
+        const li = document.createElement("li");
+        li.className = id ? "airflow" : "hand";
+        li.append(what);
+        if (!id) { const s = document.createElement("span"); s.className = "by-hand"; s.textContent = "by hand"; li.append(s); }
+        list.append(li);
+      }
+    } else if (idx < 0) {
+      $("af-label").textContent = "Ready";
+      $("af-what").textContent = "The whole pipeline, phase by phase";
+      $("af-desc").textContent = "Press Next step to start phase 1 of 7.";
+    } else {
+      $("af-label").textContent = "All 7 phases";
+      $("af-what").textContent = "The whole system, running";
+      $("af-desc").textContent = "This is the order the data flows. In the 26 Nov run, Airflow ran its 23 tasks one at a time and slipped tasks that need no text in between, such as the Question 1 and 3 tests.";
+    }
+    $("af-key").hidden = !phase;
+  }
   function advance() {
-    if (idx >= tasks.length) return;
+    if (idx >= n) return;
     idx++; since = now;
-    if (idx === tasks.length) {
-      endAt = now; next.disabled = true;
+    if (idx === n) {
+      endAt = now; auto = false; next.disabled = true;
       all.disabled = false; all.textContent = "Replay"; all.onclick = () => show(3);
     }
+    showPhase();
   }
   next.disabled = all.disabled = false;
-  all.textContent = "Play the rest";
-  const advanceTo = (n) => { while (idx < n) advance(); };
+  all.textContent = "Play all";
   next.onclick = () => { auto = false; advance(); };
   all.onclick = () => { auto = true; all.disabled = true; advance(); };
   airflowNext = () => next.click();
+  showPhase();
 
   const frame = (t) => {
     now = t;
-    if (auto && idx >= 0 && idx < tasks.length && t - since >= tasks[idx].screen) advance();
-    const cur = idx >= 0 && idx < tasks.length ? tasks[idx] : null;
-    const finished = idx >= tasks.length;
-    const real = cur ? cur.start + (cur.end - cur.start) * clamp01((t - since) / cur.screen) : finished ? T1 - T0 : 0;
-    // A task that ran lights its machines and sends data along its lines. A
-    // skipped task lights nothing and only outlines its lines. Once all are
-    // done, everything but BigQuery stays lit (BigQuery is loaded by hand).
-    const ran = cur && cur.state === "success";
-    for (const s of SYSTEMS) w.set(s.id, ran ? cur.on.includes(s.id) : finished && s.id !== "bq", t, { pipes: false });
-    w.route(ran ? cur.routes : finished ? PIPES.map(([a, b]) => `${a}>${b}`).filter((k) => k !== "join>bq") : [],
-      cur && !ran ? cur.routes : [], t);
-    w.workers((n) => finished || (cur && cur.on.includes("dataproc") && t - since >= n * 0.08));
+    if (auto && idx >= 0 && idx < n && t - since >= PHASE_SECONDS) advance();
+    const finished = idx >= n;
+    // Machines of the current and earlier phases stay lit; data moves only
+    // along the current phase's lines, and along every line at the end.
+    const lit = new Set(PHASES.slice(0, Math.min(idx, n - 1) + 1).flatMap((p) => p.on));
+    for (const s of SYSTEMS) w.set(s.id, idx >= 0 && (finished || lit.has(s.id)), t, { pipes: false });
+    w.route(finished ? allRoutes : idx >= 0 ? PHASES[idx].routes : [], [], t);
+    w.workers((k) => (finished || lit.has("dataproc")) && t - since >= k * 0.08);
     w.flow(t);
-    for (const s of tasks) if (s.seg) s.seg.setAttribute("fill", s === cur ? css("--accent") : real >= s.end ? css("--navy") : css("--fill-strong"));
-    head.setAttribute("x", Math.min(1400 - 3, sx(real)));
-    const m = Math.round(real / 60);
-    $("af-clock").textContent = `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
-    $("af-done").textContent = cur ? idx : finished ? tasks.length : 0;
-    if (idx !== shown) {
-      shown = idx;
-      $("af-label").textContent = idx < 0 ? "Ready" : cur ? (cur.state === "skipped" ? "Skipped, this run reused the data already pulled" : "Now running") : "Finished";
-      $("af-what").textContent = idx < 0 ? "Press Next step to start task 1 of 23" : cur ? cur.what : "All 23 tasks, from one trigger";
-      $("af-task").textContent = idx < 0 ? "" : cur ? cur.id : "16 ran, 7 skipped, none failed";
-      $("af-took").textContent = cur ? (cur.state === "skipped" ? "" : fmtTook(cur.end - cur.start)) : finished ? "1 h 22 min in all, then BigQuery is loaded by hand" : "";
-    }
-    // After the last task the data keeps flowing a moment, then the loop stops.
-    return t < endAt + 2;
+    // After the last phase the data keeps flowing a while, then the loop stops.
+    return t < endAt + 6;
   };
-  if (calm.matches) { advanceTo(tasks.length); frame(1); return; }
+  if (calm.matches) { while (idx < n) advance(); frame(1); return; }
   loop(frame);
 }
 let airflowNext = () => {};
@@ -1052,7 +1098,7 @@ const VIEWS = [
   { caption: "Spark searches the 118.3 GB of *SEC* reports. The 65 GB table of *WRDS* earnings calls is searched with SQL inside WRDS. Both routes end as 23 result tables in BigQuery.", play: playWorld },
   { caption: "Spark splits the 51,829 reports into 400 pieces and 8 workers search them side by side. Each grey dot is one report.", play: playSpark },
   { caption: "Public *SEC* snippets went to the OpenAI API. Licensed *WRDS* call snippets stayed on our own *vLLM* server, at a twentieth of the API's list price but twice the time.", play: playLlm },
-  { caption: "Airflow runs the 23 tasks one at a time from one trigger. Text tasks and number tasks take turns, since each waits only for its own inputs. This replays the run of 26 Nov 2026.", play: playAirflow },
+  { caption: "Put together, the data flows through 7 phases. One Airflow trigger runs the first 6, and the GPU labelling and the BigQuery load are run by hand.", play: playAirflow },
 ];
 let current = -1;
 function show(i) {

@@ -263,7 +263,7 @@ const BEATS = [
     builds: [["#scene-payoff .side", 700, 0]],
     caption: () => `Public statistics show that to justify the five AI builders' share prices, US company profits must grow ${percent(DATA.payoff.needed)} a year. They usually grow ${percent(DATA.payoff.usual)}.` },
   { id: "airflow", step: 7, box: "airflow", scene: "system", system: 3, proof: true,
-    caption: () => "Airflow runs the 23 tasks one at a time from one trigger. Text tasks and number tasks take turns, since each waits only for its own inputs." },
+    caption: () => "Put together, the data flows through 7 phases. One Airflow trigger runs the first 6, and the GPU labelling and the BigQuery load are run by hand." },
   { id: "proof", step: 7, box: "airflow", scene: "proof", proof: true,
     builds: [["#proof-list li", 600, 160]],
     caption: () => "Airflow reran the whole pipeline from one trigger, and every result came out byte for byte the same." },
