@@ -226,7 +226,7 @@ const BEATS = [
     caption: () => `Spark found ${DATA.filing.n_ai_paragraphs_in_report} AI paragraphs in ${shortName(MAIN.company)}'s ${whole(DATA.filing.n_paragraphs_in_report)}. It keeps each with one paragraph either side, as a passage.` },
   { id: "snippet", step: 3, box: "snippets", scene: "paper", paper: { left: "filing", middle: "passage", right: "snippet-facts", example: "main", card: true, found: true },
     builds: [["#snippet-facts > *", 450, 380]],
-    caption: () => `A pandas script cuts long call turns at sentence ends and drops any piece left without an AI word. ${shortName(MAIN.company)}'s passage stays whole, as one snippet.` },
+    caption: () => `Report passages and earnings-call turns are cut to ${whole(FACTS.max_snippet_chars)} characters, and pieces with no AI word are dropped. ${shortName(MAIN.company)}'s 10-K passage stays whole.` },
   { id: "label", step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "main", card: true, verdict: true },
     builds: [["#verdict-model", 500, 0]],
     caption: () => "A language model gives each snippet one of four AI stages and underlines the sentence it used." },
@@ -448,10 +448,14 @@ function fact(value, text) {
 // (every piece of AI text that goes in = the full width), so a reader can
 // follow each count from the row above. Blue is text from the reports, grey
 // text from the calls, hatching the pieces dropped.
-//   1. In: the report passages Spark found, plus the call turns that mention
-//      AI after turns longer than the cap are cut at sentence ends.
-//   2. Dropped: cutting can leave a piece holding only the sentences around
-//      an AI mention, with no AI word of its own, so there is nothing to label.
+//   1. In: the two sources meet. Report passages come from the Spark job,
+//      which already cut each long AI window (the AI paragraph plus one
+//      either side) into passages of at most the cap, at paragraph ends.
+//      Earnings-call turns come from WRDS, and the pandas script cuts each
+//      long turn the same way, at sentence ends.
+//   2. Dropped: in both sources, cutting can leave a piece that holds only
+//      the context around an AI mention, with no AI word of its own, so the
+//      pandas script drops it: there is nothing to label.
 //   3. Out: the snippets the language models label, by source.
 // Only the totals are recorded (data.js). The per-source splits are
 // differences of recorded counts, worked out here and checked to add up:
@@ -495,14 +499,14 @@ function buildFunnel() {
   $("snippet-facts").append(
     row([snippets.rows_in, " pieces of AI text go in"],
       [["reports", reportsIn], ["calls", callsIn]],
-      [["reports", `${whole(reportsIn)} report passages, from Spark`],
-       ["calls", `${whole(callsIn)} call pieces, from WRDS`]]),
+      [["reports", `${whole(reportsIn)} from 10-K and 10-Q reports`],
+       ["calls", `${whole(callsIn)} from earnings calls`]]),
     row([dropped, " are dropped, as cutting left them with no AI word"],
       [["reports", reportsOut], ["dropped", reportsDropped], ["calls", callsOut], ["dropped", callsDropped]],
-      `${whole(reportsDropped)} from reports, ${whole(callsDropped)} from calls`),
+      `${whole(reportsDropped)} from reports, ${whole(callsDropped)} from earnings calls`),
     row([snippets.rows_out, " snippets are left to label"],
       [["reports", reportsOut], ["calls", callsOut]],
-      [["reports", `${whole(reportsOut)} from reports`], ["calls", `${whole(callsOut)} from calls`]]));
+      [["reports", `${whole(reportsOut)} from reports`], ["calls", `${whole(callsOut)} from earnings calls`]]));
 }
 
 // ------------------------------------------------------ building: the calls
