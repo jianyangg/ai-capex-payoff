@@ -226,7 +226,7 @@ const BEATS = [
     caption: () => `Spark found ${DATA.filing.n_ai_paragraphs_in_report} AI paragraphs in ${shortName(MAIN.company)}'s ${whole(DATA.filing.n_paragraphs_in_report)}. It keeps each with one paragraph either side, as a passage.` },
   { id: "snippet", step: 3, box: "snippets", scene: "paper", paper: { left: "filing", middle: "passage", right: "snippet-facts", example: "main", card: true, found: true },
     builds: [["#snippet-facts > *", 450, 380]],
-    caption: () => `A pandas script cuts long text at sentence ends and drops pieces with no AI word. ${shortName(MAIN.company)}'s passage stays whole, as one snippet.` },
+    caption: () => `A pandas script cuts long call turns at sentence ends and drops any piece left without an AI word. ${shortName(MAIN.company)}'s passage stays whole, as one snippet.` },
   { id: "label", step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "main", card: true, verdict: true },
     builds: [["#verdict-model", 500, 0]],
     caption: () => "A language model gives each snippet one of four AI stages and underlines the sentence it used." },
@@ -444,39 +444,65 @@ function fact(value, text) {
   buildFunnel();
 })();
 
-// The snippet beat's picture: what the cutting does to the counts, as three
-// bars on one scale (the pieces cut). The first is every piece, the second
-// shows the pieces with no AI word falling away, the third splits what is
-// left by where it came from. Each row is a child of #snippet-facts, so the
-// beat can bring them in one after another.
+// The snippet beat's picture: one story told in three bars on one scale
+// (every piece of AI text that goes in = the full width), so a reader can
+// follow each count from the row above. Blue is text from the reports, grey
+// text from the calls, hatching the pieces dropped.
+//   1. In: the report passages Spark found, plus the call turns that mention
+//      AI after turns longer than the cap are cut at sentence ends.
+//   2. Dropped: cutting can leave a piece holding only the sentences around
+//      an AI mention, with no AI word of its own, so there is nothing to label.
+//   3. Out: the snippets the language models label, by source.
+// Only the totals are recorded (data.js). The per-source splits are
+// differences of recorded counts, worked out here and checked to add up:
+//   report pieces in  = AI passages Spark wrote          (61,888 in the run)
+//   call pieces in    = all pieces in - report pieces in  (68,581)
+//   dropped by source = pieces in - snippets labelled     (4,481 and 16,569)
+// Each row is a child of #snippet-facts, so the beat can bring them in one
+// after another.
 function buildFunnel() {
   const snippets = stageOf("snippets");
-  const fromReports = stageOf("label_sec").rows_in, fromCalls = stageOf("label_calls").rows_in;
-  if (fromReports + fromCalls !== snippets.rows_out) fail("data.js: the report and call snippets do not add up to the snippets cut");
-  // The pieces dropped are the pieces cut minus the snippets left: 21,050 in
-  // the run, the figure the paper gives. A difference of two recorded counts.
-  const dropped = snippets.rows_in - snippets.rows_out;
+  const reportsIn = stageOf("spark").rows_out;
+  const callsIn = snippets.rows_in - reportsIn;
+  const reportsOut = stageOf("label_sec").rows_in, callsOut = stageOf("label_calls").rows_in;
+  const reportsDropped = reportsIn - reportsOut, callsDropped = callsIn - callsOut;
+  const dropped = reportsDropped + callsDropped;
+  if (reportsOut + callsOut !== snippets.rows_out) fail("data.js: the report and call snippets do not add up to the snippets cut");
+  if (Math.min(callsIn, reportsDropped, callsDropped) < 0) fail("data.js: the snippet counts do not fit the passage counts; a split by source would be negative");
   const width = (count) => (count / snippets.rows_in) * 100 + "%";
-  const row = (words, segments, key) => {
+  // lead: [number, words after it]; segments: [class, count] left to right;
+  // below: either a key (array of [class, text]) or one plain note line.
+  const row = ([number, words], segments, below) => {
     const block = element("div", "funnel-row");
     const line = element("p");
-    words.forEach((part, k) => line.append(k % 2 ? element("b", "", part) : document.createTextNode(part)));
+    line.append(element("b", "", whole(number)), document.createTextNode(words));
     const bar = element("div", "funnel-bar");
     for (const [className, count] of segments) { const piece = element("i", className); piece.style.width = width(count); bar.append(piece); }
     block.append(line, bar);
-    if (key) block.append(key);
+    if (Array.isArray(below)) {
+      const key = element("div", "funnel-key");
+      for (const [className, text] of below) {
+        const entry = element("span");
+        entry.append(element("i", className), document.createTextNode(text));
+        key.append(entry);
+      }
+      block.append(key);
+    } else {
+      block.append(element("p", "funnel-note", below));
+    }
     return block;
   };
-  const key = element("div", "funnel-key");
-  for (const [className, text] of [["reports", `${whole(fromReports)} from reports`], ["calls", `${whole(fromCalls)} from calls`]]) {
-    const entry = element("span");
-    entry.append(element("i", className), document.createTextNode(text));
-    key.append(entry);
-  }
   $("snippet-facts").append(
-    row(["", whole(snippets.rows_in), ` pieces, after long text is cut to at most ${whole(FACTS.max_snippet_chars)} characters`], [["all", snippets.rows_in]]),
-    row(["", whole(dropped), " hold no AI word and are dropped"], [["kept", snippets.rows_out], ["dropped", dropped]]),
-    row(["", whole(snippets.rows_out), " snippets are left"], [["reports", fromReports], ["calls", fromCalls]], key));
+    row([snippets.rows_in, " pieces of AI text go in"],
+      [["reports", reportsIn], ["calls", callsIn]],
+      [["reports", `${whole(reportsIn)} report passages, from Spark`],
+       ["calls", `${whole(callsIn)} call pieces, from WRDS`]]),
+    row([dropped, " are dropped, as cutting left them with no AI word"],
+      [["reports", reportsOut], ["dropped", reportsDropped], ["calls", callsOut], ["dropped", callsDropped]],
+      `${whole(reportsDropped)} from reports, ${whole(callsDropped)} from calls`),
+    row([snippets.rows_out, " snippets are left to label"],
+      [["reports", reportsOut], ["calls", callsOut]],
+      [["reports", `${whole(reportsOut)} from reports`], ["calls", `${whole(callsOut)} from calls`]]));
 }
 
 // ------------------------------------------------------ building: the calls
