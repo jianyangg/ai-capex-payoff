@@ -1040,11 +1040,15 @@ function startChange(stretch) {
   const fast = payoff.stretches.filter((stretch) => stretch.real_growth >= payoff.needed)
     .sort((a, b) => b.real_growth - a.real_growth);
   // Each fast stretch with the fall in profits it started from, if any.
+  // The years and the fall go on separate lines: the label sits right of
+  // the dashed line, where only about 170 px of the chart is left, and a
+  // one-line "1958 to 1967, after profits fell 11%" (about 260 px) ran out
+  // of the chart and over the big number's text beside it.
   const labelLines = [`${payoff.n_reaching} of ${payoff.n_stretches} were this fast`,
-    ...fast.map((stretch, i) => {
+    ...fast.flatMap((stretch, i) => {
       const change = startChange(stretch);
       const years = `${i === 0 ? "" : "and "}${stretch.start_year} to ${stretch.end_year}`;
-      return change < 0 ? `${years}, after profits fell ${Math.round(-change * 100)}%` : years;
+      return change < 0 ? [`${years},`, `after profits fell ${Math.round(-change * 100)}%`] : [years];
     })];
   labelLines.forEach((line, i) => svg.append("text").attr("class", "mark-label").attr("x", needX + 10)
     .attr("y", floor - 58 - (labelLines.length - 1 - i) * 20).text(line));
