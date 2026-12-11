@@ -813,11 +813,11 @@ function playSpark() {
 const RACE = {
   seconds: 6,
   lanes: [
-    { name: "OpenAI API", lines: ["gpt-6-luna, run by OpenAI", "public *SEC* report snippets", "7 requests at a time", "1.3 s per request on average"],
+    { name: "OpenAI API", source: "SEC filings", lines: ["gpt-6-luna, run by OpenAI", "public *SEC* report snippets", "7 requests at a time", "1.3 s per request on average"],
       slots: 7, cols: 7, slotW: 88, slotH: 62, request: 1.33, labels: 51583, hours: 2.948, usd: 28.84, tokensPer: 5310,
       labelsNote: ["labels sent live. The other 5,824 of the", "57,407 went through the Batch API"],
       costNote: ["at list prices. With the prompt cache, the", "whole project's real bill was $12.82"] },
-    { name: "Google Colab, L4 GPU", lines: ["Qwen3-8B, an open model we run with *vLLM*", "licensed *WRDS* call snippets", "32 requests at a time", "13.2 s per request on average"],
+    { name: "Colab L4 GPU", source: "WRDS calls", lines: ["Qwen3-8B, an open model", "that we run with *vLLM*", "licensed *WRDS* call snippets", "32 requests at a time", "13.2 s per request on average"],
       slots: 32, cols: 8, slotW: 74, slotH: 40, request: 13.17, labels: 52012, hours: 5.945, usd: 1.38, tokensPer: 5497,
       labelsNote: ["labels, every call snippet"], costNote: ["of GPU time"], locked: true },
   ],
@@ -835,7 +835,14 @@ function playLlm() {
   const lanes = RACE.lanes.map((L) => {
     const rows = Math.ceil(L.slots / L.cols), x0 = 330, g = 10;
     const gridW = L.cols * (L.slotW + g) - g, gridH = rows * (L.slotH + g) - g;
-    el(svg, "text", { x: 0, y: y + 22, style: "font-size: 21px; font-weight: 650" }, L.name);
+    // The lane's name, then the data it labelled in the accent colour, so the
+    // room can match each lane to the SEC and WRDS words in the caption.
+    // SVG text does not wrap, so every line here must fit the 300 px left of
+    // the boxes (x0 = 330, and the GPU lane's dashed box starts 16 px earlier).
+    const title = el(svg, "text", { x: 0, y: y + 22, style: "font-size: 21px; font-weight: 650" }, "");
+    el(title, "tspan", {}, L.name);
+    el(title, "tspan", { style: "font-weight: 500; fill: var(--text-muted)" }, " \u00b7 ");
+    el(title, "tspan", { style: "fill: var(--accent)" }, L.source);
     // Words wrapped in *stars* are drawn bold and dark, so the system and the
     // data source of each lane stand out (SEC on the API, WRDS on vLLM).
     L.lines.forEach((s, i) => {
