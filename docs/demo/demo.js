@@ -1535,4 +1535,32 @@ function handleKey(key) {
 $("back").addEventListener("click", () => go(current - 1));
 $("next").addEventListener("click", () => go(current + 1));
 
+// ----------------------------------------------------------------- pointer
+// A laser pointer for the talk. The hidden button in the bottom-left corner
+// turns it on and off; while it is on, a red spot follows the mouse in place
+// of the cursor. The spot never takes clicks (see #laser in the CSS), so
+// every button and chart still works underneath it.
+const laser = $("laser");
+const pointerToggle = $("pointer-toggle");
+function moveLaser(event) {
+  laser.style.transform = `translate(${event.clientX}px, ${event.clientY}px)`;
+  laser.classList.add("inside");
+}
+pointerToggle.addEventListener("click", (event) => {
+  const on = !document.body.classList.contains("pointer-on");
+  document.body.classList.toggle("pointer-on", on);
+  pointerToggle.setAttribute("aria-pressed", String(on));
+  // Put the spot where the click happened, so it shows at once rather than
+  // on the next mouse move. A keyboard press has no position (0, 0), so the
+  // spot then waits for the mouse.
+  if (on && (event.clientX || event.clientY)) moveLaser(event);
+  // Give the keyboard back to the page, so the arrow keys and the clicker
+  // keep moving the replay instead of pressing this button again.
+  pointerToggle.blur();
+});
+document.addEventListener("mousemove", moveLaser);
+// Hide the spot when the mouse leaves the window, so it does not sit frozen
+// at the edge of the screen.
+document.documentElement.addEventListener("mouseleave", () => laser.classList.remove("inside"));
+
 go(0);

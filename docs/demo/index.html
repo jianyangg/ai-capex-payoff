@@ -600,6 +600,26 @@
   .nav:active { transform: scale(0.97); }
   .nav:focus-visible { outline: 0.1875rem solid var(--accent); outline-offset: 0.0625rem; }
   .nav svg { width: 1rem; height: 1rem; }
+  /* The pointer button stays invisible so the audience never sees it. It
+     fades in only while the mouse is over the bottom-left controls, or when
+     it has keyboard focus. opacity (not display: none) keeps its space, so
+     Back and Next do not jump sideways when it appears. */
+  #pointer-toggle { opacity: 0; transition: opacity var(--t-fade) var(--ease-out); }
+  .foot-left:hover #pointer-toggle, #pointer-toggle:focus-visible { opacity: 1; }
+  #pointer-toggle[aria-pressed="true"] { color: #ff3b30; }
+  /* While the pointer is on, the arrow cursor is hidden everywhere and the
+     red spot is drawn in its place. */
+  body.pointer-on, body.pointer-on * { cursor: none !important; }
+  /* The spot sits above everything and ignores the mouse
+     (pointer-events: none), so clicks go to whatever is under it. JavaScript
+     moves it with transform, which the browser can do without re-laying-out
+     the page. */
+  #laser {
+    position: fixed; left: 0; top: 0; z-index: 1000; width: 16px; height: 16px; margin: -8px 0 0 -8px;
+    border-radius: 50%; background: #ff3b30; pointer-events: none; display: none;
+    box-shadow: 0 0 0 3px rgba(255, 59, 48, 0.25), 0 0 14px 4px rgba(255, 59, 48, 0.55);
+  }
+  body.pointer-on #laser.inside { display: block; }
   #where { color: var(--text-secondary); }
   #clock { font-size: var(--type-small); color: var(--text-secondary); font-variant-numeric: tabular-nums; min-width: 3rem; text-align: right; }
   #clock[hidden] { display: block; visibility: hidden; }
@@ -643,6 +663,7 @@
   <symbol id="i-replay" viewBox="0 0 20 20"><path d="M4 10a6 6 0 106-6H6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M9 1L6 4l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-arrow" viewBox="0 0 40 40"><path d="M4 20h30m-9-9l9 9-9 9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-left" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-pointer" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.6" fill="currentColor"/><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
   <symbol id="i-right" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 
@@ -869,6 +890,7 @@
 
   <footer class="foot">
     <div class="foot-left">
+      <button class="nav" id="pointer-toggle" type="button" aria-label="Laser pointer" aria-pressed="false" title="Laser pointer"><svg><use href="#i-pointer"/></svg></button>
       <button class="nav" id="back" type="button" aria-label="Back"><svg><use href="#i-left"/></svg></button>
       <button class="nav" id="next" type="button" aria-label="Next"><svg><use href="#i-right"/></svg></button>
       <span id="where"></span>
@@ -878,6 +900,8 @@
       <span id="clock" class="num" aria-label="Time since the replay started">0:00</span>
     </div>
   </footer>
+
+  <div id="laser" aria-hidden="true"></div>
 
   <aside id="drawer" aria-label="Detail for questions" aria-hidden="true">
     <h2>Detail for questions</h2>
