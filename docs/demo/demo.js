@@ -124,7 +124,9 @@ const STAGE_WORDS = {
   testing: { name: "Testing", colour: token("--stage-testing"), what: "The company is running an AI pilot or trial, or has an AI product not yet on sale." },
   using: { name: "Using", colour: NAVY, what: "The company uses AI in its operations or in a product on sale." },
 };
-const USE_WORDS = { internal: "in its own operations", product: "in a product it sells", both: "in its operations and its products", na: "" };
+// "for its products", not "in a product it sells": a testing label can
+// go with a product use, and "sells" would clash with testing's "not yet on sale".
+const USE_WORDS = { internal: "in its own operations", product: "for its products", both: "in its operations and its products", na: "" };
 
 // ------------------------------------------------- the two rules, run live
 // Each pattern arrives as text plus flags and is compiled by the browser.
@@ -198,6 +200,9 @@ const QUESTION = "Is Big Tech's AI spending paying off?";
 // the scene, so the eye lands on the beat's one main element first (see
 // playBuilds). Each entry is [CSS selector, delay in ms, gap in ms between
 // the matched elements]. With reduced motion they are simply there at once.
+// Time between the snippet beat's three rows, long enough for each row's
+// change (see playFunnel) to finish before the next row arrives.
+const FUNNEL_ROW_MS = 1300;
 const BEATS = [
   // The story follows one thing at a time and always says when it changes:
   // all the reports, then one report (Baker Hughes), then its passage, then
@@ -205,7 +210,7 @@ const BEATS = [
   // answer. The calls run beside it and join at the snippets.
   { id: "map", step: 0, box: null, scene: "map", bigQuestion: true,
     builds: [["#scene-map .source-well", 500, 140]],
-    caption: () => `No public dataset says which companies use AI, so we built one from three sources. We follow one paragraph of one report through all ${DATA.stages.length} stages.` },
+    caption: () => `No public dataset says which companies use AI, so we built one from three sources. We follow one paragraph of one report from download to the answer.` },
   // `system` beats show one view of systems.html in a frame (0 the whole
   // system, 1 Spark, 2 the language models, 3 Airflow). Words in *stars* in
   // a caption are shown in the accent colour.
@@ -221,13 +226,13 @@ const BEATS = [
   // All the reports first, then one of them: the Spark view ends by ringing
   // the followed report's dot, and the next beat opens that dot into its page.
   { id: "cluster", step: 2, box: "spark", scene: "system", system: 1,
-    caption: () => `Spark splits the ${whole(stageOf("spark").rows_in)} reports into 400 pieces, and ${FACTS.spark_workers} workers search them side by side. Each grey dot is one report.` },
+    caption: () => `Spark splits the ${whole(stageOf("spark").rows_in)} reports into 400 tasks, and ${FACTS.spark_workers} workers search them side by side. Each grey dot is one report.` },
   { id: "spark", step: 2, box: "spark", scene: "paper", paper: { left: "filing", middle: "passage", right: "spark-facts", example: "main", found: true, neighbours: true, live: true },
     caption: () => `Spark found ${DATA.filing.n_ai_paragraphs_in_report} AI paragraphs in ${shortName(MAIN.company)}'s ${whole(DATA.filing.n_paragraphs_in_report)}. It keeps each with one paragraph either side, as a passage.` },
-  { id: "snippet", step: 3, box: "snippets", scene: "paper", paper: { left: "filing", middle: "passage", right: "snippet-facts", example: "main", card: true, found: true },
-    builds: [["#snippet-facts > *", 450, 380]],
-    caption: () => `Report passages and earnings-call turns are cut to ${whole(FACTS.max_snippet_chars)} characters, and pieces with no AI word are dropped. ${shortName(MAIN.company)}'s 10-K passage stays whole.` },
-  { id: "label", step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "main", card: true, verdict: true },
+  { id: "snippet", step: 3, box: "snippets", scene: "paper", paper: { left: "filing", middle: "passage", right: "snippet-facts", example: "main", card: true, found: true, neighbours: true },
+    builds: [["#snippet-facts > *", 450, FUNNEL_ROW_MS]],
+    caption: () => `Long text is cut into pieces of at most ${whole(FACTS.max_snippet_chars)} characters. Pieces holding only the text around an AI mention are dropped. ${shortName(MAIN.company)}'s passage stays whole.` },
+  { id: "label", step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "main", card: true, verdict: true, neighbours: true },
     builds: [["#verdict-model", 500, 0]],
     caption: () => "A language model gives each snippet one of four AI stages and underlines the sentence it used." },
   { id: "talks", step: 3, box: "label_sec", scene: "paper", paper: { left: "ladder", middle: "passage", right: "verdicts", example: "talks", card: true, verdict: true },
@@ -247,9 +252,9 @@ const BEATS = [
     caption: () => `On ${DATA.accuracy.n_snippets} test snippets, the model matched the reference label ${percent(DATA.accuracy.model.accuracy)} of the time and the keyword rule matched it ${percent(DATA.accuracy.keyword_rule.accuracy)}. The model still missed the target we set in advance.` },
   { id: "lane", step: 4, box: "label_calls", scene: "lane",
     builds: [["#scene-lane > :nth-child(n+3)", 400, 220]],
-    caption: () => "The call snippets are licensed, so their text is never shown. A model on our own GPU labels them." },
+    caption: () => "The call snippets are licensed, so their text is never shown. An open model we run ourselves on a Colab GPU labels them." },
   { id: "race", step: 4, box: "label_calls", scene: "system", system: 2,
-    caption: () => "Public *SEC* snippets went to the OpenAI API. Licensed *WRDS* call snippets stayed on our own *vLLM* server, at a twentieth of the API's list price but twice the time." },
+    caption: () => "*SEC* snippets went to the OpenAI API. *WRDS* call snippets went to an open model we run on a *Colab GPU*, at a twentieth of the cost per label but twice the time." },
   { id: "crowd", step: 5, box: "stage_table", scene: "crowd",
     builds: [["#crowd-rule", 900, 0]],
     caption: () => `Each company takes the highest stage among its snippets in a quarter. The share using AI rose from ${percent(FACTS.share_using_2022)} in 2022 to ${percent(FACTS.share_using_2025)} in ${DATA.adoption.last_year}.` },
@@ -263,10 +268,10 @@ const BEATS = [
     builds: [["#scene-payoff .side", 700, 0]],
     caption: () => `Public statistics show US company profits must grow ${percent(DATA.payoff.needed)} a year after inflation until 2035 to justify the five AI builders' share prices. From 1995 to 2025 they grew ${percent(DATA.payoff.usual)}.` },
   { id: "airflow", step: 7, box: "airflow", scene: "system", system: 3, proof: true,
-    caption: () => "Put together, the data flows through 7 phases. One Airflow trigger runs the first 6, and the GPU labelling and the BigQuery load are run by hand." },
+    caption: () => "One Airflow trigger runs phases 1 to 6. In phase 4 it waits for the call labels, which we make by hand on the Colab GPU. Phase 7, the BigQuery load, is run by hand." },
   { id: "proof", step: 7, box: "airflow", scene: "proof", proof: true,
     builds: [["#proof-list li", 600, 160]],
-    caption: () => "Airflow reran the whole pipeline from one trigger, and every result came out byte for byte the same." },
+    caption: () => "Airflow reran the pipeline from one trigger, reusing the downloads and the labels, and every result table and chart came out byte for byte the same." },
   { id: "shot", step: 7, box: "airflow", scene: "proof", proof: true, shot: true,
     caption: () => "This is Airflow's own graph of that run." },
   // The replay ends on the paper's one-line answer (its Conclusion). No "why"
@@ -445,25 +450,33 @@ function fact(value, text) {
 })();
 
 // The snippet beat's picture: one story told in three bars on one scale
-// (every piece of AI text that goes in = the full width), so a reader can
+// (every piece of text that goes in = the full width), so a reader can
 // follow each count from the row above. Blue is text from the reports, grey
-// text from the calls, hatching the pieces dropped.
+// text from the earnings calls, hatching the pieces dropped.
 //   1. In: the two sources meet. Report passages come from the Spark job,
 //      which already cut each long AI window (the AI paragraph plus one
-//      either side) into passages of at most the cap, at paragraph ends.
-//      Earnings-call turns come from WRDS, and the pandas script cuts each
-//      long turn the same way, at sentence ends.
-//   2. Dropped: in both sources, cutting can leave a piece that holds only
-//      the context around an AI mention, with no AI word of its own, so the
-//      pandas script drops it: there is nothing to label.
+//      paragraph either side) into passages of at most the cap, at paragraph
+//      ends. Earnings-call turns come from WRDS, and the pandas script cuts
+//      each long turn the same way, at sentence ends.
+//   2. Dropped: a cut can leave a piece that holds only the context around
+//      an AI mention (a neighbouring paragraph, or the sentences after the
+//      AI one), with no AI word of its own. It has nothing to label, so the
+//      pandas script drops it.
 //   3. Out: the snippets the language models label, by source.
 // Only the totals are recorded (data.js). The per-source splits are
 // differences of recorded counts, worked out here and checked to add up:
 //   report pieces in  = AI passages Spark wrote          (61,888 in the run)
-//   call pieces in    = all pieces in - report pieces in  (68,581)
+//   earnings-call pieces in = all pieces in - report ones (68,581)
 //   dropped by source = pieces in - snippets labelled     (4,481 and 16,569)
-// Each row is a child of #snippet-facts, so the beat can bring them in one
-// after another.
+//
+// All three bars are built from the same four segments, in the same order
+// (report pieces kept, report pieces dropped, call pieces kept, call pieces
+// dropped), so the eye can follow each segment down the rows:
+//   row 1  all four solid: the dropped pieces are not yet told apart;
+//   row 2  the two dropped segments turn hatched;
+//   row 3  the two dropped segments are gone (width 0).
+// playFunnel animates the step between rows; the bars above are the end
+// state, so a cancelled or skipped animation leaves them correct.
 function buildFunnel() {
   const snippets = stageOf("snippets");
   const reportsIn = stageOf("spark").rows_out;
@@ -474,15 +487,34 @@ function buildFunnel() {
   if (reportsOut + callsOut !== snippets.rows_out) fail("data.js: the report and call snippets do not add up to the snippets cut");
   if (Math.min(callsIn, reportsDropped, callsDropped) < 0) fail("data.js: the snippet counts do not fit the passage counts; a split by source would be negative");
   const width = (count) => (count / snippets.rows_in) * 100 + "%";
-  // lead: [number, words after it]; segments: [class, count] left to right;
-  // below: either a key (array of [class, text]) or one plain note line.
-  const row = ([number, words], segments, below) => {
+  // One bar in one of the three states above. A dropped segment holds a
+  // solid layer in its source's colour (the <b>), hidden from row 2 on, so
+  // row 2 can fade it away to show the hatching beneath.
+  const bar = (state) => {
+    const element_ = element("div", "funnel-bar");
+    for (const [source, count, isDrop] of [["reports", reportsOut, false], ["reports", reportsDropped, true],
+                                           ["calls", callsOut, false], ["calls", callsDropped, true]]) {
+      const piece = element("i", isDrop ? "drop" : source);
+      piece.style.width = width(count);
+      if (isDrop) {
+        piece.dataset.width = width(count);
+        piece.append(element("b", source));
+        if (state === "in") piece.classList.add("solid");
+        // Width 0 is set inline, not by a class with !important, which
+        // would beat playFunnel's shrinking animation in the cascade.
+        if (state === "out") piece.style.width = "0%";
+      }
+      element_.append(piece);
+    }
+    return element_;
+  };
+  // lead: [number, words after it]; below: a key (array of [class, text]) or one plain note line.
+  const row = ([number, words], state, below) => {
     const block = element("div", "funnel-row");
+    block.dataset.state = state;
     const line = element("p");
     line.append(element("b", "", whole(number)), document.createTextNode(words));
-    const bar = element("div", "funnel-bar");
-    for (const [className, count] of segments) { const piece = element("i", className); piece.style.width = width(count); bar.append(piece); }
-    block.append(line, bar);
+    block.append(line, bar(state));
     if (Array.isArray(below)) {
       const key = element("div", "funnel-key");
       for (const [className, text] of below) {
@@ -497,16 +529,30 @@ function buildFunnel() {
     return block;
   };
   $("snippet-facts").append(
-    row([snippets.rows_in, " pieces of AI text go in"],
-      [["reports", reportsIn], ["calls", callsIn]],
+    row([snippets.rows_in, " pieces of text go in"], "in",
       [["reports", `${whole(reportsIn)} from 10-K and 10-Q reports`],
        ["calls", `${whole(callsIn)} from earnings calls`]]),
-    row([dropped, " are dropped, as cutting left them with no AI word"],
-      [["reports", reportsOut], ["dropped", reportsDropped], ["calls", callsOut], ["dropped", callsDropped]],
+    row([dropped, " are dropped, having no AI word of their own"], "dropped",
       `${whole(reportsDropped)} from reports, ${whole(callsDropped)} from earnings calls`),
-    row([snippets.rows_out, " snippets are left to label"],
-      [["reports", reportsOut], ["calls", callsOut]],
+    row([snippets.rows_out, " snippets are left to label"], "out",
       [["reports", `${whole(reportsOut)} from reports`], ["calls", `${whole(callsOut)} from earnings calls`]]));
+}
+
+// The snippet beat's replay, timed against its builds (FUNNEL_ROW_MS apart):
+// each row arrives looking like the row above, then changes into itself.
+// Row 2's dropped segments start solid and fade to hatching; row 3's start
+// hatched at full width and shrink to nothing, so the bar visibly loses them.
+function playFunnel() {
+  const rows = document.querySelectorAll("#snippet-facts > .funnel-row");
+  const arrive = (index) => SCENE_IN_MS + 450 + index * FUNNEL_ROW_MS + 380;
+  rows[1].querySelectorAll(".drop > b").forEach((layer) => {
+    animate(layer, [{ opacity: 1 }, { opacity: 0 }],
+      { duration: 500, delay: arrive(1) + 150, easing: EASE_OUT, fill: "backwards" });
+  });
+  rows[2].querySelectorAll(".drop").forEach((piece) => {
+    animate(piece, [{ width: piece.dataset.width }, { width: "0%" }],
+      { duration: 600, delay: arrive(2) + 150, easing: EASE_IN_OUT, fill: "backwards" });
+  });
 }
 
 // ------------------------------------------------------ building: the calls
@@ -655,7 +701,9 @@ function showPaper(config) {
   const example = exampleOf(config.example);
   const live = LIVE[example.id];
   writePassage(example);
-  // The report's own neighbouring paragraphs, shown while it is still a paragraph in a report.
+  // The paragraph's neighbours in the report. They stay in the snippet too
+  // (the snippet is the AI paragraph plus one paragraph either side), so
+  // the followed example shows them from step 2 through its label.
   $("before").textContent = example.paragraph_before || "";
   $("after").textContent = example.paragraph_after || "";
   show("before", config.neighbours);
@@ -746,7 +794,9 @@ function pickStage(stage) {
 // ------------------------------------------------------- building: the lane
 (function buildLane() {
   const calls = stageOf("label_calls");
-  $("lane-gpu").textContent = `${calls.tool.replace(" on our GPU", "")}, an open model we run ourselves on a rented Colab GPU`;
+  // The box's heading already says where it runs (Colab GPU), so the line
+  // says only what runs there.
+  $("lane-gpu").textContent = `${calls.tool.replace(" on our GPU", "")}, an open model we run ourselves`;
   $("lane-count").textContent = whole(calls.rows_out);
 })();
 
@@ -836,7 +886,7 @@ const crowd = (function buildCrowd() {
       const labelY = y(0.56);
       dot.attr("transform", `translate(${dotPlace.x},${dotPlace.y})`);
       dot.select("line").attr("x1", 0).attr("y1", -8).attr("x2", 0).attr("y2", labelY - dotPlace.y + 45);
-      dot.select(".mark-label").attr("x", -4).attr("y", labelY - dotPlace.y).text("Our paragraph");
+      dot.select(".mark-label").attr("x", -4).attr("y", labelY - dotPlace.y).text("Our snippet");
       dot.select(".dot-sub:not(.dot-stage)").attr("x", -4).attr("y", labelY - dotPlace.y + 19).attr("fill", TEXT).text(`${MAIN.company}, ${spacedQuarter(dotQuarter)}`);
       // The third line ties the dot to its band: the model's label is the band it sits in.
       dot.select(".dot-stage").attr("x", -4).attr("y", labelY - dotPlace.y + 38).attr("fill", TEXT).text("labelled using");
@@ -1357,6 +1407,7 @@ function show(forward) {
     // that dot, came just before.
     if (beat.id === "spark") playScan(BEATS[current - 1].id === "cluster");
     if (beat.id === "crowd") playCrowd();
+    if (beat.id === "snippet") playFunnel();
     if (beat.id === "answer") playAnswer();
     playBuilds(beat);
   }

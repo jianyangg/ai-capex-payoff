@@ -226,7 +226,7 @@
         <div class="canvas-box"><canvas id="spark-canvas"></canvas></div>
         <div class="side">
           <div>
-            <p class="side-head">What <span class="blue">worker 1</span> does with each piece</p>
+            <p class="side-head">What <span class="blue">worker 1</span> does with each task</p>
             <!-- Four pictures of one piece's way through a worker. A report is
                  a page of grey lines (its paragraphs); an AI paragraph is the
                  dark line, kept with one light line either side. -->
@@ -234,7 +234,7 @@
               <div class="fstep"><svg viewBox="0 0 64 52" aria-hidden="true">
                 <rect class="pg" x="4" y="4" width="34" height="42" rx="3"/><rect class="pg" x="12" y="2" width="34" height="42" rx="3" transform="translate(0 4)"/><rect class="pg" x="20" y="8" width="34" height="42" rx="3"/>
                 <rect class="ln" x="25" y="15" width="24" height="3" rx="1.5"/><rect class="ln" x="25" y="22" width="20" height="3" rx="1.5"/></svg>
-                <p>A piece of about 130 reports</p></div>
+                <p>A task of about 130 reports</p></div>
               <div class="fstep"><svg viewBox="0 0 64 52" aria-hidden="true">
                 <rect class="pg" x="14" y="2" width="36" height="48" rx="3"/>
                 <rect class="ln" x="19" y="8" width="26" height="3" rx="1.5"/><rect class="ln" x="19" y="14" width="22" height="3" rx="1.5"/><rect class="ln" x="19" y="20" width="26" height="3" rx="1.5"/><rect class="ln" x="19" y="26" width="24" height="3" rx="1.5"/><rect class="ln" x="19" y="32" width="26" height="3" rx="1.5"/><rect class="ln" x="19" y="38" width="18" height="3" rx="1.5"/></svg>
@@ -247,7 +247,7 @@
                 <g fill="#9cbbe0"><rect x="18" y="12" width="8" height="8"/><rect x="28" y="12" width="8" height="8"/><rect x="38" y="12" width="8" height="8"/><rect x="18" y="22" width="8" height="8"/><rect x="28" y="22" width="8" height="8"/><rect x="38" y="22" width="8" height="8"/><rect x="18" y="32" width="8" height="8"/><rect x="28" y="32" width="8" height="8"/></g></svg>
                 <p>Added to the pile as one passage</p></div>
             </div>
-            <p class="foot" style="margin-top: 0.6rem">The totals are real. Which worker took which piece, and where each report sits, are drawn.</p>
+            <p class="foot" style="margin-top: 0.6rem">The totals are real. Which worker took which task, and where each report sits, are drawn.</p>
           </div>
           <div>
             <p class="side-head">Same job, one machine against Spark</p>
@@ -817,7 +817,7 @@ const RACE = {
       slots: 7, cols: 7, slotW: 88, slotH: 62, request: 1.33, labels: 51583, hours: 2.948, usd: 28.84, tokensPer: 5310,
       labelsNote: ["labels sent live. The other 5,824 of the", "57,407 went through the Batch API"],
       costNote: ["at list prices. With the prompt cache, the", "whole project's real bill was $12.82"] },
-    { name: "Google Colab, L4 GPU", lines: ["Qwen3-8B on our own *vLLM* server", "licensed *WRDS* call snippets", "32 requests at a time", "13.2 s per request on average"],
+    { name: "Google Colab, L4 GPU", lines: ["Qwen3-8B, an open model we run with *vLLM*", "licensed *WRDS* call snippets", "32 requests at a time", "13.2 s per request on average"],
       slots: 32, cols: 8, slotW: 74, slotH: 40, request: 13.17, labels: 52012, hours: 5.945, usd: 1.38, tokensPer: 5497,
       labelsNote: ["labels, every call snippet"], costNote: ["of GPU time"], locked: true },
   ],
@@ -957,7 +957,7 @@ const PHASES = [
     on: ["dataproc", "units"], routes: ["dataproc>units"],
     steps: [["build_units", "Cut the snippets"]] },
   { name: "Label", what: "Label every snippet",
-    desc: "SEC snippets go to the OpenAI API. Call snippets go only to our own GPU, started by hand in Colab. Airflow waits until their labels are in.",
+    desc: "SEC snippets go to the OpenAI API. Call snippets go only to the Colab GPU, where we run an open model ourselves, started by hand. Airflow waits until their labels are in.",
     on: ["units", "api", "gpu", "join"], routes: ["units>api", "api>join", "units>gpu", "gpu>join"],
     steps: [["label_sec", "Label the SEC snippets"], [null, "Label the call snippets on the GPU"],
       ["wait_for_call_labels", "Wait for the call labels"], ["keyword_baseline", "Label with the keyword rule"]] },
@@ -1096,9 +1096,9 @@ let airflowNext = () => {};
 /* ---------------------------------------------------------------- switching */
 const VIEWS = [
   { caption: "Spark searches the 118.3 GB of *SEC* reports. The 65 GB table of *WRDS* earnings calls is searched with SQL inside WRDS. Both routes end as 23 result tables in BigQuery.", play: playWorld },
-  { caption: "Spark splits the 51,829 reports into 400 pieces and 8 workers search them side by side. Each grey dot is one report.", play: playSpark },
-  { caption: "Public *SEC* snippets went to the OpenAI API. Licensed *WRDS* call snippets stayed on our own *vLLM* server, at a twentieth of the API's list price but twice the time.", play: playLlm },
-  { caption: "Put together, the data flows through 7 phases. One Airflow trigger runs the first 6, and the GPU labelling and the BigQuery load are run by hand.", play: playAirflow },
+  { caption: "Spark splits the 51,829 reports into 400 tasks, and 8 workers search them side by side. Each grey dot is one report.", play: playSpark },
+  { caption: "*SEC* snippets went to the OpenAI API. *WRDS* call snippets went to an open model we run on a *Colab GPU*, at a twentieth of the cost per label but twice the time.", play: playLlm },
+  { caption: "One Airflow trigger runs phases 1 to 6. In phase 4 it waits for the call labels, which we make by hand on the Colab GPU. Phase 7, the BigQuery load, is run by hand.", play: playAirflow },
 ];
 let current = -1;
 function show(i) {

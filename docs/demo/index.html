@@ -299,15 +299,15 @@
     font-size: var(--type-read); line-height: 1.42; margin: 0.35rem 0; padding: 0.8rem 1rem; border-radius: var(--radius-control);
     background: transparent; transition: background-color var(--t-surface) var(--ease-out);
   }
-  /* Once the paragraph is a snippet its report neighbours are gone for good,
-     so the empty line kept for the one after it is given back. The one
-     before stays, so the snippet itself does not move between steps 2 and 3. */
-  .card #after { display: none; }
-  /* From step 3 the paragraph is a snippet: it sits on a quiet well. The
-     report's page frame goes, since the snippet is no longer a page, so the
-     frame does not show as an empty band above the well. */
-  .card .passage-text { background: var(--fill); }
-  .card .excerpt { box-shadow: none; transition: box-shadow var(--t-fade) var(--ease-out); }
+  /* From step 3 the passage is a snippet, and a snippet holds the AI
+     paragraph together with its two neighbours (the Spark job keeps one
+     paragraph either side as context, and the language model reads all
+     three). So the quiet well wraps the whole excerpt, neighbours included,
+     not just the AI paragraph. The report's page frame goes, since the
+     snippet is no longer a page. An example with no neighbour text shown
+     gives the two neighbour lines' space back, so its well has no empty band. */
+  .card #before:not(.show), .card #after:not(.show) { display: none; }
+  .card .excerpt { background: var(--fill); box-shadow: none; transition: box-shadow var(--t-fade) var(--ease-out), background-color var(--t-surface) var(--ease-out); }
   .passage-text mark.ai { background: var(--accent-soft); color: var(--text); font-weight: var(--weight-strong); padding: 0.05em 0.08em; border-radius: 0.2em; }
   /* The evidence sentence is underlined, and only once the model has spoken. */
   .passage-text .evidence { text-decoration: none; }
@@ -378,13 +378,21 @@
   .funnel { display: grid; gap: 1.05rem; }
   .funnel-row p { font-size: var(--type-small); line-height: 1.3; color: var(--text-secondary); margin-bottom: 0.35rem; }
   .funnel-row p b { color: var(--text); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
-  .funnel-bar { display: flex; height: 1.1rem; border-radius: var(--radius-swatch); overflow: hidden; gap: 0.125rem; }
-  .funnel-bar i { display: block; height: 100%; }
-  .funnel-bar .all { background: var(--context); }
-  .funnel-bar .dropped { background: repeating-linear-gradient(135deg, var(--fill-strong) 0 0.25rem, #ffffff 0.25rem 0.5rem); box-shadow: inset 0 0 0 0.0625rem var(--context); }
-  .funnel-bar .kept { background: var(--context-strong); }
+  /* Each bar is four segments (see buildFunnel in demo.js). Only the two
+     sources are spaced apart (a left margin on the first call segment), so
+     in the first row each source reads as one solid block, and a dropped
+     segment that shrinks to width 0 leaves no gap behind. */
+  .funnel-bar { display: flex; height: 1.1rem; border-radius: var(--radius-swatch); overflow: hidden; }
+  .funnel-bar > i { display: block; height: 100%; flex: none; position: relative; overflow: hidden; }
+  .funnel-bar > i.calls { margin-left: 0.125rem; }
   .funnel-bar .reports { background: #7fa3d1; }
   .funnel-bar .calls { background: var(--context-strong); }
+  /* A dropped segment: hatching, under a solid layer in its source's colour
+     that shows only in the first row, before the dropped pieces are told apart. */
+  .funnel-bar .drop { background: repeating-linear-gradient(135deg, var(--fill-strong) 0 0.25rem, #ffffff 0.25rem 0.5rem); box-shadow: inset 0 0 0 0.0625rem var(--context); }
+  .funnel-bar .drop > b { position: absolute; inset: 0; opacity: 0; }
+  .funnel-bar .drop.solid > b { opacity: 1; }
+
   /* The plain line under the dropped-pieces bar, sized like the keys. */
   .funnel-row p.funnel-note { font-size: var(--type-note); margin: 0.4rem 0 0; }
   .funnel-key { display: flex; flex-wrap: wrap; column-gap: 1rem; row-gap: 0.2rem; margin-top: 0.4rem; font-size: var(--type-note); color: var(--text-secondary); }
@@ -766,7 +774,7 @@
       </div>
       <svg class="lane-arrow"><use href="#i-arrow"/></svg>
       <div class="lane-box open">
-        <h2>Our own GPU</h2>
+        <h2>Colab GPU</h2>
         <p id="lane-gpu"></p>
         <div class="lane-count num" id="lane-count"></div>
         <p style="margin-top:0.2rem">snippets labelled</p>
